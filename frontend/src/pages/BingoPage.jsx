@@ -1192,10 +1192,10 @@ export default function BingoPage({
         targetId,
       });
       if (res.data?.success) {
-        applyServerState(res.data.data, res.data.xpStatus);
         if (res.data.xpGain && res.data.xpStatus) {
           triggerXPGainToast(res.data.xpGain, res.data.xpStatus);
         }
+        applyServerState(res.data.data, res.data.xpStatus);
         if (res.data.bazaarStatus) {
           setBazaarProfile(res.data.bazaarStatus);
           dispatchHarlequinProfileSync(res.data.bazaarStatus);

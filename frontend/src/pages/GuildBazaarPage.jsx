@@ -31,6 +31,7 @@ import {
   HarlequinFrameDecor,
 } from '../components/HarlequinAvatarVisuals';
 import BazaarPurchaseCelebration from '../components/BazaarPurchaseCelebration';
+import MysteryBoxGachaModal from '../components/MysteryBoxGachaModal';
 import PowerHelpButton from '../components/PowerHelpButton';
 import {
   playHarlequinCardTapSound,
@@ -42,7 +43,7 @@ import { getXpBarSkinMeta } from '../data/xpBarSkins';
 
 function checkIsOwned(item, status) {
   if (!item || !status) return false;
-  if (item.kind === 'monthly' || item.kind === 'power') return false;
+  if (item.kind === 'monthly' || item.kind === 'power' || item.kind === 'mystery_ticket') return false;
   if (item.kind === 'skin') return (status.ownedSkins || []).includes(item.targetId);
   if (item.kind === 'backdrop') return (status.ownedBackdrops || []).includes(item.targetId);
   if (item.kind === 'frame') return (status.ownedFrames || []).includes(item.targetId);
@@ -77,8 +78,13 @@ function BazaarVelvetCard({
   const isEquipped = checkIsEquipped(item, status);
   const isMonthly = item.kind === 'monthly';
   const isPower = item.kind === 'power';
+  const isMysteryTicket = item.kind === 'mystery_ticket';
   const isRelic = item.kind === 'relic';
-  const powerStock = isPower ? Number(status?.tacticalCharges?.[item.targetId] || 0) : 0;
+  const powerStock = isPower
+    ? Number(status?.tacticalCharges?.[item.targetId] || 0)
+    : isMysteryTicket
+    ? Number(status?.mysteryBox?.ticketsCount || 0)
+    : 0;
   const usedMonthly = isMonthly ? Number(status?.monthlyCounts?.[item.id] || 0) : 0;
   const limitMonthly = Number(item.monthlyLimit || 1);
   const isSoldOutMonthly = isMonthly && usedMonthly >= limitMonthly;
@@ -240,7 +246,7 @@ function BazaarVelvetCard({
           >
             {usedMonthly}/{limitMonthly} MÊS
           </span>
-        ) : isPower ? (
+        ) : isPower || isMysteryTicket ? (
           <span
             className={`px-1.5 py-0.2 rounded text-[8px] font-black uppercase ${
               powerStock > 0
@@ -248,7 +254,7 @@ function BazaarVelvetCard({
                 : 'bg-zinc-900 text-zinc-400 border border-zinc-700'
             }`}
           >
-            MOCHILA: {powerStock}×
+            {isMysteryTicket ? `CHAVES: ${powerStock}×` : `MOCHILA: ${powerStock}×`}
           </span>
         ) : isOwned ? (
           <span className="px-1.5 py-0.2 rounded bg-emerald-950/90 border border-emerald-400/40 text-[8px] font-black text-emerald-200">
@@ -261,7 +267,7 @@ function BazaarVelvetCard({
       <div className="relative w-full py-1 flex items-center justify-center">
         {visualSlot}
 
-        {(isSoldOutMonthly || (!isMonthly && !isPower && isOwned)) && (
+        {(isSoldOutMonthly || (!isMonthly && !isPower && !isMysteryTicket && isOwned)) && (
           <span
             className={`rpg-sold-stamp pointer-events-none absolute top-1/2 left-1/2 z-20 px-2 py-0.5 rounded border-2 text-[9px] font-black uppercase tracking-widest shadow-xl ${
               isSoldOutMonthly
@@ -278,7 +284,7 @@ function BazaarVelvetCard({
       <div className="w-full flex flex-col items-center gap-1.5">
         <div className="rpg-shop-price-tag relative px-2.5 py-0.5 rounded text-[10px] font-black inline-flex items-center gap-1">
           <span className="w-1.5 h-1.5 rounded-full bg-[#4a2e0e] border border-[#f5d58c]/70 inline-block" />
-          {!isMonthly && !isPower && isOwned ? (
+          {!isMonthly && !isPower && !isMysteryTicket && isOwned ? (
             <span className="text-emerald-950">✓ SUA</span>
           ) : showLabTools && status?.labInfiniteMoney ? (
             <>
@@ -368,10 +374,9 @@ export default function GuildBazaarPage({
     backdropId: 'magneto_storm',
     frameId: 'magneto_forge',
     bubbleId: 'magneto',
-    viewMode: 'card',
-    weather: null,
   });
   const [mirrorBubbleLine, setMirrorBubbleLine] = useState('');
+  const [isMysteryBoxOpen, setIsMysteryBoxOpen] = useState(false);
 
   const [merchantSpeech, setMerchantSpeech] = useState({
     key: 'init_bazaar',
@@ -464,7 +469,7 @@ export default function GuildBazaarPage({
 
   const applyItemToMirror = useCallback(
     (item) => {
-      if (!item || item.kind === 'monthly') return;
+      if (!item || item.kind === 'monthly' || item.kind === 'mystery_ticket') return;
       setMirrorLook((prev) => {
         if (item.kind === 'skin') {
           const sk = getHarlequinSkinById(item.targetId);
@@ -474,17 +479,15 @@ export default function GuildBazaarPage({
             backdropId: sk.defaultBackdrop || prev.backdropId,
             frameId: sk.defaultFrame || prev.frameId,
             bubbleId: HARLEQUIN_BUBBLE_STYLES[item.targetId] ? item.targetId : prev.bubbleId,
-            weather: null,
           };
         }
         if (item.kind === 'backdrop') {
-          return { ...prev, backdropId: item.targetId, weather: null };
+          return { ...prev, backdropId: item.targetId };
         }
         if (item.kind === 'frame') {
           return {
             ...prev,
             frameId: item.targetId,
-            viewMode: 'card',
           };
         }
         if (item.kind === 'bubble') {
@@ -696,11 +699,15 @@ export default function GuildBazaarPage({
   const isEquippedInspected = checkIsEquipped(inspectedItem, status);
   const isMonthlyInspected = inspectedItem.kind === 'monthly';
   const isPowerInspected = inspectedItem.kind === 'power';
+  const isMysteryTicketInspected = inspectedItem.kind === 'mystery_ticket';
   const isRelicInspected = inspectedItem.kind === 'relic';
   const isXpBarInspected = inspectedItem.kind === 'xp_bar';
-  const isNonMirrorOrbInspected = isMonthlyInspected || isPowerInspected || isRelicInspected;
+  const isNonMirrorOrbInspected =
+    isMonthlyInspected || isPowerInspected || isMysteryTicketInspected || isRelicInspected;
   const inspectedPowerStock = isPowerInspected
     ? Number(status?.tacticalCharges?.[inspectedItem.targetId] || 0)
+    : isMysteryTicketInspected
+    ? Number(status?.mysteryBox?.ticketsCount || 0)
     : 0;
   const monthlyUsed = isMonthlyInspected
     ? Number(status?.monthlyCounts?.[inspectedItem.id] || 0)
@@ -713,7 +720,7 @@ export default function GuildBazaarPage({
     HARLEQUIN_BUBBLE_STYLES[mirrorLook.bubbleId] || HARLEQUIN_BUBBLE_STYLES.classic;
   const mirrorBgMeta =
     HARLEQUIN_BACKDROPS[mirrorLook.backdropId] || HARLEQUIN_BACKDROPS.casino_spotlight;
-  const activeWeather = mirrorLook.weather || mirrorBgMeta.defaultWeather || { embers: true };
+  const activeWeather = mirrorBgMeta.defaultWeather || {};
 
   return (
     <div className="rpg-shop-wood-bg rounded-3xl border border-[#8f6b2e]/65 p-3.5 sm:p-5 space-y-4 shadow-[0_24px_65px_rgba(0,0,0,0.8)]">
@@ -771,6 +778,30 @@ export default function GuildBazaarPage({
             </>
           )}
 
+          {/* Botão Rápido do Relicário 35mm */}
+          <button
+            type="button"
+            onClick={() => setIsMysteryBoxOpen(true)}
+            className={`px-3 py-1.5 rounded-xl border text-xs font-black inline-flex items-center gap-1.5 cursor-pointer transition ${
+              status?.mysteryBox?.freeAvailable
+                ? 'bg-gradient-to-r from-emerald-500/30 via-amber-500/25 to-purple-500/30 border-emerald-400/75 text-emerald-100 shadow-[0_0_18px_rgba(16,185,129,0.32)]'
+                : 'bg-[#211226] hover:bg-[#311a38] border-purple-400/60 text-purple-100'
+            }`}
+            title="Abrir Relicário 35mm do Arlequim (Loot Box Gacha)"
+          >
+            <span>🎰</span>
+            <span>Relicário 35mm</span>
+            {status?.mysteryBox?.freeAvailable ? (
+              <span className="px-1.5 py-0.2 rounded-full bg-emerald-400 text-zinc-950 text-[9px] font-black animate-pulse">
+                GRÁTIS!
+              </span>
+            ) : (status?.mysteryBox?.ticketsCount || 0) > 0 ? (
+              <span className="px-1.5 py-0.2 rounded-full bg-amber-400 text-zinc-950 text-[9px] font-black">
+                {status.mysteryBox.ticketsCount}🗝️
+              </span>
+            ) : null}
+          </button>
+
           {/* Saldo Real de Moedas */}
           <div className="px-3 py-1.5 rounded-xl bg-[#1a1007] border border-[#c89a49]/80 text-xs font-black text-amber-200 inline-flex items-center gap-1.5">
             <span>🪙</span>
@@ -797,6 +828,49 @@ export default function GuildBazaarPage({
           {errorBanner}
         </div>
       )}
+
+      {/* BANNER DO RELICÁRIO 35MM DO ARLEQUIM (LOOT BOX / GACHA QUINZENAL) */}
+      <div className="rounded-2xl border-2 border-[#c89a49]/80 bg-gradient-to-r from-[#1c0f08] via-[#1b0e24] to-[#1c0f08] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-[0_12px_34px_rgba(0,0,0,0.7)]">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-12 h-12 rounded-2xl border border-amber-300/75 bg-gradient-to-br from-amber-500/25 via-purple-600/25 to-zinc-950 flex items-center justify-center text-2xl shrink-0 shadow-[0_0_22px_rgba(251,191,36,0.3)]">
+            🕰️
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs sm:text-sm font-black text-amber-200 tracking-wide">
+                Relicário 35mm do Arlequim
+              </span>
+              {status?.mysteryBox?.freeAvailable ? (
+                <span className="px-2 py-0.5 rounded-full bg-emerald-500/25 border border-emerald-400/65 text-[9.5px] font-black uppercase text-emerald-200 animate-pulse">
+                  🎁 1 Giro Grátis Disponível!
+                </span>
+              ) : (
+                <span className="px-2 py-0.5 rounded-full bg-black/60 border border-zinc-700 text-[9.5px] font-mono text-zinc-300">
+                  ⏳ Próximo grátis: {status?.mysteryBox?.nextFreeResetLabel || 'Dia 01 / 15'}
+                </span>
+              )}
+              <span className="px-2 py-0.5 rounded-full bg-purple-500/20 border border-purple-400/50 text-[9.5px] font-mono font-bold text-purple-200">
+                🗝️ Chaves: {status?.mysteryBox?.ticketsCount || 0}×
+              </span>
+            </div>
+            <p className="text-[11px] text-zinc-300 mt-0.5 leading-snug">
+              Cronômetro em 2 Ponteiros — pare o 1º ponteiro na Raridade e pare o 2º ponteiro direto no seu Tesouro!
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setIsMysteryBoxOpen(true)}
+          className={`shrink-0 px-4 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wider cursor-pointer transition flex items-center justify-center gap-1.5 ${
+            status?.mysteryBox?.freeAvailable
+              ? 'bg-gradient-to-r from-emerald-400 via-teal-300 to-amber-300 text-zinc-950 shadow-[0_0_20px_rgba(16,185,129,0.4)] hover:brightness-105'
+              : 'rpg-shop-btn-gold'
+          }`}
+        >
+          <span>{status?.mysteryBox?.freeAvailable ? '🎁 GIRAR RELÓGIO GRÁTIS' : '🕰️ ABRIR RELICÁRIO 35MM'}</span>
+        </button>
+      </div>
 
       {/* ATO 1: MERCADOR EM DESTAQUE (ESQUERDA) + ESPELHO PROVADOR AO VIVO (DIREITA) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
@@ -908,26 +982,9 @@ export default function GuildBazaarPage({
             <span className="px-2.5 py-0.5 rounded bg-[#2d1a0a] border border-[#c89a49]/75 text-[10px] font-black uppercase tracking-widest text-amber-200">
               🪞 Espelho Provador Ao Vivo
             </span>
-
-            <div className="flex items-center gap-1">
-              {[
-                { id: 'card', label: 'Carta' },
-                { id: 'free', label: 'Solto' },
-              ].map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => setMirrorLook((prev) => ({ ...prev, viewMode: m.id }))}
-                  className={`px-2 py-0.5 rounded text-[10px] font-black border cursor-pointer transition ${
-                    mirrorLook.viewMode === m.id
-                      ? 'bg-amber-400 text-[#1d1004] border-amber-200'
-                      : 'bg-black/55 border-[#7a5a26] text-amber-100/75 hover:text-amber-100'
-                  }`}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
+            <span className="text-[9.5px] font-mono text-amber-200/70 truncate">
+              {mirrorBgMeta.icon} {mirrorBgMeta.name}
+            </span>
           </div>
 
           {/* Palco do Espelho */}
@@ -939,41 +996,6 @@ export default function GuildBazaarPage({
                   className="w-2 h-2 rounded-full bg-amber-300/85 shadow-[0_0_8px_rgba(251,191,36,0.9)]"
                 />
               ))}
-            </div>
-
-            {/* Botões rápidos de Clima no espelho */}
-            <div className="absolute right-2 top-6 z-30 flex flex-col gap-1">
-              {[
-                { key: 'rain', icon: '🌧️', title: 'Chuva' },
-                { key: 'fog', icon: '🌫️', title: 'Neblina' },
-                { key: 'lightning', icon: '⚡', title: 'Raios' },
-                { key: 'embers', icon: '✨', title: 'Brilhos' },
-              ].map((w) => {
-                const on = Boolean(activeWeather[w.key]);
-                return (
-                  <button
-                    key={w.key}
-                    type="button"
-                    title={w.title}
-                    onClick={() =>
-                      setMirrorLook((prev) => ({
-                        ...prev,
-                        weather: {
-                          ...(prev.weather || mirrorBgMeta.defaultWeather || {}),
-                          [w.key]: !on,
-                        },
-                      }))
-                    }
-                    className={`w-7 h-7 rounded-lg border text-xs flex items-center justify-center cursor-pointer transition ${
-                      on
-                        ? 'bg-amber-400/25 border-amber-300 text-white shadow-[0_0_10px_rgba(251,191,36,0.35)]'
-                        : 'bg-black/65 border-white/10 text-zinc-500 hover:text-zinc-200'
-                    }`}
-                  >
-                    {w.icon}
-                  </button>
-                );
-              })}
             </div>
 
             {isXpBarInspected ? (
@@ -1025,6 +1047,8 @@ export default function GuildBazaarPage({
                 <span className="px-2.5 py-0.5 rounded-full bg-black/75 border border-amber-300/40 text-[9.5px] font-black uppercase tracking-widest text-amber-200">
                   {isMonthlyInspected
                     ? `${inspectedItem.modeLabel || 'Mensal'} • ${monthlyUsed}/${monthlyLimit} este mês`
+                    : isMysteryTicketInspected
+                    ? `🎰 RELICÁRIO 35MM • CHAVES: ${inspectedPowerStock}×`
                     : isPowerInspected
                     ? `${inspectedItem.subtitle} • Na mochila: ${inspectedPowerStock}×`
                     : isOwnedInspected
@@ -1038,7 +1062,7 @@ export default function GuildBazaarPage({
                 backdropId={mirrorLook.backdropId}
                 frameId={mirrorLook.frameId}
                 weather={activeWeather}
-                viewMode={mirrorLook.viewMode}
+                viewMode="card"
                 sizeClass="w-36 sm:w-40"
                 compact
                 onTap={(seq) => {
@@ -1139,6 +1163,28 @@ export default function GuildBazaarPage({
                     ? `🪙 RESGATAR SUPRIMENTO (∞ LAB) • ${monthlyUsed}/${monthlyLimit}`
                     : `🪙 COMPRAR SUPRIMENTO • 🪙 ${inspectedItem.priceCoins}`}
                 </button>
+              ) : isMysteryTicketInspected ? (
+                <div className="w-full flex flex-col gap-1.5">
+                  <button
+                    type="button"
+                    disabled={buying}
+                    onClick={() => handleBuyItem(inspectedItem)}
+                    className="rpg-shop-btn-gold w-full py-2.5 px-4 rounded-lg text-[11px] font-black uppercase tracking-wider cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
+                  >
+                    {buying
+                      ? 'COMPRANDO CHAVE...'
+                      : showLabTools && status?.labInfiniteMoney
+                      ? `🗝️ COMPRAR +1 CHAVE (∞ LAB • Chaves: ${inspectedPowerStock}×)`
+                      : `🗝️ COMPRAR +1 CHAVE • 🪙 ${inspectedItem.priceCoins} (Chaves: ${inspectedPowerStock}×)`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsMysteryBoxOpen(true)}
+                    className="w-full py-2 px-4 rounded-lg text-[10.5px] font-black uppercase tracking-wider bg-purple-600/25 hover:bg-purple-600/35 border border-purple-400/65 text-purple-100 cursor-pointer flex items-center justify-center gap-1.5 transition"
+                  >
+                    <span>🎰 ABRIR RELICÁRIO 35MM AGORA</span>
+                  </button>
+                </div>
               ) : isPowerInspected ? (
                 <button
                   type="button"
@@ -1255,6 +1301,17 @@ export default function GuildBazaarPage({
           })}
         </div>
       </div>
+
+      {/* Modal Gacha em 2 Giros: Relicário 35mm do Arlequim */}
+      <MysteryBoxGachaModal
+        isOpen={isMysteryBoxOpen}
+        onClose={() => setIsMysteryBoxOpen(false)}
+        status={status}
+        onStatusChange={(nextSt) => setStatus(nextSt)}
+        onRefreshGuildCounts={onRefreshGuildCounts}
+        showLabTools={showLabTools}
+        soundEnabled={soundEnabled}
+      />
 
       {/* Overlay Cinematográfico de Compra */}
       <BazaarPurchaseCelebration

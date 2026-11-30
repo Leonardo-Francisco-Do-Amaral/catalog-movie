@@ -232,7 +232,7 @@ export default function TrophiesPage({ movies = [] }) {
         if (res.data?.success && res.data?.data) {
           setData(res.data.data);
           if (res.data.data.xpStatus) {
-            dispatchXpStatusUpdate(res.data.data.xpStatus);
+            dispatchXpStatusUpdate(res.data.data.xpStatus, { commitBaseline: true });
           }
 
           // Se houver troféus com is_new, dispara as notificações do PS5 e confirma o reconhecimento

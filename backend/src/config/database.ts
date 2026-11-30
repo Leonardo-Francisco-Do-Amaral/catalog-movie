@@ -1,7 +1,10 @@
+import net from 'node:net';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { Pool, PoolClient } from 'pg';
 import * as dotenv from 'dotenv';
 import * as path from 'path';
+
+net.setDefaultAutoSelectFamilyAttemptTimeout?.(3000);
 
 // Garante o carregamento do .env independentemente do diretório de execução
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
@@ -17,6 +20,9 @@ const useSsl = Boolean(databaseUrl) || String(process.env.DB_SSL || '').toLowerC
 const pool = databaseUrl
   ? new Pool({
       connectionString: databaseUrl,
+      max: 5,
+      connectionTimeoutMillis: 15000,
+      idleTimeoutMillis: 30000,
       ssl: { rejectUnauthorized: false },
     })
   : new Pool({

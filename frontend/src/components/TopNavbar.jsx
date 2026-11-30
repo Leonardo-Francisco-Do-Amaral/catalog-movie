@@ -26,63 +26,10 @@ import { calculateClientXpStatus } from '../utils/xpSystem';
 import { computeRpgAndGuilds } from '../utils/analyticsEngine';
 import { getXpBarSkinMeta } from '../data/xpBarSkins';
 import LevelDetailsModal from './LevelDetailsModal';
+import CountryFlag from './CountryFlag';
 
-const COUNTRY_TO_ISO = {
-  'estados unidos': 'us',
-  'brasil': 'br',
-  'reino unido': 'gb',
-  'frança': 'fr',
-  'japão': 'jp',
-  'coreia do sul': 'kr',
-  'alemanha': 'de',
-  'alemanha ocidental': 'de',
-  'itália': 'it',
-  'espanha': 'es',
-  'suécia': 'se',
-  'dinamarca': 'dk',
-  'irlanda': 'ie',
-  'canadá': 'ca',
-  'líbano': 'lb',
-  'chipre': 'cy',
-  'catar': 'qa',
-  'argentina': 'ar',
-  'holanda': 'nl',
-  'países baixos': 'nl',
-  'polônia': 'pl',
-  'islândia': 'is',
-  'noruega': 'no',
-  'áfrica do sul': 'za',
-  'nova zelândia': 'nz',
-  'rússia': 'ru',
-  'méxico': 'mx',
-  'colômbia': 'co',
-  'chile': 'cl',
-  'índia': 'in',
-  'china': 'cn',
-  'hong kong': 'hk',
-  'taiwan': 'tw',
-  'tailândia': 'th',
-  'austrália': 'au',
-  'áustria': 'at',
-  'bélgica': 'be',
-  'bulgária': 'bg',
-  'finlândia': 'fi',
-  'hungria': 'hu',
-  'malta': 'mt',
-  'marrocos': 'ma',
-  'república checa': 'cz',
-  'romênia': 'ro',
-  'sérvia': 'rs',
-  'singapura': 'sg',
-  'união soviética': 'su'
-};
-
-const getFlagUrl = (countryName) => {
-  if (!countryName || countryName === 'Desconhecido') return null;
-  const key = countryName.toLowerCase().trim();
-  const code = COUNTRY_TO_ISO[key];
-  return code ? `https://flagcdn.com/w20/${code}.png` : null;
-};
+// Botão "Importar Planilha" ocultado da interface (função preservada no código para ajuste futuro)
+const SHOW_SPREADSHEET_IMPORT_BTN = false;
 
 export default function TopNavbar({
   searchQuery,
@@ -166,6 +113,7 @@ export default function TopNavbar({
   const [isLevelModalOpen, setIsLevelModalOpen] = useState(false);
   const [liveXpStatus, setLiveXpStatus] = useState(xpStatus);
   const [equippedXpBarSkin, setEquippedXpBarSkin] = useState('classic');
+  const [bazaarProfile, setBazaarProfile] = useState(null);
   const [filterSortModes, setFilterSortModes] = useState(() => {
     const defaults = {
       tags: 'alpha',
@@ -210,6 +158,17 @@ export default function TopNavbar({
     const handleXpSync = (e) => {
       if (e?.detail) {
         setLiveXpStatus(e.detail);
+        if (e.detail.goldEconomy && e.detail.goldEconomy.coinsBalance !== undefined) {
+          setBazaarProfile((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  coinsBalance: e.detail.goldEconomy.coinsBalance,
+                  goldBreakdown: e.detail.goldEconomy,
+                }
+              : prev
+          );
+        }
       }
     };
     window.addEventListener('cine-xp-status-sync', handleXpSync);
@@ -221,15 +180,21 @@ export default function TopNavbar({
     axios
       .get(`${API_BASE_URL}/guild-bazaar/status`)
       .then((res) => {
-        if (mounted && res.data?.success && res.data?.data?.equippedXpBarSkin) {
-          setEquippedXpBarSkin(res.data.data.equippedXpBarSkin);
+        if (mounted && res.data?.success && res.data?.data) {
+          setBazaarProfile(res.data.data);
+          if (res.data.data.equippedXpBarSkin) {
+            setEquippedXpBarSkin(res.data.data.equippedXpBarSkin);
+          }
         }
       })
       .catch(() => {});
 
     const onProfileSync = (ev) => {
-      if (ev?.detail?.equippedXpBarSkin) {
-        setEquippedXpBarSkin(ev.detail.equippedXpBarSkin);
+      if (ev?.detail) {
+        setBazaarProfile(ev.detail);
+        if (ev.detail.equippedXpBarSkin) {
+          setEquippedXpBarSkin(ev.detail.equippedXpBarSkin);
+        }
       }
     };
     window.addEventListener('cine-harlequin-profile-sync', onProfileSync);
@@ -635,8 +600,19 @@ export default function TopNavbar({
                 <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider">
                   <span className="text-amber-400 shrink-0">LVL {rpgStats.level}</span>
                   <span className="text-zinc-600 hidden sm:inline">•</span>
-                  <span className="text-zinc-200 max-w-[140px] lg:max-w-[190px] xl:max-w-[230px] truncate hidden sm:inline">
+                  <span className="text-zinc-200 max-w-[125px] lg:max-w-[165px] xl:max-w-[205px] truncate hidden sm:inline">
                     {rpgStats.className}
+                  </span>
+                  <span className="ml-0.5 inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-md bg-amber-500/15 border border-amber-400/40 text-[9.5px] font-mono font-black text-amber-300 shrink-0">
+                    <span>🪙</span>
+                    <span>
+                      {(
+                        bazaarProfile?.coinsBalance ??
+                        rpgStats.xpStatus?.goldEconomy?.coinsBalance ??
+                        rpgStats.xpStatus?.sources?.movies?.totalGold ??
+                        0
+                      ).toLocaleString('pt-BR')}
+                    </span>
                   </span>
                 </div>
                 <div className={`w-full h-1.5 rounded-full overflow-hidden border ${xpBarSkinMeta.trackClass}`}>
@@ -673,8 +649,8 @@ export default function TopNavbar({
             </button>
           )}
 
-          {/* Botão: Importar Planilha (.csv / .xlsx) */}
-          {onOpenImport && (
+          {/* Botão: Importar Planilha (.csv / .xlsx) — oculto temporariamente da UI */}
+          {SHOW_SPREADSHEET_IMPORT_BTN && onOpenImport && (
             <button
               type="button"
               onClick={onOpenImport}
@@ -1029,7 +1005,6 @@ export default function TopNavbar({
                           <div className="flex flex-col gap-1">
                             {filteredOptions.map((countryName) => {
                               const isSelected = cat.selected.includes(countryName);
-                              const flagUrl = getFlagUrl(countryName);
                               const itemCount = cat.countsMap ? (cat.countsMap[countryName] ?? 0) : null;
                               return (
                                 <button
@@ -1043,18 +1018,12 @@ export default function TopNavbar({
                                   }`}
                                 >
                                   <span className="flex items-center gap-2 min-w-0 truncate">
-                                    {countryName === 'Desconhecido' || !flagUrl ? (
-                                      <span className="text-xs shrink-0">🌐</span>
-                                    ) : (
-                                      <img
-                                        src={flagUrl}
-                                        alt={countryName}
-                                        className="w-4 h-3 object-cover rounded-sm border border-zinc-800 shrink-0"
-                                        onError={(e) => {
-                                          e.target.style.display = 'none';
-                                        }}
-                                      />
-                                    )}
+                                    <CountryFlag
+                                      country={countryName}
+                                      size="w20"
+                                      imgClassName="w-4 h-3 object-cover rounded-sm border border-zinc-800 shrink-0"
+                                      fallbackClassName="text-xs shrink-0"
+                                    />
                                     <span className="truncate">{countryName}</span>
                                   </span>
                                   <span className="flex items-center gap-1.5 shrink-0">
@@ -1240,14 +1209,20 @@ export default function TopNavbar({
         </div>
       )}
 
-      {/* Modal Detalhado do Nível, Troféus e Extrato Oficial de XP */}
+      {/* Modal Detalhado do Nível, Troféus e Extrato Oficial de XP & Ouro */}
       <LevelDetailsModal
         isOpen={isLevelModalOpen}
         onClose={() => setIsLevelModalOpen(false)}
         xpStatus={rpgStats.xpStatus}
         xpBarSkinId={equippedXpBarSkin}
+        bazaarProfile={bazaarProfile}
         catalogStats={rpgStats}
-        onNavigateTab={(tab) => setActiveTab(tab)}
+        onNavigateTab={(tab, subTab) => {
+          setActiveTab(tab);
+          if (subTab) {
+            window.dispatchEvent(new CustomEvent('cine-guilda-navigate', { detail: { mode: subTab } }));
+          }
+        }}
       />
     </header>
   );

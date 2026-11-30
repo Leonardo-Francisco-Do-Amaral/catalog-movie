@@ -56,6 +56,8 @@ export default function GuildaDestinoPage({
   const [walkOfFameData, setWalkOfFameData] = useState(null);
   const [secretDrawData, setSecretDrawData] = useState(null);
   const [avatarEnabled, setAvatarEnabled] = useState(true);
+  const [bazaarCoins, setBazaarCoins] = useState(0);
+  const [freeBoxReady, setFreeBoxReady] = useState(false);
   const [togglingAvatar, setTogglingAvatar] = useState(false);
   const [bazaarCategory, setBazaarCategory] = useState('all');
 
@@ -122,6 +124,8 @@ export default function GuildaDestinoPage({
         const res = await axios.get(`${API_BASE_URL}/guild-bazaar/status`);
         if (mounted && res.data?.success && res.data?.data) {
           setAvatarEnabled(res.data.data.avatarEnabled !== false);
+          setBazaarCoins(Number(res.data.data.coinsBalance || 0));
+          setFreeBoxReady(Boolean(res.data.data.mysteryBox?.freeAvailable));
         }
       } catch {
         // mantém valor padrão caso servidor offline
@@ -130,8 +134,16 @@ export default function GuildaDestinoPage({
     loadBazaarToggle();
 
     const onProfileSync = (ev) => {
-      if (mounted && ev?.detail && typeof ev.detail.avatarEnabled === 'boolean') {
-        setAvatarEnabled(ev.detail.avatarEnabled);
+      if (mounted && ev?.detail) {
+        if (typeof ev.detail.avatarEnabled === 'boolean') {
+          setAvatarEnabled(ev.detail.avatarEnabled);
+        }
+        if (ev.detail.coinsBalance !== undefined) {
+          setBazaarCoins(Number(ev.detail.coinsBalance || 0));
+        }
+        if (ev.detail.mysteryBox) {
+          setFreeBoxReady(Boolean(ev.detail.mysteryBox.freeAvailable));
+        }
       }
     };
     window.addEventListener('cine-harlequin-profile-sync', onProfileSync);
@@ -187,6 +199,7 @@ export default function GuildaDestinoPage({
                     <span>{characterClass.classIcon}</span>
                     <span>{characterClass.className}</span>
                     <span className="text-amber-300 font-mono">• Nv.{activeXp?.level || 1}</span>
+                    <span className="text-yellow-300 font-mono">• 🪙 {bazaarCoins.toLocaleString('pt-BR')}</span>
                   </span>
                 )}
               </div>
@@ -273,6 +286,11 @@ export default function GuildaDestinoPage({
                   {readyBadgeCount > 0 && (
                     <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-zinc-950 text-[9px] font-black animate-pulse">
                       ✨ {readyBadgeCount}
+                    </span>
+                  )}
+                  {tab.id === 'bazaar' && freeBoxReady && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-emerald-400 text-zinc-950 text-[9px] font-black animate-pulse">
+                      🎁 1
                     </span>
                   )}
                 </button>

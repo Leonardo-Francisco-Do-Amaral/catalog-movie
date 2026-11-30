@@ -43,6 +43,15 @@ import {
   EMPTY_BINGO_XP_SUMMARY,
   getQuickBingoXpSummary,
 } from './bingoService';
+import {
+  computeMovieCatalogGold,
+  ensureGuildBazaarTables,
+  GuildGoldBreakdown,
+  MOVIE_GOLD_BAND_META,
+  MovieGoldBandKey,
+  MovieGoldBandMeta,
+} from './guildBazaarService';
+import { getSaoPaulo15DayCycleInfo } from '../utils/cycleUtils';
 
 export const SECRET_DRAW_SOR_BY_DIFFICULTY: Record<SecretDrawDifficulty, number> = {
   common: 0.2,
@@ -228,11 +237,19 @@ export function calculateLevelFromXp(rawTotalXp: number): LevelProgressInfo {
 
 export interface UserXpStatus extends LevelProgressInfo {
   totalXp: number;
+  goldEconomy?: GuildGoldBreakdown;
+  mysteryBoxFreeAvailable?: boolean;
+  mysteryBoxTickets?: number;
   sources: {
     movies: {
       count: number;
       xpPerMovie: number;
       totalXp: number;
+      totalGold?: number;
+      byVoteBand?: Record<
+        MovieGoldBandKey,
+        MovieGoldBandMeta & { count: number; totalGold: number }
+      >;
     };
     countries: {
       totalConqueredCount: number;
@@ -271,6 +288,7 @@ export interface UserXpStatus extends LevelProgressInfo {
 export interface XpGainTag {
   type:
     | 'movie'
+    | 'movie_gold'
     | 'country'
     | 'trophy'
     | 'trophy_star'
@@ -340,6 +358,8 @@ export interface XpStatGain {
 
 export interface XpGainEvent {
   gainedXp: number;
+  goldGained?: number;
+  sourceScope?: 'walk_of_fame';
   prevTotalXp: number;
   nextTotalXp: number;
   prevLevel: number;
@@ -472,9 +492,34 @@ export function buildUserXpStatus(
   chimeraSummary: ChimeraXpSummary = EMPTY_CHIMERA_XP_SUMMARY,
   bingoSummary: BingoXpSummary = EMPTY_BINGO_XP_SUMMARY
 ): UserXpStatus {
-  // 1. XP por Filmes Cadastrados (cada filme único = +10 XP)
-  const moviesCount = Array.isArray(worldData.catalogMovies) ? worldData.catalogMovies.length : 0;
+  // 1. XP (todos os filmes) e Ouro ("Dois Extremos", teto 25 🪙 — apenas novos cadastros a partir de agora)
+  const catalogMoviesArr = Array.isArray(worldData.catalogMovies) ? worldData.catalogMovies : [];
+  const moviesCount = catalogMoviesArr.length;
   const moviesXp = moviesCount * XP_PER_MOVIE;
+  const moviesByVoteBand: Record<
+    MovieGoldBandKey,
+    MovieGoldBandMeta & { count: number; totalGold: number }
+  > = {
+    ultra_obscure: { ...MOVIE_GOLD_BAND_META.ultra_obscure, count: 0, totalGold: 0 },
+    obscure: { ...MOVIE_GOLD_BAND_META.obscure, count: 0, totalGold: 0 },
+    niche: { ...MOVIE_GOLD_BAND_META.niche, count: 0, totalGold: 0 },
+    common_mid: { ...MOVIE_GOLD_BAND_META.common_mid, count: 0, totalGold: 0 },
+    popular: { ...MOVIE_GOLD_BAND_META.popular, count: 0, totalGold: 0 },
+    blockbuster: { ...MOVIE_GOLD_BAND_META.blockbuster, count: 0, totalGold: 0 },
+  };
+  let moviesGold = 0;
+  for (const m of catalogMoviesArr as any[]) {
+    const awarded = Math.max(0, Number(m?.catalog_gold_awarded || 0));
+    if (awarded <= 0) continue;
+    const gInfo = computeMovieCatalogGold(m?.vote_count);
+    const bandKey: MovieGoldBandKey =
+      m?.catalog_gold_band && moviesByVoteBand[m.catalog_gold_band as MovieGoldBandKey]
+        ? (m.catalog_gold_band as MovieGoldBandKey)
+        : gInfo.bandKey;
+    moviesByVoteBand[bandKey].count += 1;
+    moviesByVoteBand[bandKey].totalGold += awarded;
+    moviesGold += awarded;
+  }
 
   // Contagem de coproduções aguardando curadoria manual
   const pendingCoproductionsCount = (worldData.catalogMovies || []).filter(
@@ -656,6 +701,8 @@ export function buildUserXpStatus(
         count: moviesCount,
         xpPerMovie: XP_PER_MOVIE,
         totalXp: moviesXp,
+        totalGold: moviesGold,
+        byVoteBand: moviesByVoteBand,
       },
       countries: {
         totalConqueredCount,
@@ -932,7 +979,8 @@ function parseRanksForXp(ranksConfigRaw: unknown, ranksStateRaw: unknown, fallba
 export async function getQuickXpSnapshot(
   options: { worldData?: WorldChallengePayload; trophiesOverride?: any[] } = {}
 ): Promise<UserXpStatus> {
-  const [worldData, trophiesRes, universeSummary, walkOfFameSummary, secretDrawSummary, chimeraSummary, bingoSummary] = await Promise.all([
+  await ensureGuildBazaarTables().catch(() => {});
+  const [worldData, trophiesRes, universeSummary, walkOfFameSummary, secretDrawSummary, chimeraSummary, bingoSummary, bazaarRowRes, rewardedMoviesRes] = await Promise.all([
     options.worldData ? Promise.resolve(options.worldData) : buildWorldChallengePayload(),
     options.trophiesOverride
       ? Promise.resolve(null)
@@ -947,6 +995,12 @@ export async function getQuickXpSnapshot(
     getQuickSecretDrawXpSummary().catch(() => EMPTY_SECRET_DRAW_XP_SUMMARY),
     getQuickChimeraXpSummary().catch(() => EMPTY_CHIMERA_XP_SUMMARY),
     getQuickBingoXpSummary().catch(() => EMPTY_BINGO_XP_SUMMARY),
+    query(`SELECT * FROM guild_bazaar_profile WHERE id = 1`).catch(() => ({ rows: [] as any[] })),
+    query(
+      `SELECT id, vote_count, catalog_gold_awarded, catalog_gold_band
+       FROM movies
+       WHERE COALESCE(catalog_gold_awarded, 0) > 0`
+    ).catch(() => ({ rows: [] as any[] })),
   ]);
 
   const trophiesList = options.trophiesOverride
@@ -964,7 +1018,103 @@ export async function getQuickXpSnapshot(
             : undefined,
       }));
 
-  return buildUserXpStatus(worldData, trophiesList, universeSummary, walkOfFameSummary, secretDrawSummary, chimeraSummary, bingoSummary);
+  const status = buildUserXpStatus(worldData, trophiesList, universeSummary, walkOfFameSummary, secretDrawSummary, chimeraSummary, bingoSummary);
+
+  const moviesByVoteBand: Record<
+    MovieGoldBandKey,
+    MovieGoldBandMeta & { count: number; totalGold: number }
+  > = {
+    ultra_obscure: { ...MOVIE_GOLD_BAND_META.ultra_obscure, count: 0, totalGold: 0 },
+    obscure: { ...MOVIE_GOLD_BAND_META.obscure, count: 0, totalGold: 0 },
+    niche: { ...MOVIE_GOLD_BAND_META.niche, count: 0, totalGold: 0 },
+    common_mid: { ...MOVIE_GOLD_BAND_META.common_mid, count: 0, totalGold: 0 },
+    popular: { ...MOVIE_GOLD_BAND_META.popular, count: 0, totalGold: 0 },
+    blockbuster: { ...MOVIE_GOLD_BAND_META.blockbuster, count: 0, totalGold: 0 },
+  };
+  let earnedFromMovies = 0;
+  let catalogBaseGold = 0;
+  const rewardedRows = rewardedMoviesRes?.rows || [];
+  for (const rm of rewardedRows) {
+    const awarded = Math.max(0, Number(rm.catalog_gold_awarded || 0));
+    const gInfo = computeMovieCatalogGold(rm.vote_count);
+    const bandKey: MovieGoldBandKey =
+      rm.catalog_gold_band && moviesByVoteBand[rm.catalog_gold_band as MovieGoldBandKey]
+        ? (rm.catalog_gold_band as MovieGoldBandKey)
+        : gInfo.bandKey;
+    moviesByVoteBand[bandKey].count += 1;
+    moviesByVoteBand[bandKey].totalGold += awarded;
+    earnedFromMovies += awarded;
+    catalogBaseGold += Math.min(awarded, gInfo.coins);
+  }
+  const loupeCatalogBonus = Math.max(0, earnedFromMovies - catalogBaseGold);
+
+  const bzRow = bazaarRowRes?.rows?.[0] || null;
+  const bonusCoins = Math.max(0, Number(bzRow?.bonus_coins || 0));
+  const spentCoins = Math.max(0, Number(bzRow?.spent_coins || 0));
+  const totalEarned = earnedFromMovies + bonusCoins;
+  const coinsBalance = Math.max(0, totalEarned - spentCoins);
+
+  const secretGoldPicks = Math.max(0, Number(secretDrawSummary?.totalGold || 0));
+  const chimeraGoldTotal = Math.max(0, Number(chimeraSummary?.totalGold || 0));
+  const bingoGoldTotal = Math.max(0, Number(bingoSummary?.totalGold || 0));
+  const boxesOpenedCount = Math.max(0, Number(bzRow?.boxes_opened_count || 0));
+  const lootboxGoldEarned = Math.max(0, Number(bzRow?.lootbox_gold_earned || 0));
+  const specialCardsGold = Math.max(
+    0,
+    bonusCoins - (secretGoldPicks + chimeraGoldTotal + bingoGoldTotal + lootboxGoldEarned)
+  );
+
+  if (status.sources?.movies) {
+    status.sources.movies.totalGold = earnedFromMovies;
+    status.sources.movies.byVoteBand = moviesByVoteBand;
+  }
+
+  const cycle15Key = getSaoPaulo15DayCycleInfo().cycleKey;
+  const freeClaimed =
+    String(bzRow?.free_box_cycle_key || '') === cycle15Key && Number(bzRow?.free_box_claimed || 0) >= 1;
+  status.mysteryBoxFreeAvailable = !freeClaimed;
+  status.mysteryBoxTickets = Math.max(0, Number(bzRow?.mystery_box_tickets || 0));
+  status.goldEconomy = {
+    totalEarned,
+    spentCoins,
+    coinsBalance,
+    earnedFromMovies,
+    catalogBaseGold,
+    loupeCatalogBonus,
+    bonusCoins,
+    sources: {
+      movies: {
+        count: rewardedRows.length,
+        totalGold: earnedFromMovies,
+        baseGold: catalogBaseGold,
+        loupeBonus: loupeCatalogBonus,
+        byBand: moviesByVoteBand,
+      },
+      secretDraw: {
+        count: Object.values(secretDrawSummary?.completedRoundsMap || {}).filter(
+          (x) => Number(x?.gold || 0) > 0
+        ).length,
+        totalGold: secretGoldPicks + specialCardsGold,
+        picksGold: secretGoldPicks,
+        specialCardsGold,
+      },
+      chimera: {
+        count: Object.values(chimeraSummary?.claimedMap || {}).filter((x) => Number(x?.gold || 0) > 0)
+          .length,
+        totalGold: chimeraGoldTotal,
+      },
+      bingo: {
+        count: Object.values(bingoSummary?.claimedMap || {}).filter((x) => Number(x?.gold || 0) > 0)
+          .length,
+        totalGold: bingoGoldTotal,
+      },
+      mysteryBox: {
+        boxesOpened: boxesOpenedCount,
+        totalGold: lootboxGoldEarned,
+      },
+    },
+  };
+  return status;
 }
 
 /**
@@ -979,11 +1129,48 @@ export function computeXpGainEvent(
   const prevCar = Number(prev.sources?.walkOfFame?.carPoints || 0);
   const nextCar = Number(next.sources?.walkOfFame?.carPoints || 0);
   const carPointsDiff = Math.round((nextCar - prevCar) * 10) / 10;
-  if (gainedXp <= 0 && carPointsDiff <= 0) return null;
+  const goldDiff = Math.max(
+    0,
+    Number(next.goldEconomy?.totalEarned || 0) - Number(prev.goldEconomy?.totalEarned || 0)
+  );
+
+  const STAT_KEYS: Array<XpStatGain['key']> = ['AGI', 'INT', 'DES', 'SOR', 'VIT', 'FOR', 'CAR'];
+  const statDiffFor = (prevStats: any, nextStats: any) => {
+    const out: Partial<Record<XpStatGain['key'], number>> = {};
+    let hasPositive = false;
+    for (const key of STAT_KEYS) {
+      const diff = Math.round((Number(nextStats?.[key] || 0) - Number(prevStats?.[key] || 0)) * 10) / 10;
+      if (diff > 0) {
+        out[key] = diff;
+        hasPositive = true;
+      }
+    }
+    return { out, hasPositive };
+  };
+  const chimeraStatDelta = statDiffFor(prev.sources?.chimera?.statPoints, next.sources?.chimera?.statPoints);
+  const bingoStatDelta = statDiffFor(prev.sources?.bingo?.statPoints, next.sources?.bingo?.statPoints);
+
+  const prevSecretCheck = prev.sources?.secretDraw || EMPTY_SECRET_DRAW_XP_SUMMARY;
+  const nextSecretCheck = next.sources?.secretDraw || EMPTY_SECRET_DRAW_XP_SUMMARY;
+  const hasNewSecretEntry = Object.keys(nextSecretCheck.completedRoundsMap || {}).some(
+    (k) => !prevSecretCheck.completedRoundsMap?.[k]
+  );
+
+  if (
+    gainedXp <= 0 &&
+    carPointsDiff <= 0 &&
+    goldDiff <= 0 &&
+    !chimeraStatDelta.hasPositive &&
+    !bingoStatDelta.hasPositive &&
+    !hasNewSecretEntry
+  ) {
+    return null;
+  }
 
   const tags: XpGainTag[] = [];
+  let taggedGold = 0;
 
-  // 1. Tag de Filmes
+  // 1. Tag de Filmes (XP + Ouro da curva dos Dois Extremos)
   const movieDiff = next.sources.movies.count - prev.sources.movies.count;
   if (movieDiff > 0) {
     const mXp = movieDiff * XP_PER_MOVIE;
@@ -993,6 +1180,21 @@ export function computeXpGainEvent(
       label: movieDiff === 1 ? `+${mXp} XP Filme` : `+${mXp} XP Filmes (${movieDiff})`,
       xp: mXp,
     });
+    const prevMovieGold = Number(prev.sources.movies.totalGold || 0);
+    const nextMovieGold = Number(next.sources.movies.totalGold || 0);
+    const movieGoldDiff = Math.max(0, nextMovieGold - prevMovieGold);
+    if (movieGoldDiff > 0) {
+      tags.push({
+        type: 'movie_gold',
+        icon: '🪙',
+        label:
+          movieDiff === 1
+            ? `+${movieGoldDiff} 🪙 Ouro de Filme`
+            : `+${movieGoldDiff} 🪙 Ouro de Filmes (${movieDiff})`,
+        xp: 0,
+        rarityOrTier: 'gold',
+      });
+    }
   }
 
   // 2. Tags de Países recém-conquistados no Desafio 195
@@ -1246,7 +1448,7 @@ export function computeXpGainEvent(
     });
   }
 
-  // 5b. Ganhos da Sessão Secreta (Cartas concluídas)
+  // 5b. Ganhos da Sessão Secreta (Cartas concluídas: XP, Ouro ou ambos)
   const prevSecret = prev.sources?.secretDraw || EMPTY_SECRET_DRAW_XP_SUMMARY;
   const nextSecret = next.sources?.secretDraw || EMPTY_SECRET_DRAW_XP_SUMMARY;
   const newSecretEntries = Object.entries(nextSecret.completedRoundsMap || {})
@@ -1255,16 +1457,25 @@ export function computeXpGainEvent(
 
   for (const entry of newSecretEntries) {
     const meta = SECRET_DRAW_DIFFICULTY_META[entry.difficulty] || SECRET_DRAW_DIFFICULTY_META.common;
+    const entryXp = Math.max(0, Number(entry.xp || 0));
+    const entryGold = Math.max(0, Number(entry.gold || 0));
+    taggedGold += entryGold;
+    const rewardLabel =
+      entryXp > 0 && entryGold > 0
+        ? `+${entryXp} XP • +${entryGold} 🪙 Sessão Secreta (${meta.label}: ${entry.title})`
+        : entryGold > 0
+          ? `+${entryGold} 🪙 Ouro Sessão Secreta (${meta.label}: ${entry.title})`
+          : `+${entryXp} XP Sessão Secreta (${meta.label}: ${entry.title})`;
     tags.push({
       type: 'secret_draw',
-      icon: meta.icon || '🃏',
-      label: `+${entry.xp} XP Sessão Secreta (${meta.label}: ${entry.title})`,
-      xp: entry.xp,
-      rarityOrTier: entry.difficulty,
+      icon: entryGold > 0 && entryXp === 0 ? '🪙' : meta.icon || '🃏',
+      label: rewardLabel,
+      xp: entryXp,
+      rarityOrTier: entryGold > 0 && entryXp === 0 ? 'very_hard' : entry.difficulty,
     });
   }
 
-  // 5c. Ganhos da Quimera Cinéfila (Contratos despertados e recolhidos)
+  // 5c. Ganhos da Quimera Cinéfila (Contratos despertados e recolhidos: XP ou Ouro)
   const prevChimera = prev.sources?.chimera || EMPTY_CHIMERA_XP_SUMMARY;
   const nextChimera = next.sources?.chimera || EMPTY_CHIMERA_XP_SUMMARY;
   const newChimeraEntries = Object.entries(nextChimera.claimedMap || {})
@@ -1272,24 +1483,34 @@ export function computeXpGainEvent(
     .map(([, val]) => val);
 
   for (const entry of newChimeraEntries) {
+    const entryXp = Math.max(0, Number(entry.xp || 0));
+    const entryGold = Math.max(0, Number(entry.gold || 0));
+    taggedGold += entryGold;
+    const jackpotSuffix = entry.jackpotsHitCount > 0 ? ` • 🎰 ${entry.jackpotsHitCount}/4 Jackpots` : '';
+    const rewardLabel =
+      entryXp > 0 && entryGold > 0
+        ? `+${entryXp} XP • +${entryGold} 🪙 Quimera Cinéfila (${entry.movieTitle}${jackpotSuffix})`
+        : entryGold > 0
+          ? `+${entryGold} 🪙 Ouro Quimera (${entry.movieTitle}${jackpotSuffix})`
+          : `+${entryXp} XP Quimera Cinéfila (${entry.movieTitle}${jackpotSuffix})`;
     tags.push({
       type: 'chimera',
-      icon: '🧪',
-      label: `+${entry.xp} XP Quimera Cinéfila (${entry.movieTitle}${
-        entry.jackpotsHitCount > 0 ? ` • 🎰 ${entry.jackpotsHitCount}/4 Jackpots` : ''
-      })`,
-      xp: entry.xp,
-      rarityOrTier: entry.jackpotsHitCount >= 2 ? 'gold' : 'epic',
+      icon: entryGold > 0 && entryXp === 0 ? '🪙' : '🧪',
+      label: rewardLabel,
+      xp: entryXp,
+      rarityOrTier: entryGold > 0 || entry.jackpotsHitCount >= 2 ? 'gold' : 'epic',
     });
   }
 
-  // 5d. Ganhos do Bingo Mensal (Casas, Linhas e Cartela Cheia recolhidos)
+  // 5d. Ganhos do Bingo Mensal (Casas, Linhas e Cartela Cheia recolhidos: XP, Ouro ou ambos)
   const prevBingo = prev.sources?.bingo || EMPTY_BINGO_XP_SUMMARY;
   const nextBingo = next.sources?.bingo || EMPTY_BINGO_XP_SUMMARY;
   for (const [k, entry] of Object.entries(nextBingo.claimedMap || {})) {
     const prevEntry = prevBingo.claimedMap?.[k];
     const diffXp = Math.max(0, Number(entry.xp || 0) - Number(prevEntry?.xp || 0));
-    if (diffXp > 0) {
+    const diffGold = Math.max(0, Number(entry.gold || 0) - Number(prevEntry?.gold || 0));
+    if (diffXp > 0 || diffGold > 0) {
+      taggedGold += diffGold;
       const sqDelta = Math.max(0, Number(entry.completedSquares || 0) - Number(prevEntry?.completedSquares || 0));
       const lnDelta = Math.max(0, Number(entry.completedLines || 0) - Number(prevEntry?.completedLines || 0));
       const suffix =
@@ -1298,50 +1519,54 @@ export function computeXpGainEvent(
           : sqDelta > 0
             ? `• ${sqDelta} casa${sqDelta > 1 ? 's' : ''}`
             : `(${formatCycleKeyLabel(entry.monthKey, true)})`;
+      const rewardLabel =
+        diffXp > 0 && diffGold > 0
+          ? `+${diffXp} XP • +${diffGold} 🪙 Bingo Mensal ${suffix}`
+          : diffGold > 0
+            ? `+${diffGold} 🪙 Ouro Bingo Mensal ${suffix}`
+            : `+${diffXp} XP Bingo Mensal ${suffix}`;
       tags.push({
         type: 'bingo',
-        icon: '🎯',
-        label: `+${diffXp} XP Bingo Mensal ${suffix}`,
+        icon: diffGold > 0 && diffXp === 0 ? '🪙' : '🎯',
+        label: rewardLabel,
         xp: diffXp,
-        rarityOrTier: lnDelta > 0 || entry.completedLines >= 1 ? 'gold' : 'epic',
+        rarityOrTier: diffGold > 0 || lnDelta > 0 || entry.completedLines >= 1 ? 'gold' : 'epic',
       });
     }
   }
 
-  // 6. Ganhos de Atributos RPG Cinéfilo baseados exclusivamente no que mudou neste evento de XP
-  const statGains: XpStatGain[] = [];
+  // 5e. Ouro de Cartas Especiais / Bazar não coberto por tags específicas acima (excluindo ouro de filmes já exibido)
+  const prevMovieGoldSum = Number(prev.sources?.movies?.totalGold || 0);
+  const nextMovieGoldSum = Number(next.sources?.movies?.totalGold || 0);
+  const accountedMovieGold = Math.max(0, nextMovieGoldSum - prevMovieGoldSum);
+  const extraBazaarGold = Math.max(0, goldDiff - taggedGold - accountedMovieGold);
+  if (extraBazaarGold > 0) {
+    tags.push({
+      type: 'movie_gold',
+      icon: '🪙',
+      label: `+${extraBazaarGold} 🪙 Ouro de Guilda`,
+      xp: 0,
+      rarityOrTier: 'gold',
+    });
+  }
+
+  // 6. Ganhos de Atributos RPG Cinéfilo baseados exclusivamente no que mudou neste evento de XP/Ouro
+  const statTotals: Partial<Record<XpStatGain['key'], number>> = {};
+  const addStat = (key: XpStatGain['key'], amount: number) => {
+    const val = Number(amount || 0);
+    if (val > 0) {
+      statTotals[key] = (statTotals[key] || 0) + val;
+    }
+  };
+
   const sorGainFromMovies = movieDiff > 0 ? movieDiff * 0.2 : 0;
   const sorGainFromSecret = newSecretEntries.reduce(
     (sum, entry) => sum + (SECRET_DRAW_SOR_BY_DIFFICULTY[entry.difficulty] ?? 0.2),
     0
   );
-  const totalSorPoints = Math.round((sorGainFromMovies + sorGainFromSecret) * 10) / 10;
-  if (totalSorPoints > 0) {
-    statGains.push({
-      key: 'SOR',
-      icon: '🎯',
-      label: `+${totalSorPoints.toFixed(1)} SOR`,
-      gain: totalSorPoints,
-    });
-  }
-  if (newYearUnlocks.length > 0) {
-    const intPoints = Math.round(newYearUnlocks.length * 0.8 * 10) / 10;
-    statGains.push({
-      key: 'INT',
-      icon: '🧠',
-      label: `+${intPoints.toFixed(1)} INT`,
-      gain: intPoints,
-    });
-  }
-  if (newCountries.length > 0) {
-    const desPoints = Math.round(newCountries.length * 1.0 * 10) / 10;
-    statGains.push({
-      key: 'DES',
-      icon: '🌍',
-      label: `+${desPoints.toFixed(1)} DES`,
-      gain: desPoints,
-    });
-  }
+  addStat('SOR', sorGainFromMovies + sorGainFromSecret);
+  addStat('INT', newYearUnlocks.length * 0.8);
+  addStat('DES', newCountries.length * 1.0);
   if (newTrophies.length > 0) {
     let vitPoints = 0;
     newTrophies.forEach((t) => {
@@ -1353,23 +1578,34 @@ export function computeXpGainEvent(
       else if (tier === 'silver') vitPoints += 0.4;
       else vitPoints += 0.2;
     });
-    statGains.push({
-      key: 'VIT',
-      icon: '🏆',
-      label: `+${vitPoints.toFixed(1)} VIT`,
-      gain: vitPoints,
-    });
+    addStat('VIT', vitPoints);
   }
-  const prevCarPts = Number(prev.sources?.walkOfFame?.carPoints || 0);
-  const nextCarPts = Number(next.sources?.walkOfFame?.carPoints || 0);
-  const carDiff = Math.round((nextCarPts - prevCarPts) * 10) / 10;
-  if (carDiff > 0) {
-    statGains.push({
-      key: 'CAR',
-      icon: '🌟',
-      label: `+${carDiff.toFixed(1)} CAR`,
-      gain: carDiff,
-    });
+  addStat('CAR', carPointsDiff);
+  for (const key of STAT_KEYS) {
+    addStat(key, chimeraStatDelta.out[key] || 0);
+    addStat(key, bingoStatDelta.out[key] || 0);
+  }
+
+  const STAT_ICON_BY_KEY: Record<XpStatGain['key'], string> = {
+    AGI: '⚡',
+    INT: '🧠',
+    DES: '🌍',
+    SOR: '🎯',
+    VIT: '🏆',
+    FOR: '👑',
+    CAR: '🌟',
+  };
+  const statGains: XpStatGain[] = [];
+  for (const key of STAT_KEYS) {
+    const rounded = Math.round((statTotals[key] || 0) * 10) / 10;
+    if (rounded > 0) {
+      statGains.push({
+        key,
+        icon: STAT_ICON_BY_KEY[key],
+        label: `+${rounded.toFixed(1)} ${key}`,
+        gain: rounded,
+      });
+    }
   }
 
   // Fallback de segurança caso o ganho venha de ajuste/reavaliação sem entrada individual acima
@@ -1381,19 +1617,34 @@ export function computeXpGainEvent(
         label: `+${gainedXp.toLocaleString('pt-BR')} XP Catálogo`,
         xp: gainedXp,
       });
-    } else if (carDiff > 0) {
+    } else if (carPointsDiff > 0) {
       tags.push({
         type: 'walk_of_fame',
         icon: '🌟',
-        label: `Figurinha colada (+${carDiff.toFixed(1)} CAR)`,
+        label: `Figurinha colada (+${carPointsDiff.toFixed(1)} CAR)`,
         xp: 0,
         rarityOrTier: 'gold',
       });
     }
   }
 
+  const isPureWalkOfFame =
+    carPointsDiff > 0 &&
+    movieDiff <= 0 &&
+    newCountries.length === 0 &&
+    newYearUnlocks.length === 0 &&
+    newTrophies.length === 0 &&
+    newSecretEntries.length === 0 &&
+    newChimeraEntries.length === 0 &&
+    !chimeraStatDelta.hasPositive &&
+    !bingoStatDelta.hasPositive &&
+    goldDiff <= 0 &&
+    tags.every((t) => t.type === 'walk_of_fame');
+
   return {
     gainedXp,
+    ...(goldDiff > 0 ? { goldGained: goldDiff } : {}),
+    ...(isPureWalkOfFame ? { sourceScope: 'walk_of_fame' as const } : {}),
     prevTotalXp: prev.totalXp,
     nextTotalXp: next.totalXp,
     prevLevel: prev.level,

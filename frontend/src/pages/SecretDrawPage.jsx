@@ -950,13 +950,13 @@ export default function SecretDrawPage({
           if (!isQueueBlocked) {
             setFlippedSeats((prev) => ({ ...prev, [card.seat]: true }));
           }
-          if (res.data.xpStatus && onXpStatusChange) {
-            onXpStatusChange(res.data.xpStatus);
-          }
           if (res.data.xpGain && res.data.xpStatus) {
             triggerXPGainToast(res.data.xpGain, res.data.xpStatus);
             window.dispatchEvent(new CustomEvent('cine-secret-draw-sync'));
             window.dispatchEvent(new CustomEvent('cine-bingo-sync'));
+          }
+          if (res.data.xpStatus && onXpStatusChange) {
+            onXpStatusChange(res.data.xpStatus);
           }
           if (res.data.bazaarStatus) {
             dispatchHarlequinProfileSync(res.data.bazaarStatus);
@@ -1018,13 +1018,13 @@ export default function SecretDrawPage({
       });
       if (res.data?.success) {
         const outcome = res.data.outcome;
-        if (res.data.xpStatus && onXpStatusChange) {
-          onXpStatusChange(res.data.xpStatus);
-        }
         if (res.data.xpGain && res.data.xpStatus) {
           triggerXPGainToast(res.data.xpGain, res.data.xpStatus);
           window.dispatchEvent(new CustomEvent('cine-secret-draw-sync'));
           window.dispatchEvent(new CustomEvent('cine-bingo-sync'));
+        }
+        if (res.data.xpStatus && onXpStatusChange) {
+          onXpStatusChange(res.data.xpStatus);
         }
         if (res.data.bazaarStatus) {
           dispatchHarlequinProfileSync(res.data.bazaarStatus);
@@ -1195,11 +1195,11 @@ export default function SecretDrawPage({
       const res = await axios.post(`${API_BASE_URL}/secret-draw/claim`, { pickId });
       if (res.data?.success) {
         setStatusData(res.data.data);
-        if (res.data.xpStatus && onXpStatusChange) {
-          onXpStatusChange(res.data.xpStatus);
-        }
         if (res.data.xpGain && res.data.xpStatus) {
           triggerXPGainToast(res.data.xpGain, res.data.xpStatus);
+        }
+        if (res.data.xpStatus && onXpStatusChange) {
+          onXpStatusChange(res.data.xpStatus);
         }
         if (res.data.bazaarStatus) {
           dispatchHarlequinProfileSync(res.data.bazaarStatus);
@@ -2242,7 +2242,7 @@ export default function SecretDrawPage({
                 )}
                 {armed.pendingSpecialStorm && (
                   <span className="px-2.5 py-0.5 rounded-full bg-purple-500/25 border border-purple-300/70 text-[10px] font-black text-purple-200">
-                    🌪️ 2–6 Especiais Armadas
+                    🌪️ 3–6 Especiais Armadas
                   </span>
                 )}
                 {armed.pendingRadar && (
@@ -2325,7 +2325,7 @@ export default function SecretDrawPage({
                       onClick={() => handleUseSecretBazaarPower('arm_special_storm')}
                       className="px-3 py-1.5 rounded-xl bg-purple-950/75 hover:bg-purple-900/80 border border-purple-400/60 text-[11px] font-black text-purple-100 cursor-pointer disabled:opacity-45"
                     >
-                      🌪️ 2–6 Especiais ({charges.secret_special_storm}×)
+                      🌪️ 3–6 Especiais ({charges.secret_special_storm}×)
                     </button>
                     <PowerHelpButton helpKey="secret_special_storm" size="xs" />
                   </div>

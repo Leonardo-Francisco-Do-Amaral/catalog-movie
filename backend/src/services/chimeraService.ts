@@ -330,6 +330,7 @@ export const EMPTY_CHIMERA_STAT_POINTS: ChimeraStatPoints = {
 export interface ChimeraXpSummary {
   claimedCount: number;
   totalXp: number;
+  totalGold?: number;
   totalJackpotsHit: number;
   statPoints: ChimeraStatPoints;
   claimedMap: Record<
@@ -338,6 +339,7 @@ export interface ChimeraXpSummary {
       chimeraId: number;
       movieTitle: string;
       xp: number;
+      gold?: number;
       jackpotsHitCount: number;
       statPoints: ChimeraStatPoints;
       claimedAt: string | null;
@@ -348,6 +350,7 @@ export interface ChimeraXpSummary {
 export const EMPTY_CHIMERA_XP_SUMMARY: ChimeraXpSummary = {
   claimedCount: 0,
   totalXp: 0,
+  totalGold: 0,
   totalJackpotsHit: 0,
   statPoints: { ...EMPTY_CHIMERA_STAT_POINTS },
   claimedMap: {},
@@ -3835,6 +3838,7 @@ export async function getQuickChimeraXpSummary(): Promise<ChimeraXpSummary> {
 
     const claimedMap: ChimeraXpSummary['claimedMap'] = {};
     let totalXp = 0;
+    let totalGold = 0;
     let totalJackpotsHit = 0;
     let agiTotal = 0;
     let intTotal = 0;
@@ -3843,11 +3847,13 @@ export async function getQuickChimeraXpSummary(): Promise<ChimeraXpSummary> {
 
     for (const r of res.rows || []) {
       const xp = Math.max(0, Number(r.xp_awarded || 0));
+      const gold = Math.max(0, Number(r.gold_awarded || 0));
       const jackpotsHitCount = Math.max(0, Number(r.match_details_json?.jackpotsHitCount || 0));
       const movieTitle = String(r.matched_movie_json?.title || `Quimera #${r.id}`);
       const pts = computeChimeraContractStatPoints(r.recipe_json, r.match_details_json);
 
       totalXp += xp;
+      totalGold += gold;
       totalJackpotsHit += jackpotsHitCount;
       agiTotal += pts.AGI;
       intTotal += pts.INT;
@@ -3858,6 +3864,7 @@ export async function getQuickChimeraXpSummary(): Promise<ChimeraXpSummary> {
         chimeraId: Number(r.id),
         movieTitle,
         xp,
+        gold,
         jackpotsHitCount,
         statPoints: pts,
         claimedAt: r.claimed_at ? new Date(r.claimed_at).toISOString() : null,
@@ -3872,6 +3879,7 @@ export async function getQuickChimeraXpSummary(): Promise<ChimeraXpSummary> {
     return {
       claimedCount: (res.rows || []).length,
       totalXp,
+      totalGold,
       totalJackpotsHit,
       statPoints: {
         AGI,

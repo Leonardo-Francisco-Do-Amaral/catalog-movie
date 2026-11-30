@@ -164,6 +164,7 @@ export interface BingoXpSummary {
   claimedRewardsCount: number;
   claimedSquaresTotal: number;
   totalXp: number;
+  totalGold?: number;
   statPoints: BingoStatPoints;
   claimedMap: Record<
     string,
@@ -171,6 +172,7 @@ export interface BingoXpSummary {
       boardId: number;
       monthKey: string;
       xp: number;
+      gold?: number;
       completedSquares: number;
       completedLines: number;
       updatedAt: string | null;
@@ -183,6 +185,7 @@ export const EMPTY_BINGO_XP_SUMMARY: BingoXpSummary = {
   claimedRewardsCount: 0,
   claimedSquaresTotal: 0,
   totalXp: 0,
+  totalGold: 0,
   statPoints: { ...EMPTY_BINGO_STAT_POINTS },
   claimedMap: {},
 };
@@ -1755,6 +1758,7 @@ export async function getQuickBingoXpSummary(): Promise<BingoXpSummary> {
     );
 
     let totalXp = 0;
+    let totalGold = 0;
     let completedBoardsCount = 0;
     let claimedRewardsCount = 0;
     let claimedSquaresTotal = 0;
@@ -1763,7 +1767,9 @@ export async function getQuickBingoXpSummary(): Promise<BingoXpSummary> {
 
     for (const row of res.rows || []) {
       const xp = Math.max(0, Number(row.xp_awarded || 0));
+      const gold = Math.max(0, Number(row.gold_awarded || 0));
       totalXp += xp;
+      totalGold += gold;
       if (row.status === 'completed') completedBoardsCount += 1;
       const b = recalculateBoardState(row.board_json);
       const claimedSquares = b.squares.filter((s) => s.claimed);
@@ -1792,6 +1798,7 @@ export async function getQuickBingoXpSummary(): Promise<BingoXpSummary> {
         boardId: Number(row.id),
         monthKey: String(row.month_key),
         xp,
+        gold,
         completedSquares: b.squares.filter((s) => s.completed).length,
         completedLines: b.lines.filter((l) => l.completed).length,
         updatedAt: (row.completed_at || row.created_at)
@@ -1813,6 +1820,7 @@ export async function getQuickBingoXpSummary(): Promise<BingoXpSummary> {
       claimedRewardsCount,
       claimedSquaresTotal,
       totalXp,
+      totalGold,
       statPoints,
       claimedMap,
     };

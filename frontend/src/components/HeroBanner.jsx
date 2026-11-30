@@ -1,6 +1,8 @@
 import React from 'react';
 import { Star, Play, Info, Calendar } from 'lucide-react';
 import { resolveBackendAssetUrl } from '../utils/apiConfig';
+import CountryFlag from './CountryFlag';
+import { sortMovieCountries } from '../utils/countryFlags';
 
 export default function HeroBanner({ movie }) {
   if (!movie) {
@@ -17,10 +19,11 @@ export default function HeroBanner({ movie }) {
     release_year,
     synopsis,
     poster_url,
-    countries = [],
     user_rating,
     tags = []
   } = movie;
+
+  const orderedCountries = sortMovieCountries(movie);
 
   // Formatar notas
   const formattedRating = user_rating ? Number(user_rating).toFixed(3) : 'N/A';
@@ -29,69 +32,6 @@ export default function HeroBanner({ movie }) {
   const bannerImage = poster_url
     ? resolveBackendAssetUrl(poster_url)
     : 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=1200&auto=format&fit=crop&q=80';
-
-  // Helper para renderizar a bandeira de forma limpa a partir do nome em português
-  const renderFlag = (countryName) => {
-    if (!countryName) return null;
-    const cleanName = countryName.trim().toLowerCase();
-    
-    // Mapeamento simples de nomes comuns para ISO de 2 dígitos do FlagCDN
-    const COUNTRY_TO_ISO = {
-      'estados unidos': 'us',
-      'brasil': 'br',
-      'reino unido': 'gb',
-      'frança': 'fr',
-      'japão': 'jp',
-      'coreia do sul': 'kr',
-      'alemanha': 'de',
-      'alemanha ocidental': 'de',
-      'itália': 'it',
-      'espanha': 'es',
-      'suécia': 'se',
-      'dinamarca': 'dk',
-      'irlanda': 'ie',
-      'canadá': 'ca',
-      'líbano': 'lb',
-      'chipre': 'cy',
-      'catar': 'qa',
-      'argentina': 'ar',
-      'holanda': 'nl',
-      'polônia': 'pl',
-      'islândia': 'is',
-      'noruega': 'no',
-      'áfrica do sul': 'za',
-      'nova zelândia': 'nz',
-      'rússia': 'ru',
-      'méxico': 'mx',
-      'colômbia': 'co',
-      'chile': 'cl',
-      'índia': 'in',
-      'china': 'cn',
-      'hong kong': 'hk',
-      'taiwan': 'tw',
-      'tailândia': 'th',
-    };
-
-    const isoCode = COUNTRY_TO_ISO[cleanName];
-
-    if (isoCode) {
-      return (
-        <img
-          src={`https://flagcdn.com/w40/${isoCode}.png`}
-          alt={`País: ${countryName}`}
-          className="w-6 h-4 object-cover rounded shadow-sm border border-zinc-700/50"
-          title={`Origem: ${countryName}`}
-        />
-      );
-    }
-
-    // Fallback se não for uma sigla de 2 letras
-    return (
-      <span className="bg-zinc-800 text-zinc-300 px-2 py-0.5 rounded text-[10px] font-bold border border-zinc-700/50 tracking-wider">
-        {countryName.toUpperCase()}
-      </span>
-    );
-  };
 
   return (
     <div className="relative min-h-[380px] sm:min-h-[450px] md:h-[500px] w-full bg-zinc-950 rounded-2xl overflow-hidden border border-zinc-800/80 shadow-[0_4px_30px_rgba(0,0,0,0.8)] flex items-end">
@@ -137,12 +77,25 @@ export default function HeroBanner({ movie }) {
             </div>
 
             {/* Bandeiras / Países */}
-            {countries && countries.length > 0 && (
+            {orderedCountries.length > 0 && (
               <div className="flex items-center gap-1.5 bg-zinc-900/80 px-2.5 py-1.5 rounded-lg border border-zinc-800/80 flex-wrap max-w-xs">
-                {countries.map((country) => (
-                  <React.Fragment key={country}>
-                    {renderFlag(country)}
-                  </React.Fragment>
+                {orderedCountries.map((country, idx) => (
+                  <CountryFlag
+                    key={`${idx}-${typeof country === 'object' ? country?.name : country}`}
+                    country={country}
+                    size="w40"
+                    title={`Origem: ${typeof country === 'object' ? country?.name : country}`}
+                    imgClassName="w-6 h-4 object-cover rounded shadow-sm border border-zinc-700/50"
+                    fallbackRenderer={(meta) => (
+                      <span
+                        className="bg-zinc-800 text-zinc-300 px-2 py-0.5 rounded text-[10px] font-bold border border-zinc-700/50 tracking-wider"
+                        title={`Origem: ${meta.name}`}
+                      >
+                        {meta.fallbackIcon && meta.fallbackIcon !== '🌐' ? `${meta.fallbackIcon} ` : ''}
+                        {meta.name.toUpperCase()}
+                      </span>
+                    )}
+                  />
                 ))}
               </div>
             )}

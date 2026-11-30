@@ -13,9 +13,20 @@ export function getSecretSuitBackImage(difficulty) {
   return SECRET_SUIT_BACK_IMAGES[difficulty] || SECRET_SUIT_BACK_IMAGES.common;
 }
 
+const PNG_SECRET_CARD_SLUGS = new Set([
+  'dama-toque-dourado',
+  'valete-mao-leve',
+  'valete-troca-fichas',
+]);
+
 export function getSecretCardUrl(rawPath) {
   if (!rawPath) return '';
-  const normalized = String(rawPath).replace(/^(\/secret-draw\/especiais\/.+)\.png$/i, '$1.jpg');
+  let normalized = String(rawPath).trim();
+  const match = normalized.match(/^(\/secret-draw\/especiais\/.+\/([^/?#]+))\.(png|jpe?g|webp)$/i);
+  if (match) {
+    const [, basePath, slug] = match;
+    normalized = `${basePath}.${PNG_SECRET_CARD_SLUGS.has(slug.toLowerCase()) ? 'png' : 'jpg'}`;
+  }
   return encodeURI(normalized);
 }
 
@@ -347,7 +358,7 @@ export const FALLBACK_SPECIAL_CARDS_CATALOG = [
       'O Arlequim faz duas fichas douradas rodarem entre os dedos: converte até 2 cartas ainda fechadas da mesa que valiam XP em Ouro do Bazar (🪙) com +15% de bônus!',
     harlequinQuote: 'XP paga a sessão, mas ouro compra o camarim inteiro — o Arlequim trocou essas duas cartas antes da virada.',
     lore: 'Entre fichas girando no ar e cartas ainda fechadas, o Arlequim troca bilhetes de XP por ouro vivo antes mesmo do corte.',
-    images: ['/secret-draw/especiais/arlequim/valete-troca-fichas.jpg'],
+    images: ['/secret-draw/especiais/arlequim/valete-troca-fichas.png'],
   },
   {
     id: 'valete_mao_leve',
@@ -360,7 +371,7 @@ export const FALLBACK_SPECIAL_CARDS_CATALOG = [
       'Sem puxar filme para sua fila, o Arlequim afana +20 🪙 da banca direto para o seu Bazar e faz pulsar um contorno misterioso nas cartas fechadas que escondem outra Carta Especial!',
     harlequinQuote: 'Vinte moedas já escorregaram pro bolso... e olha só quais cartas no feltro acabaram de piscar.',
     lore: 'Por trás do monóculo brilhante e de dedos leves sobre o feltro, o Arlequim limpa a banca e denuncia onde moram seus próprios segredos.',
-    images: ['/secret-draw/especiais/arlequim/valete-mao-leve.jpg'],
+    images: ['/secret-draw/especiais/arlequim/valete-mao-leve.png'],
   },
   {
     id: 'dama_toque_dourado',
@@ -373,7 +384,7 @@ export const FALLBACK_SPECIAL_CARDS_CATALOG = [
       'LENDÁRIA: O Arlequim toca 1 única carta ativa de XP na sua fila e a transmuta em Carta de Ouro (🪙) com +25% de conversão extra para gastar no Bazar!',
     harlequinQuote: 'Um único toque do Arlequim e a película inteira derrete em ouro puro.',
     lore: 'Com luvas banhadas em brilho líquido, o Arlequim envolve um filme escolhido na sua fila e sela seu destino em moedas raras.',
-    images: ['/secret-draw/especiais/arlequim/dama-toque-dourado.jpg'],
+    images: ['/secret-draw/especiais/arlequim/dama-toque-dourado.png'],
   },
   {
     id: 'dama_espadas_inquisidora',

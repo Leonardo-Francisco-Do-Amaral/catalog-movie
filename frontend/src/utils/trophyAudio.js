@@ -2216,3 +2216,48 @@ export function playBingoLineSound(isBlackout = false) {
   notes.forEach((n) => playSynthTimelineTone(n));
   return true;
 }
+
+export function playMysteryClockTickSound(variant = 'normal') {
+  if (typeof window === 'undefined' || isAudioMuted()) return false;
+  const freqMap = {
+    normal: 980,
+    rare: 1180,
+    epic: 1420,
+    legendary: 1760,
+  };
+  const freq = freqMap[variant] || 980;
+  playSynthTimelineTone({
+    frequency: freq,
+    endFrequency: freq * 0.62,
+    duration: 0.032,
+    gainPeak: variant === 'legendary' ? 0.075 : 0.048,
+    type: variant === 'legendary' || variant === 'epic' ? 'sine' : 'triangle',
+    delay: 0,
+  });
+  return true;
+}
+
+export function playMysteryPointerLockSound(rarity = 'common') {
+  if (typeof window === 'undefined' || isAudioMuted()) return false;
+  const r = String(rarity || 'common').toLowerCase();
+  const chimeFreq =
+    r === 'legendary' ? 1318.51 : r === 'epic' ? 1046.5 : r === 'rare' ? 880.0 : 659.25;
+  // Travamento mecânico da catraca + toque cristalino da raridade travada
+  playSynthTimelineTone({
+    frequency: 260,
+    endFrequency: 110,
+    duration: 0.09,
+    gainPeak: 0.11,
+    type: 'triangle',
+    delay: 0,
+  });
+  playSynthTimelineTone({
+    frequency: chimeFreq,
+    endFrequency: chimeFreq * 1.12,
+    duration: 0.26,
+    gainPeak: 0.09,
+    type: 'sine',
+    delay: 0.03,
+  });
+  return true;
+}

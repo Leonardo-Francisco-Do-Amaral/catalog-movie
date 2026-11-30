@@ -14,7 +14,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { resolveWalkMediaUrl } from '../utils/walkOfFameStickers';
+import { isDubladorStar, resolveWalkMediaUrl } from '../utils/walkOfFameStickers';
 import {
   isAudioMuted,
   playWalkOfFameTimelineOpenSound,
@@ -693,15 +693,16 @@ export default function WalkOfFameTimelineModal({ star, onClose }) {
                           </h4>
 
                           {film.character && (
-                            <p className="text-[9px] text-purple-200/80 truncate mt-0.5">
+                            <p className="text-[9.5px] text-purple-200/85 leading-snug break-words mt-0.5">
                               {film.character}
                             </p>
                           )}
-                          {star.kind === 'group' &&
+                          {Array.isArray(star.groupMembers) &&
+                            star.groupMembers.length > 0 &&
                             Array.isArray(film.memberNames) &&
                             film.memberNames.length > 0 && (
-                              <p className="text-[8px] font-bold text-amber-300/90 truncate mt-0.5">
-                                👥 {film.memberNames.join(' • ')}
+                              <p className="text-[8.5px] font-bold text-amber-300/90 leading-snug break-words mt-0.5">
+                                {isDubladorStar(star) ? '🎙️' : '🎭'} {film.memberNames.join(' • ')}
                               </p>
                             )}
                         </div>

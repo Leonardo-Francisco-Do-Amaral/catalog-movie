@@ -76,7 +76,7 @@ export default function UniverseCodexPage({
       if (res.data?.success) {
         setData(res.data.data);
         if (res.data.xpStatus) {
-          dispatchXpStatusUpdate(res.data.xpStatus);
+          dispatchXpStatusUpdate(res.data.xpStatus, { commitBaseline: true });
         }
       }
     } catch (err) {

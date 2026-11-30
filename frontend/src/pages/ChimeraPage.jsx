@@ -593,6 +593,9 @@ export default function ChimeraPage({
         chimeraId: awakenContract.id,
       });
       setAwakenClaimResult(res.data);
+      if (res.data?.xpGain) {
+        triggerXPGainToast(res.data.xpGain, res.data.xpStatus);
+      }
       applyServerStatus(res.data?.data, res.data?.xpStatus);
       window.dispatchEvent(new CustomEvent('cine-bingo-sync'));
       if (res.data?.bazaarStatus) {
@@ -601,9 +604,6 @@ export default function ChimeraPage({
       const gainedGold = Number(res.data?.claimed?.goldAwarded || 0);
       if (gainedGold > 0) {
         setInfoBanner(`🪙 +${gainedGold} Moedas de Ouro depositadas direto no Bazar do Arlequim!`);
-      }
-      if (res.data?.xpGain) {
-        triggerXPGainToast(res.data.xpGain, res.data.xpStatus);
       }
       playChimeraJackpotFanfareSound(res.data?.claimed?.matchDetails?.jackpotsHitCount || 0);
     } catch (err) {

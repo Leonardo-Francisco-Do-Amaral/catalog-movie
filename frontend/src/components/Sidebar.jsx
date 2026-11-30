@@ -1,62 +1,6 @@
-import React, { useState } from 'react';
-import { Search, Filter, X, Menu, ChevronDown, Film, Globe, Volume2, Plus, Target, Shield, Tv, Trophy, Headphones, Video, Building, Package, PenTool, Sparkles, Award } from 'lucide-react';import { useMemo } from 'react';
-
-const COUNTRY_TO_ISO = {
-  'estados unidos': 'us',
-  'brasil': 'br',
-  'reino unido': 'gb',
-  'frança': 'fr',
-  'japão': 'jp',
-  'coreia do sul': 'kr',
-  'alemanha': 'de',
-  'alemanha ocidental': 'de',
-  'itália': 'it',
-  'espanha': 'es',
-  'suécia': 'se',
-  'dinamarca': 'dk',
-  'irlanda': 'ie',
-  'canadá': 'ca',
-  'líbano': 'lb',
-  'chipre': 'cy',
-  'catar': 'qa',
-  'argentina': 'ar',
-  'holanda': 'nl',
-  'países baixos': 'nl',
-  'polônia': 'pl',
-  'islândia': 'is',
-  'noruega': 'no',
-  'áfrica do sul': 'za',
-  'nova zelândia': 'nz',
-  'rússia': 'ru',
-  'méxico': 'mx',
-  'colômbia': 'co',
-  'chile': 'cl',
-  'índia': 'in',
-  'china': 'cn',
-  'hong kong': 'hk',
-  'taiwan': 'tw',
-  'tailândia': 'th',
-  'austrália': 'au',
-  'áustria': 'at',
-  'bélgica': 'be',
-  'bulgária': 'bg',
-  'finlândia': 'fi',
-  'hungria': 'hu',
-  'malta': 'mt',
-  'marrocos': 'ma',
-  'república checa': 'cz',
-  'romênia': 'ro',
-  'sérvia': 'rs',
-  'singapura': 'sg',
-  'união soviética': 'su'
-};
-
-const getFlagUrl = (countryName) => {
-  if (!countryName || countryName === 'Desconhecido') return null;
-  const key = countryName.toLowerCase().trim();
-  const code = COUNTRY_TO_ISO[key];
-  return code ? `https://flagcdn.com/w20/${code}.png` : null;
-};
+import React, { useState, useMemo } from 'react';
+import { Search, Filter, X, Menu, ChevronDown, Film, Globe, Volume2, Plus, Target, Shield, Tv, Trophy, Headphones, Video, Building, Package, PenTool, Sparkles, Award } from 'lucide-react';
+import CountryFlag from './CountryFlag';
 
 export default function Sidebar({
   searchQuery,
@@ -509,8 +453,6 @@ export default function Sidebar({
                       })
                       .map((countryName) => {
                         const isSelected = selectedCountries.includes(countryName);
-                        const isDesconhecido = countryName === 'Desconhecido';
-                        const flagUrl = getFlagUrl(countryName);
                         return (
                           <button
                             key={countryName}
@@ -521,16 +463,12 @@ export default function Sidebar({
                                 : 'bg-zinc-900/40 text-zinc-400 border-zinc-800 hover:border-zinc-700 hover:text-zinc-200'
                             }`}
                           >
-                            {isDesconhecido || !flagUrl ? (
-                              <span className="text-xs shrink-0">🌐</span>
-                            ) : (
-                              <img 
-                                src={flagUrl} 
-                                alt={countryName} 
-                                className="w-4.5 h-3 object-cover rounded-sm border border-zinc-800 shrink-0"
-                                onError={(e) => { e.target.style.display = 'none'; }}
-                              />
-                            )}
+                            <CountryFlag
+                              country={countryName}
+                              size="w20"
+                              imgClassName="w-4.5 h-3 object-cover rounded-sm border border-zinc-800 shrink-0"
+                              fallbackClassName="text-xs shrink-0"
+                            />
                             <span className="truncate">{countryName}</span>
                           </button>
                         );

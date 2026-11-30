@@ -1,63 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Edit3, Trash2 } from 'lucide-react';
 import { resolveBackendAssetUrl } from '../utils/apiConfig';
-
-const COUNTRY_TO_ISO = {
-  'estados unidos': 'us',
-  'brasil': 'br',
-  'reino unido': 'gb',
-  'frança': 'fr',
-  'japão': 'jp',
-  'coreia do sul': 'kr',
-  'alemanha': 'de',
-  'alemanha ocidental': 'de',
-  'itália': 'it',
-  'espanha': 'es',
-  'suécia': 'se',
-  'dinamarca': 'dk',
-  'irlanda': 'ie',
-  'canadá': 'ca',
-  'líbano': 'lb',
-  'chipre': 'cy',
-  'catar': 'qa',
-  'argentina': 'ar',
-  'holanda': 'nl',
-  'países baixos': 'nl',
-  'polônia': 'pl',
-  'islândia': 'is',
-  'noruega': 'no',
-  'áfrica do sul': 'za',
-  'nova zelândia': 'nz',
-  'rússia': 'ru',
-  'méxico': 'mx',
-  'colômbia': 'co',
-  'chile': 'cl',
-  'índia': 'in',
-  'china': 'cn',
-  'hong kong': 'hk',
-  'taiwan': 'tw',
-  'tailândia': 'th',
-  'austrália': 'au',
-  'áustria': 'at',
-  'bélgica': 'be',
-  'bulgária': 'bg',
-  'finlândia': 'fi',
-  'hungria': 'hu',
-  'malta': 'mt',
-  'marrocos': 'ma',
-  'república checa': 'cz',
-  'romênia': 'ro',
-  'sérvia': 'rs',
-  'singapura': 'sg',
-  'união soviética': 'su'
-};
-
-const getFlagUrl = (countryName) => {
-  if (!countryName || countryName === 'Desconhecido') return null;
-  const key = countryName.toLowerCase().trim();
-  const code = COUNTRY_TO_ISO[key];
-  return code ? `https://flagcdn.com/w20/${code}.png` : null;
-};
+import CountryFlag from './CountryFlag';
+import { sortMovieCountries } from '../utils/countryFlags';
 
 const formatVotes = (num) => {
   if (!num) return '0';
@@ -196,13 +141,17 @@ export default function MovieCard({ movie, onEdit, onDelete, gridCols = 5 }) {
     oscar_wins,
     oscar_nominations,
     genres = [],
-    countries = [],
     release_year,
     year_seen,
     runtime,
     audio_type,
     platform
   } = movie;
+
+  const orderedCountries = sortMovieCountries(movie);
+  const maxVisibleFlags = isCompact10 ? 2 : isCompact7 ? 3 : 4;
+  const visibleCountries = orderedCountries.slice(0, maxVisibleFlags);
+  const hiddenCountriesCount = Math.max(0, orderedCountries.length - maxVisibleFlags);
 
   // Tratamento prévio das strings para busca segura e tolerante a tipos
   const getSafeList = (arr) => {
@@ -1407,28 +1356,24 @@ export default function MovieCard({ movie, onEdit, onDelete, gridCols = 5 }) {
           </div>
         )}
 
-        <div className="flex justify-between items-center">
+        <div className="flex justify-between items-center gap-1">
         
         {/* Fila de Bandeiras */}
-        <div className={`flex ${isCompact10 ? 'gap-0.5 px-1 py-0.5 min-h-[16px]' : isCompact7 ? 'gap-1 px-1 py-0.5 min-h-[18px]' : 'gap-1 px-1.5 py-0.5 min-h-[22px]'} bg-black/60 backdrop-blur-sm border border-zinc-800/80 rounded items-center`}>
-          {countries.length > 0 ? (
+        <div className={`flex min-w-0 ${isCompact10 ? 'gap-0.5 px-1 py-0.5 min-h-[16px]' : isCompact7 ? 'gap-1 px-1 py-0.5 min-h-[18px]' : 'gap-1 px-1.5 py-0.5 min-h-[22px]'} bg-black/60 backdrop-blur-sm border border-zinc-800/80 rounded items-center`}>
+          {visibleCountries.length > 0 ? (
             <>
-              {(isCompact10 ? countries.slice(0, 2) : isCompact7 ? countries.slice(0, 3) : countries).map((country, idx) => {
-                const url = getFlagUrl(country);
-                if (country === 'Desconhecido' || !url) return <span key={idx} className={isCompact10 ? 'text-[7px]' : 'text-[9px]'}>🌐</span>;
-                return (
-                  <img 
-                    key={idx}
-                    src={url} 
-                    alt={country} 
-                    className={`${isCompact10 ? 'w-3 h-2' : isCompact7 ? 'w-3.5 h-2' : 'w-4 h-2.5'} object-cover rounded-sm border border-zinc-900/50 shrink-0`}
-                    onError={(e) => { e.target.style.display = 'none'; }}
-                  />
-                );
-              })}
-              {((isCompact10 && countries.length > 2) || (isCompact7 && countries.length > 3)) && (
-                <span className="text-[7px] text-zinc-400 font-bold">
-                  +{countries.length - (isCompact10 ? 2 : 3)}
+              {visibleCountries.map((country, idx) => (
+                <CountryFlag
+                  key={`${idx}-${typeof country === 'object' ? country?.name : country}`}
+                  country={country}
+                  size="w20"
+                  imgClassName={`${isCompact10 ? 'w-3 h-2' : isCompact7 ? 'w-3.5 h-2' : 'w-3.5 sm:w-4 h-2 sm:h-2.5'} object-cover rounded-sm border border-zinc-900/50 shrink-0`}
+                  fallbackClassName={isCompact10 ? 'text-[7px]' : 'text-[9px]'}
+                />
+              ))}
+              {hiddenCountriesCount > 0 && (
+                <span className={`${isCompact10 ? 'text-[7px]' : isCompact7 ? 'text-[7.5px]' : 'text-[8.5px]'} text-zinc-400 font-bold shrink-0`}>
+                  +{hiddenCountriesCount}
                 </span>
               )}
             </>
@@ -1438,7 +1383,7 @@ export default function MovieCard({ movie, onEdit, onDelete, gridCols = 5 }) {
         </div>
 
         {/* Qtd Votos Pílula */}
-        <div className={`bg-black/60 backdrop-blur-sm border border-zinc-800/80 rounded ${isCompact10 ? 'px-1 py-0.5 text-[8.5px] gap-0.5' : isCompact7 ? 'px-1.5 py-0.5 text-[10px] gap-1' : 'px-2 py-0.5 text-xs gap-1'} text-amber-400 font-mono font-bold tracking-wider flex items-center`}>
+        <div className={`shrink-0 bg-black/60 backdrop-blur-sm border border-zinc-800/80 rounded ${isCompact10 ? 'px-1 py-0.5 text-[8.5px] gap-0.5' : isCompact7 ? 'px-1.5 py-0.5 text-[10px] gap-1' : 'px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-xs gap-1'} text-amber-400 font-mono font-bold tracking-wider flex items-center`}>
           <span>👥</span>
           <span>{formatVotes(movie.vote_count)}</span>
         </div>

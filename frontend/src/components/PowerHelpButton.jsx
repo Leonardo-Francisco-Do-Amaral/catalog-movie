@@ -45,10 +45,10 @@ const BAZAAR_POWER_HELP = {
   },
   secret_special_storm: {
     icon: '🌪️',
-    title: 'Baralho Carregado (2 a 6 Especiais)',
+    title: 'Baralho Carregado (3 a 6 Especiais)',
     subtitle: 'Sessão Secreta • Próxima Mão',
     description:
-      'Modifica a distribuição da próxima mesa sorteada para conter entre 2 e 6 Cartas Especiais escondidas atrás dos naipes (no lugar do padrão 1 a 3).',
+      'Modifica a distribuição da próxima mesa sorteada para conter entre 3 e 6 Cartas Especiais escondidas atrás dos naipes (no lugar do padrão 2 a 4 em mesas de 10 cartas).',
     rule: 'Limite de 1 armação por vez antes de puxar a próxima mão.',
   },
   chimera_oracle_2: {
@@ -112,8 +112,16 @@ const BAZAAR_POWER_HELP = {
     title: 'Relíquia: Lupa Eterna de Ouro',
     subtitle: 'Relíquia Passiva Permanente',
     description:
-      'Aplica um bônus automático de +10% em todo Ouro do Bazar (🪙) colhido na Sessão Secreta (inclusive Portal), Quimera Cinéfila e Pergaminhos.',
+      'Aplica um bônus automático de +10% em todo Ouro do Bazar (🪙) ganho no Catálogo de Filmes, Sessão Secreta, Quimera Cinéfila, Pergaminhos e Bolsas do Relicário 35mm!',
     rule: 'Efeito permanente cumulativo com outros multiplicadores de ouro.',
+  },
+  mystery_box_ticket: {
+    icon: '🎰',
+    title: 'Chave do Relicário 35mm (Loot Box Gacha)',
+    subtitle: 'Gacha Oficial em 2 Giros • Bazar do Arlequim',
+    description:
+      'Concede +1 abertura imediata no Relicário 35mm do Arlequim (além da abertura grátis a cada 15 dias). Primeiro gira a Raridade (Comum 45%, Raro 33%, Épico 16%, Lendário 6%) e em seguida sorteia o item dentro daquela raridade!',
+    rule: 'Acumulável sem limite mensal — abra quando quiser no painel do Relicário 35mm.',
   },
   house_insurance: {
     icon: '🛡️',

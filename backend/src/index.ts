@@ -121,8 +121,11 @@ import {
   labGrantClassPowerCharge,
 } from './services/classPowersService';
 import {
+  computeNewMovieCatalogGoldGrant,
+  ensureGuildBazaarTables,
   getGuildBazaarStatus,
   purchaseGuildBazaarItem,
+  openGuildMysteryBox,
   equipGuildBazaarCosmetics,
   updateGuildBazaarSettings,
   labResetGuildBazaar,
@@ -481,6 +484,7 @@ app.get('/api/movies/all', async (req: Request, res: Response) => {
                  'tmdb', jsonb_strip_nulls(jsonb_build_object(
                    'release_date', m.raw_api_data->'tmdb'->'release_date',
                    'vote_count', m.raw_api_data->'tmdb'->'vote_count',
+                   'production_countries', m.raw_api_data->'tmdb'->'production_countries',
                    'production_companies', m.raw_api_data->'tmdb'->'production_companies',
                    'images', m.raw_api_data->'tmdb'->'images',
                    'credits', CASE
@@ -1052,7 +1056,11 @@ app.post('/api/movies/add', upload.single('poster_file'), async (req: Request, r
       }
     }
 
-    // 1. Inserir filme na tabela movies
+    // 1. Inserir filme na tabela movies (concedendo Ouro pela Curva dos Dois Extremos para novos cadastros)
+    await ensureGuildBazaarTables();
+    const parsedVoteCount = parseGlobalReviewsNullable(vote_count);
+    const catalogGoldGrant = await computeNewMovieCatalogGoldGrant(parsedVoteCount);
+
     const cleanReleaseDate =
       release_date && typeof release_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(release_date.trim())
         ? release_date.trim()
@@ -1060,8 +1068,8 @@ app.post('/api/movies/add', upload.single('poster_file'), async (req: Request, r
     const initialRawApiData = cleanReleaseDate ? JSON.stringify({ tmdb: { release_date: cleanReleaseDate } }) : null;
 
     const insertMovieRes = await dbClient.query(
-      `INSERT INTO movies (imdb_id, tmdb_id, title, original_title, release_year, runtime, synopsis, poster_url, imdb_rating, metacritic_score, rotten_tomatoes_score, is_custom, oscar_wins, oscar_nominations, vote_count, distributor, raw_api_data)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17::jsonb) RETURNING id`,
+      `INSERT INTO movies (imdb_id, tmdb_id, title, original_title, release_year, runtime, synopsis, poster_url, imdb_rating, metacritic_score, rotten_tomatoes_score, is_custom, oscar_wins, oscar_nominations, vote_count, distributor, raw_api_data, catalog_gold_awarded, catalog_gold_band)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17::jsonb, $18, $19) RETURNING id`,
       [
         effectiveImdbId,
         effectiveTmdbId,
@@ -1077,9 +1085,11 @@ app.post('/api/movies/add', upload.single('poster_file'), async (req: Request, r
         is_custom === 'true' || is_custom === true,
         parseNumeric(oscar_wins, 0),
         parseNumeric(oscar_nominations, 0),
-        parseGlobalReviewsNullable(vote_count),
+        parsedVoteCount,
         distributor || null,
-        initialRawApiData
+        initialRawApiData,
+        catalogGoldGrant.coins,
+        catalogGoldGrant.bandKey,
       ]
     );
     const movieId = insertMovieRes.rows[0].id;
@@ -1163,6 +1173,7 @@ app.post('/api/movies/add', upload.single('poster_file'), async (req: Request, r
       console.warn('[Chimera] Erro ao verificar match de Quimera ativa:', chErr?.message);
       return [];
     });
+    // O filme já foi COMMITado: falhas na avaliação de eventos NUNCA devem virar 500 ("erro ao cadastrar").
     const savedEvents = await evaluatePostMovieSaveEvents({
       prevXp,
       prevWorld,
@@ -1177,12 +1188,24 @@ app.post('/api/movies/add', upload.single('poster_file'), async (req: Request, r
         genres: parsedGenres,
         tags: parsedTags,
       }),
+    }).catch(async (evErr: any) => {
+      console.error('[Express] Filme salvo, mas a avaliação pós-cadastro falhou:', evErr?.stack || evErr?.message);
+      const fallbackXp = await getQuickXpSnapshot({}).catch(() => null);
+      return {
+        newlyUnlocked: [],
+        progressedTrophies: [],
+        timeMachineUnlocks: [],
+        worldChallengeUnlocks: [],
+        universeEvents: { checkpoints: [], completedSagas: [], completedMegaSagas: [] },
+        xpStatus: fallbackXp,
+        xpGain: computeXpGainEvent(prevXp, fallbackXp),
+      };
     });
     return res.json({ success: true, isGhost: false, movieId, secretDrawCompleted, chimeraMatched, ...savedEvents });
   } catch (err: any) {
     await dbClient.query('ROLLBACK');
     cleanupGhostUpload();
-    console.error('[Express] Erro ao adicionar filme:', err.message);
+    console.error('[Express] Erro ao adicionar filme:', err.stack || err.message);
     return res.status(500).json({ success: false, error: err.message });
   } finally {
     dbClient.release();
@@ -2337,7 +2360,7 @@ app.post('/api/secret-draw/choose', async (req: Request, res: Response) => {
       const portalGold = Number(portalPick?.goldAwarded || 0);
       const specialBazaarGold = Number(outcome?.specialEvent?.outcomeData?.bazaarGoldAdded || 0);
       const blockedByAmulet = Boolean(outcome?.specialEvent?.outcomeData?.blockedByAmulet);
-      const shouldFetchXp = Boolean(portalPick?.id);
+      const shouldFetchXp = Boolean(portalPick?.id) || specialBazaarGold > 0;
       const [data, xpStatus, bazaarStatus] = await Promise.all([
         getSecretDrawStatus(),
         shouldFetchXp ? getQuickXpSnapshot().catch(() => null) : Promise.resolve(null),
@@ -2959,6 +2982,25 @@ app.post('/api/guild-bazaar/buy', async (req: Request, res: Response) => {
     });
   } catch (err: any) {
     console.error('[GuildBazaar] Erro ao comprar item:', err.message);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/guild-bazaar/open-box', async (req: Request, res: Response) => {
+  try {
+    const rawSource = String(req.body?.source || '').trim();
+    const source =
+      rawSource === 'free_cycle' || rawSource === 'ticket' || rawSource === 'lab'
+        ? rawSource
+        : undefined;
+    const result = await openGuildMysteryBox(source);
+    return res.json({
+      success: true,
+      data: result.status,
+      pull: result.pull,
+    });
+  } catch (err: any) {
+    console.error('[GuildBazaar] Erro ao abrir Relicário 35mm:', err.message);
     return res.status(400).json({ success: false, error: err.message });
   }
 });

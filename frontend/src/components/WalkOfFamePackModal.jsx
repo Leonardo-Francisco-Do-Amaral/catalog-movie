@@ -7,6 +7,7 @@ import {
   getUnlockRoadmapForStar,
   isDirectorStar,
   isDubladorStar,
+  resolveWalkAutographName,
   resolveWalkMediaUrl,
 } from '../utils/walkOfFameStickers';
 import {
@@ -1150,7 +1151,7 @@ export default function WalkOfFamePackModal({
             💎 VOCÊ DESBLOQUEOU A EDIÇÃO ASSINADA!
           </span>
           <SigningPenShowcase
-            starName={star.name}
+            starName={resolveWalkAutographName(star)}
             accentHex={toTheme.accentHex}
             isDone={signatureState === 'done'}
           />

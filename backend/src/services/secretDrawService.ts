@@ -388,7 +388,7 @@ export const SECRET_SPECIAL_CARDS_CATALOG: SecretSpecialCardDef[] = [
       'O Arlequim faz duas fichas douradas rodarem entre os dedos: converte até 2 cartas ainda fechadas da mesa que valiam XP em Ouro do Bazar (🪙) com +15% de bônus!',
     harlequinQuote: 'XP paga a sessão, mas ouro compra o camarim inteiro — o Arlequim trocou essas duas cartas antes da virada.',
     lore: 'Entre fichas girando no ar e cartas ainda fechadas, o Arlequim troca bilhetes de XP por ouro vivo antes mesmo do corte.',
-    images: ['/secret-draw/especiais/arlequim/valete-troca-fichas.jpg'],
+    images: ['/secret-draw/especiais/arlequim/valete-troca-fichas.png'],
     weight: 9,
   },
   {
@@ -402,7 +402,7 @@ export const SECRET_SPECIAL_CARDS_CATALOG: SecretSpecialCardDef[] = [
       'Sem puxar filme para sua fila, o Arlequim afana +20 🪙 da banca direto para o seu Bazar e faz pulsar um contorno misterioso nas cartas fechadas que escondem outra Carta Especial!',
     harlequinQuote: 'Vinte moedas já escorregaram pro bolso... e olha só quais cartas no feltro acabaram de piscar.',
     lore: 'Por trás do monóculo brilhante e de dedos leves sobre o feltro, o Arlequim limpa a banca e denuncia onde moram seus próprios segredos.',
-    images: ['/secret-draw/especiais/arlequim/valete-mao-leve.jpg'],
+    images: ['/secret-draw/especiais/arlequim/valete-mao-leve.png'],
     weight: 9,
   },
   {
@@ -416,7 +416,7 @@ export const SECRET_SPECIAL_CARDS_CATALOG: SecretSpecialCardDef[] = [
       'LENDÁRIA: O Arlequim toca 1 única carta ativa de XP na sua fila e a transmuta em Carta de Ouro (🪙) com +25% de conversão extra para gastar no Bazar!',
     harlequinQuote: 'Um único toque do Arlequim e a película inteira derrete em ouro puro.',
     lore: 'Com luvas banhadas em brilho líquido, o Arlequim envolve um filme escolhido na sua fila e sela seu destino em moedas raras.',
-    images: ['/secret-draw/especiais/arlequim/dama-toque-dourado.jpg'],
+    images: ['/secret-draw/especiais/arlequim/dama-toque-dourado.png'],
     weight: 6,
   },
   {
@@ -602,7 +602,7 @@ export interface SecretDrawXpSummary {
   completedCount: number;
   totalXp: number;
   totalGold?: number;
-  byDifficulty: Record<SecretDrawDifficulty, { count: number; totalXp: number }>;
+  byDifficulty: Record<SecretDrawDifficulty, { count: number; totalXp: number; totalGold?: number }>;
   completedRoundsMap: Record<
     string,
     {
@@ -621,11 +621,11 @@ export const EMPTY_SECRET_DRAW_XP_SUMMARY: SecretDrawXpSummary = {
   totalXp: 0,
   totalGold: 0,
   byDifficulty: {
-    common: { count: 0, totalXp: 0 },
-    medium: { count: 0, totalXp: 0 },
-    hard: { count: 0, totalXp: 0 },
-    very_hard: { count: 0, totalXp: 0 },
-    exotic: { count: 0, totalXp: 0 },
+    common: { count: 0, totalXp: 0, totalGold: 0 },
+    medium: { count: 0, totalXp: 0, totalGold: 0 },
+    hard: { count: 0, totalXp: 0, totalGold: 0 },
+    very_hard: { count: 0, totalXp: 0, totalGold: 0 },
+    exotic: { count: 0, totalXp: 0, totalGold: 0 },
   },
   completedRoundsMap: {},
 };
@@ -2774,21 +2774,45 @@ function assignRoundRewardModesToCards(
   }
 }
 
+/**
+ * Computes how many disguised Special Cards appear on a Secret Draw hand.
+ * Standard 10+ card hands yield 2..4 specials; Baralho Carregado yields 3..6
+ * while keeping at least 1 movie card on smaller hands.
+ */
+export function computeSecretSpecialCardTargetCount(cardCount: number, stormActive = false): number {
+  const safeLen = Math.max(0, Math.floor(Number(cardCount) || 0));
+  if (safeLen === 0) return 0;
+
+  let minSpecials = 1;
+  let maxSpecials = 1;
+  if (stormActive) {
+    const maxAllowedOnTable = safeLen > 1 ? safeLen - 1 : safeLen;
+    minSpecials = Math.min(3, maxAllowedOnTable);
+    maxSpecials = Math.max(minSpecials, Math.min(6, maxAllowedOnTable));
+  } else if (safeLen >= 10) {
+    minSpecials = 2;
+    maxSpecials = 4;
+  } else if (safeLen >= 8) {
+    minSpecials = 2;
+    maxSpecials = 3;
+  } else if (safeLen >= 6) {
+    minSpecials = 1;
+    maxSpecials = 3;
+  } else if (safeLen >= 4) {
+    minSpecials = 1;
+    maxSpecials = 2;
+  }
+
+  return minSpecials + Math.floor(Math.random() * (maxSpecials - minSpecials + 1));
+}
+
 async function assignDisguisedSpecialsToCards(
   cards: SecretDrawCard[],
   auditLog?: SecretDrawAuditEntry[],
   options: { stormActive?: boolean; radarActive?: boolean; decoyCtx?: SecretDrawDecoyContext } = {}
 ): Promise<void> {
   if (!Array.isArray(cards) || cards.length === 0) return;
-  let targetCount = 1;
-  if (options.stormActive) {
-    const safeMin = Math.min(2, cards.length);
-    const safeMax = Math.max(safeMin, Math.min(6, cards.length > 2 ? cards.length - 1 : cards.length));
-    targetCount = safeMin + Math.floor(Math.random() * (safeMax - safeMin + 1));
-  } else {
-    const maxSpecials = cards.length <= 4 ? 1 : cards.length <= 7 ? 2 : 3;
-    targetCount = cards.length <= 3 ? 1 : 1 + Math.floor(Math.random() * maxSpecials);
-  }
+  const targetCount = computeSecretSpecialCardTargetCount(cards.length, Boolean(options.stormActive));
   const shuffledSeats = cards.map((c) => c.seat).sort(() => Math.random() - 0.5);
   const chosenSeats = new Set(shuffledSeats.slice(0, Math.min(targetCount, cards.length)));
   const usedIds = new Set<SecretSpecialCardId>();
@@ -3196,7 +3220,7 @@ export async function drawSecretCards(
   // Divide metade das cartas em Ouro (🪙) e metade em XP (⚡) ANTES de sortear os disfarces Especiais!
   assignRoundRewardModesToCards(cards, auditLog);
 
-  // Disfarça aleatoriamente 1–3 (ou 2–6 com Baralho Carregado) Cartas Especiais atrás dos naipes desta mão!
+  // Disfarça aleatoriamente Cartas Especiais (padrão 2–4 em 10 cartas, ou 3–6 com Baralho Carregado) atrás dos naipes desta mão!
   await assignDisguisedSpecialsToCards(cards, auditLog, {
     stormActive: Boolean(armedFlags.pendingSpecialStorm),
     radarActive: Boolean(armedFlags.pendingRadar),
@@ -5064,11 +5088,11 @@ export async function getQuickSecretDrawXpSummary(): Promise<SecretDrawXpSummary
     );
 
     const byDifficulty: SecretDrawXpSummary['byDifficulty'] = {
-      common: { count: 0, totalXp: 0 },
-      medium: { count: 0, totalXp: 0 },
-      hard: { count: 0, totalXp: 0 },
-      very_hard: { count: 0, totalXp: 0 },
-      exotic: { count: 0, totalXp: 0 },
+      common: { count: 0, totalXp: 0, totalGold: 0 },
+      medium: { count: 0, totalXp: 0, totalGold: 0 },
+      hard: { count: 0, totalXp: 0, totalGold: 0 },
+      very_hard: { count: 0, totalXp: 0, totalGold: 0 },
+      exotic: { count: 0, totalXp: 0, totalGold: 0 },
     };
     const completedRoundsMap: SecretDrawXpSummary['completedRoundsMap'] = {};
     let totalXp = 0;
@@ -5083,6 +5107,7 @@ export async function getQuickSecretDrawXpSummary(): Promise<SecretDrawXpSummary
       if (byDifficulty[diff]) {
         byDifficulty[diff].count += 1;
         byDifficulty[diff].totalXp += xp;
+        byDifficulty[diff].totalGold = (byDifficulty[diff].totalGold || 0) + gold;
       }
       const chosen = r.card_json || {};
       const title = chosen?.resolved?.title || chosen?.planilha?.cleanedTitle || `Carta #${r.id}`;
@@ -5642,11 +5667,11 @@ export async function activateSecretDrawBazaarPower(params: {
     message = `🌟 Manga Cheia Suprema armada! O próximo sorteio virá com +${nextExtra} carta(s) extra(s) na mesa (${cons.remaining} restante(s)).`;
   } else if (action === 'arm_special_storm') {
     if (armedBefore.pendingSpecialStorm) {
-      throw new Error('Baralho Carregado (2–6 Especiais) já está armado para o próximo sorteio!');
+      throw new Error('Baralho Carregado (3–6 Especiais) já está armado para o próximo sorteio!');
     }
     const cons = await consumeTacticalPowerCharge('secret_special_storm');
     bazaarStatus = await updateSecretArmedFlags({ pendingSpecialStorm: true });
-    message = `🌪️ Baralho Carregado armado! A próxima mão terá de 2 a 6 Cartas Especiais disfarçadas (${cons.remaining} restante(s)).`;
+    message = `🌪️ Baralho Carregado armado! A próxima mão terá de 3 a 6 Cartas Especiais disfarçadas (${cons.remaining} restante(s)).`;
   } else if (action === 'activate_radar') {
     const openRes = await query(
       `SELECT * FROM secret_draw_rounds WHERE status = 'revealed' ORDER BY id DESC LIMIT 1`

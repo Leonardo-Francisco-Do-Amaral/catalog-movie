@@ -1553,8 +1553,8 @@ export const GUILD_BAZAAR_ITEMS = [
   },
   {
     id: 'power_secret_special_storm',
-    name: 'Baralho Carregado (2 a 6 Especiais)',
-    shortName: '2–6 Especiais',
+    name: 'Baralho Carregado (3 a 6 Especiais)',
+    shortName: '3–6 Especiais',
     subtitle: 'Poder Tático • Sessão Secreta',
     category: 'powers',
     kind: 'power',
@@ -1565,9 +1565,9 @@ export const GUILD_BAZAAR_ITEMS = [
     accent: '#a855f7',
     soundMood: 'happy',
     description:
-      'Arme antes do próximo sorteio da Sessão Secreta: em vez de 1 a 3, a mesa passa a esconder de 2 a 6 Cartas Especiais disfarçadas atrás dos naipes!',
-    merchantLines: ['Baralho adulterado da casa: até 6 Especiais disfarçadas na próxima mão!'],
-    afterBuyLine: '[[purple:Baralho Carregado (2–6 Especiais)]] guardado na mochila!',
+      'Arme antes do próximo sorteio da Sessão Secreta: em vez do padrão (2 a 4 em mesas de 10 cartas), a mesa passa a esconder de 3 a 6 Cartas Especiais disfarçadas atrás dos naipes!',
+    merchantLines: ['Baralho adulterado da casa: de 3 a 6 Especiais disfarçadas na próxima mão!'],
+    afterBuyLine: '[[purple:Baralho Carregado (3–6 Especiais)]] guardado na mochila!',
   },
   {
     id: 'power_chimera_oracle_2',
@@ -1658,6 +1658,28 @@ export const GUILD_BAZAAR_ITEMS = [
       'Escolha uma categoria da Quimera — Ano, País ou Tag (exceto Gênero) — para sortear aleatoriamente +1 fator lá de dentro e transformá-lo em Jackpot Dourado extra!',
     merchantLines: ['Escolha Ano, País ou Tag e o Arlequim doura mais um alvo lá dentro para o Jackpot!'],
     afterBuyLine: '[[gold:Selo de Jackpot Dourado]] guardado para suas Quimeras!',
+  },
+  {
+    id: 'mystery_box_ticket',
+    name: 'Chave do Relicário 35mm (Caixa Misteriosa)',
+    shortName: 'Chave Relicário',
+    subtitle: 'Loot Box Gacha • Giro Extra Imediato',
+    category: 'powers',
+    kind: 'mystery_ticket',
+    targetId: 'mystery_box_ticket',
+    rarity: 'legendary',
+    priceCoins: 185,
+    icon: '🎰',
+    accent: '#fbbf24',
+    soundMood: 'happy',
+    description:
+      'Destrava +1 abertura extra no Relicário 35mm do Arlequim (Gacha em 2 giros: 1º sorteia a Raridade Comum/Raro/Épico/Lendário e 2º sorteia o Tesouro lá dentro — Ouro, Fichas, Poderes ou Cosmético inédito!).',
+    merchantLines: [
+      'Quer girar o [[gold:Relicário 35mm]] sem esperar os 15 dias?! Compra a chave dourada e vê se sai [[gold:Lendário]] na minha frente!',
+      'Primeiro o selo decide a raridade… depois a bobina cospe o prêmio! Vai arriscar mais uma chave?!',
+    ],
+    afterBuyLine:
+      '[[gold:+1 Chave do Relicário 35mm]] no bolso! Clique no Relicário ali em cima para rodar a sorte agora!',
   },
   {
     id: 'power_bingo_hybrid_seal',

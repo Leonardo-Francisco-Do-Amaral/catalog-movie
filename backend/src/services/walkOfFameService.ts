@@ -206,9 +206,28 @@ export async function ensureWalkOfFameTables(): Promise<void> {
     `).catch(() => {});
   }
 
-  // Limpa figurinhas solo removidas do catálogo oficial (cobertas pelo casal Trollagem de Ouro)
-  await query(`DELETE FROM walk_of_fame_packs WHERE star_id IN ('cf_ryan_reynolds', 'cf_blake_lively')`).catch(() => {});
-  await query(`DELETE FROM walk_of_fame_album_state WHERE star_id IN ('cf_ryan_reynolds', 'cf_blake_lively')`).catch(() => {});
+  // Limpa figurinhas removidas do catálogo oficial (casal Trollagem de Ouro, Clã Skarsgård, duplas promovidas e critérios de curadoria)
+  const retiredStarIds = [
+    'cf_ryan_reynolds',
+    'cf_blake_lively',
+    'cf_tom_cruise',
+    'cf_johnny_depp',
+    'cf_morgan_freeman',
+    'cf_lee_byung_hun',
+    'cf_joss_whedon',
+    'cf_bryan_singer',
+    'cf_bill_skarsgard',
+    'cf_stellan_renate',
+    'cf_kirsten_dunst',
+    'cf_lazaro_ramos',
+    'cf_alice_braga',
+  ];
+  await query(`DELETE FROM walk_of_fame_packs WHERE star_id = ANY($1)`, [retiredStarIds]).catch(() => {});
+  await query(`DELETE FROM walk_of_fame_album_state WHERE star_id = ANY($1)`, [retiredStarIds]).catch(() => {});
+  await query(
+    `DELETE FROM walk_of_fame_person_cache WHERE cache_key = ANY($1) OR cache_key LIKE 'cf_stellan_renate::%'`,
+    [retiredStarIds]
+  ).catch(() => {});
 
   walkTablesEnsured = true;
 }
@@ -677,16 +696,38 @@ export function calculateAgeMetadata(
   return { age: safeAge, birthdayBr, deathdayBr, isDeceased, lifespanLabel };
 }
 
-function filmsNeededForPct(currentCount: number, ceiling: number, targetPct: number): number {
-  if (ceiling <= 0) return 0;
-  const currentPct = Math.min(100, Math.round((currentCount / ceiling) * 100));
-  if (currentPct >= targetPct) return 0;
-  for (let k = currentCount + 1; k <= ceiling + 1; k++) {
-    if (Math.min(100, Math.round((k / ceiling) * 100)) >= targetPct) {
-      return k - currentCount;
+/**
+ * Returns the minimum watched film count whose rounded completion percentage
+ * reaches or exceeds `targetPct`.
+ */
+export function minFilmsForWalkPct(ceiling: number, targetPct: number): number {
+  const safeCeiling = Math.max(1, ceiling);
+  if (targetPct <= 0) return 0;
+  for (let k = 1; k <= safeCeiling + 1; k++) {
+    if (Math.min(100, Math.round((k / safeCeiling) * 100)) >= targetPct) {
+      return k;
     }
   }
-  return Math.max(1, ceiling - currentCount);
+  return safeCeiling;
+}
+
+function mapMilestonesWithProgress(
+  milestoneDefs: WalkMilestoneTier[],
+  watchedCount: number,
+  ceiling: number,
+  percentage: number
+) {
+  return milestoneDefs.map((m) => {
+    const unlocked = percentage >= m.thresholdPct;
+    const targetCount = minFilmsForWalkPct(ceiling, m.thresholdPct);
+    const remainingFilms = unlocked ? 0 : Math.max(1, targetCount - watchedCount);
+    return {
+      ...m,
+      targetCount,
+      unlocked,
+      remainingFilms,
+    };
+  });
 }
 
 export function resolveWalkMilestones(
@@ -699,17 +740,12 @@ export function resolveWalkMilestones(
   const percentage = Math.min(100, Math.round((watchedCount / safeCeiling) * 100));
 
   if (isDirector && isNewEraVisionary) {
-    const milestones = RISING_STAR_MILESTONES.map((m) => {
-      const unlocked = percentage >= m.thresholdPct;
-      const targetCount = Math.max(1, Math.round((m.thresholdPct / 100) * safeCeiling));
-      const remainingFilms = unlocked ? 0 : filmsNeededForPct(watchedCount, safeCeiling, m.thresholdPct);
-      return {
-        ...m,
-        targetCount,
-        unlocked,
-        remainingFilms,
-      };
-    });
+    const milestones = mapMilestonesWithProgress(
+      RISING_STAR_MILESTONES,
+      watchedCount,
+      safeCeiling,
+      percentage
+    );
 
     const unlockedList = milestones.filter((m) => m.unlocked);
     const currentMilestone: (WalkMilestoneTier & { targetCount?: number }) | null =
@@ -761,17 +797,12 @@ export function resolveWalkMilestones(
   const milestoneList = isDirector ? DIRECTOR_WALK_MILESTONES : WALK_MILESTONES;
   const unlockThreshold = isDirector ? 20 : 15;
 
-  const milestones = milestoneList.map((m) => {
-    const unlocked = percentage >= m.thresholdPct;
-    const targetCount = Math.max(1, Math.round((m.thresholdPct / 100) * safeCeiling));
-    const remainingFilms = unlocked ? 0 : filmsNeededForPct(watchedCount, safeCeiling, m.thresholdPct);
-    return {
-      ...m,
-      targetCount,
-      unlocked,
-      remainingFilms,
-    };
-  });
+  const milestones = mapMilestonesWithProgress(
+    milestoneList,
+    watchedCount,
+    safeCeiling,
+    percentage
+  );
 
   const unlockedList = milestones.filter((m) => m.unlocked);
   const currentMilestone: (WalkMilestoneTier & { targetCount?: number }) | null =
@@ -963,6 +994,7 @@ function findPosterForCuratedReq(
   req: WalkCuratedMovieReq,
   credits: CachedPersonCredit[]
 ): {
+  tmdbId: number | null;
   posterUrl: string | null;
   tmdbYear: number | null;
   character: string | null;
@@ -970,12 +1002,15 @@ function findPosterForCuratedReq(
   roleType: 'both' | 'director' | 'writer' | null;
 } {
   const cleanPatterns = (req.patterns || []).map(normalizeLookupText).filter(Boolean);
+  const cleanExcludes = (req.exclude || []).map(normalizeLookupText).filter(Boolean);
   const match = credits.find((c) => {
     if (req.year && c.release_year && Math.abs(c.release_year - req.year) > 1) return false;
     const cTitles = c._normTitles || [normalizeLookupText(c.title), normalizeLookupText(c.original_title)].filter(Boolean);
+    if (cleanExcludes.some((ex) => cTitles.some((t) => t.includes(ex)))) return false;
     return cleanPatterns.some((p) => cTitles.some((t) => t === p || t.includes(p)));
   });
   return {
+    tmdbId: match?.id ? Number(match.id) : null,
     posterUrl: match?.poster_path ? `${TMDB_IMG_W342}${match.poster_path}` : null,
     tmdbYear: match?.release_year || req.year || null,
     character: match?.character || null,
@@ -1259,19 +1294,24 @@ function buildSkinOptions(options: {
   }
 
   // Para grupos/elencos, prioriza os rostos dos integrantes reais
+  const memberSkinCap = Math.max(4, groupResolved.length);
+  const memberMaxCap = Math.max(5, groupResolved.length + 1);
   for (const gm of groupResolved) {
-    if (skins.length >= 4) break;
+    if (skins.length >= memberSkinCap) break;
     const gUrl = gm.resolved?.profile?.profilePath
       ? `${TMDB_IMG_W500}${gm.resolved.profile.profilePath}`
       : gm.resolved?.wikiThumbnail || null;
     if (gUrl) {
-      pushSkin({
-        id: `member_${normalizeLookupText(gm.def.name).replace(/\s+/g, '_')}`,
-        label: gm.def.name,
-        sublabel: gm.def.roleLabel || 'Integrante do Grupo',
-        imageUrl: gUrl,
-        kind: 'member',
-      });
+      pushSkin(
+        {
+          id: `member_${normalizeLookupText(gm.def.name).replace(/\s+/g, '_')}`,
+          label: gm.def.name,
+          sublabel: gm.def.roleLabel || 'Integrante do Grupo',
+          imageUrl: gUrl,
+          kind: 'member',
+        },
+        memberMaxCap
+      );
     }
   }
 
@@ -1982,6 +2022,74 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
       return names;
     };
 
+    const resolveGroupMetaForCredit = (
+      creditId: number | null | undefined,
+      titleOrPatterns: string[],
+      year?: number | null,
+      excludePatterns: string[] = []
+    ): { memberNames: string[]; combinedCharacter: string | null } => {
+      if (groupCreditIdSets.length === 0) return { memberNames: [], combinedCharacter: null };
+      const names: string[] = [];
+      const chars: string[] = [];
+      const normTargets = titleOrPatterns.map(normalizeLookupText).filter(Boolean);
+      const normExcludes = excludePatterns.map(normalizeLookupText).filter(Boolean);
+      for (const entry of groupCreditIdSets) {
+        if (!entry.g.resolved) continue;
+        let matchedCredit: CachedPersonCredit | undefined;
+        if (creditId && entry.mCreditIds.has(Number(creditId))) {
+          matchedCredit = entry.mCredits.find((c) => Number(c.id) === Number(creditId));
+        } else if (normTargets.length > 0) {
+          matchedCredit = entry.mCredits.find((c) => {
+            if (year && c.release_year && Math.abs(c.release_year - year) > 1) return false;
+            const cTitles =
+              c._normTitles || [normalizeLookupText(c.title), normalizeLookupText(c.original_title)].filter(Boolean);
+            if (normExcludes.some((ex) => cTitles.some((t) => t.includes(ex)))) return false;
+            return normTargets.some((p) => cTitles.some((t) => t === p || t.includes(p)));
+          });
+        }
+        if (matchedCredit) {
+          names.push(entry.g.def.name);
+          if (matchedCredit.character && !chars.includes(matchedCredit.character)) {
+            chars.push(matchedCredit.character);
+          }
+        }
+      }
+      return {
+        memberNames: names,
+        combinedCharacter: chars.length > 0 ? chars.join(' & ') : null,
+      };
+    };
+
+    const resolveGroupWatchedCharacter = (movie: CatalogMovieJoined, fallbackChar: string | null): string | null => {
+      if (groupCreditIdSets.length === 0) return fallbackChar;
+      const chars: string[] = [];
+      const mNormTitles =
+        movie._normTitles || [normalizeLookupText(movie.title), normalizeLookupText(movie.original_title)].filter(Boolean);
+      for (const entry of groupCreditIdSets) {
+        if (!entry.g.resolved) continue;
+        let ch: string | null = null;
+        if (movie.tmdb_id && entry.mCreditIds.has(Number(movie.tmdb_id))) {
+          ch = entry.mCredits.find((c) => Number(c.id) === Number(movie.tmdb_id))?.character || null;
+        }
+        if (!ch && entry.mPid && Array.isArray(movie.cast_json)) {
+          ch = movie.cast_json.find((c: any) => Number(c?.id) === entry.mPid)?.character || null;
+        }
+        if (!ch && mNormTitles.length > 0) {
+          ch =
+            entry.mCredits.find((c) => {
+              if (movie.release_year && c.release_year && Math.abs(c.release_year - movie.release_year) > 1) {
+                return false;
+              }
+              const cTitles =
+                c._normTitles || [normalizeLookupText(c.title), normalizeLookupText(c.original_title)].filter(Boolean);
+              return cTitles.some((t) => mNormTitles.includes(t));
+            })?.character || null;
+        }
+        if (ch && !chars.includes(ch)) chars.push(ch);
+      }
+      return chars.length > 0 ? chars.join(' & ') : fallbackChar;
+    };
+
     // 1. Curated list matching (guarantees compatibility with catalog entries, dubladores & directors)
     const isBrazilianDublador =
       star.kind === 'dublador' && String(star.nationalityCode || '').toLowerCase() === 'br';
@@ -2037,7 +2145,11 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
         const char =
           star.kind === 'director'
             ? req.character || formatDirectorRoleLabel(roleType || 'director')
-            : req.character || findCharacterForCatalogMovie(hit, combinedCredits, personIds, creditByTmdbId);
+            : req.character ||
+              resolveGroupWatchedCharacter(
+                hit,
+                findCharacterForCatalogMovie(hit, combinedCredits, personIds, creditByTmdbId)
+              );
         const rawBd = hit.backdrop_path || creditMatch?.backdrop_path || null;
         watchedFilms.push({
           movieId: hit.movie_id,
@@ -2062,6 +2174,16 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
         });
       } else {
         const enriched = findPosterForCuratedReq(req, combinedCredits);
+        const pendingGroupMeta = resolveGroupMetaForCredit(
+          enriched.tmdbId,
+          req.patterns || [req.name],
+          req.year,
+          req.exclude || []
+        );
+        const pendingMembers =
+          Array.isArray(req.memberNames) && req.memberNames.length > 0
+            ? req.memberNames
+            : pendingGroupMeta.memberNames;
         pendingFilms.push({
           title: req.name,
           releaseYear: enriched.tmdbYear,
@@ -2070,8 +2192,9 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
           character:
             star.kind === 'director'
               ? req.character || formatDirectorRoleLabel(enriched.roleType || 'director')
-              : req.character || enriched.character,
+              : req.character || pendingGroupMeta.combinedCharacter || enriched.character,
           roleType: star.kind === 'director' ? enriched.roleType || 'director' : null,
+          memberNames: pendingMembers,
           source: 'curated',
         });
       }
@@ -2133,7 +2256,10 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
         if (matchViaTmdbId || matchViaRawCast) {
           matchedCatalogIds.add(m.movie_id);
           matchedCatalogMovies.push(m);
-          const char = findCharacterForCatalogMovie(m, combinedCredits, personIds, creditByTmdbId);
+          const char = resolveGroupWatchedCharacter(
+            m,
+            findCharacterForCatalogMovie(m, combinedCredits, personIds, creditByTmdbId)
+          );
           const creditMatch = m.tmdb_id ? creditByTmdbId.get(Number(m.tmdb_id)) || null : null;
           const rawBd = m.backdrop_path || creditMatch?.backdrop_path || null;
           watchedFilms.push({
@@ -2173,13 +2299,22 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
           if (!norm || seenPendingNorm.has(norm)) continue;
           if (!c.poster_path || c.vote_count < minVotes) continue;
           seenPendingNorm.add(norm);
+          const creditGroupMeta = resolveGroupMetaForCredit(
+            c.id,
+            [c.title, c.original_title].filter(Boolean),
+            c.release_year
+          );
           pendingFilms.push({
             title: c.title,
             releaseYear: c.release_year,
             posterUrl: `${TMDB_IMG_W342}${c.poster_path}`,
             imdbRating: c.vote_average ? Number(Number(c.vote_average).toFixed(1)) : null,
-            character: c.character || null,
+            character:
+              star.kind === 'director'
+                ? c.character || null
+                : creditGroupMeta.combinedCharacter || c.character || null,
             roleType: star.kind === 'director' ? c.roleType || 'director' : null,
+            memberNames: creditGroupMeta.memberNames,
             source: 'tmdb_credit',
           });
         }
@@ -2533,12 +2668,12 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
     );
   }
 
-  // Reconcilia dubladores cujo teto foi ampliado (ex.: 20 -> 25 filmes no Brasil) para manter rank, XP e pacotes consistentes
+  // Reconcilia figurinhas cujo teto foi ampliado (ex.: 15 -> 20 ou 8 -> 12) para manter raridade, rank, XP e pacotes consistentes
   const albumRowByStarId = new Map<string, any>();
   for (const r of albumStateRes.rows) {
     albumRowByStarId.set(String(r.star_id), r);
   }
-  const staleDubRowsToSync: Array<{
+  const staleStateRowsToSync: Array<{
     starId: string;
     stuckTier: string | null;
     stuckExtraStars: number;
@@ -2548,7 +2683,7 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
     claimedXpExtraStars: number;
   }> = [];
   for (const s of baseStars) {
-    if (s.kind !== 'dublador') continue;
+    if (s.kind !== 'dublador' && !s.isStickerUnlocked) continue;
     const row = albumRowByStarId.get(s.id);
     if (!row) continue;
     const currTierRank = WALK_TIER_RANK[s.statusTierKey] || 0;
@@ -2580,7 +2715,7 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
     row.claimed_xp_pct = nextClaimedPct;
     row.claimed_xp_extra_stars = nextClaimedExtra;
 
-    staleDubRowsToSync.push({
+    staleStateRowsToSync.push({
       starId: s.id,
       stuckTier: nextStuckTier,
       stuckExtraStars: nextStuckExtra,
@@ -2590,7 +2725,7 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
       claimedXpExtraStars: nextClaimedExtra,
     });
   }
-  if (staleDubRowsToSync.length > 0) {
+  if (staleStateRowsToSync.length > 0) {
     await query(
       `
         UPDATE walk_of_fame_album_state AS dst
@@ -2615,13 +2750,13 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
         WHERE dst.star_id = src.star_id
       `,
       [
-        staleDubRowsToSync.map((r) => r.starId),
-        staleDubRowsToSync.map((r) => r.stuckTier),
-        staleDubRowsToSync.map((r) => r.stuckExtraStars),
-        staleDubRowsToSync.map((r) => r.lastNotifiedTier),
-        staleDubRowsToSync.map((r) => r.lastNotifiedExtraStars),
-        staleDubRowsToSync.map((r) => r.claimedXpPct),
-        staleDubRowsToSync.map((r) => r.claimedXpExtraStars),
+        staleStateRowsToSync.map((r) => r.starId),
+        staleStateRowsToSync.map((r) => r.stuckTier),
+        staleStateRowsToSync.map((r) => r.stuckExtraStars),
+        staleStateRowsToSync.map((r) => r.lastNotifiedTier),
+        staleStateRowsToSync.map((r) => r.lastNotifiedExtraStars),
+        staleStateRowsToSync.map((r) => r.claimedXpPct),
+        staleStateRowsToSync.map((r) => r.claimedXpExtraStars),
       ]
     );
   }

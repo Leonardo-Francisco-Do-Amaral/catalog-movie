@@ -3,6 +3,115 @@ import { getCountryRarityTier } from '../data/countryRarityTiers';
 import { formatCycleKeyLabel } from './cycleCountdown';
 
 export const XP_PER_MOVIE = 10;
+
+export const MOVIE_GOLD_BAND_META = {
+  ultra_obscure: {
+    key: 'ultra_obscure',
+    label: 'Muito Desconhecido',
+    shortLabel: '< 500 votos',
+    votesRangeLabel: '1 a 499 votos',
+    icon: '🕯️',
+    coinsEach: 25,
+    color: 'text-rose-300',
+    badge: 'bg-rose-500/15 border-rose-400/40 text-rose-200',
+  },
+  obscure: {
+    key: 'obscure',
+    label: 'Desconhecido',
+    shortLabel: '500–3k votos',
+    votesRangeLabel: '500 a 2.999 votos',
+    icon: '🔍',
+    coinsEach: 18,
+    color: 'text-purple-300',
+    badge: 'bg-purple-500/15 border-purple-400/40 text-purple-200',
+  },
+  niche: {
+    key: 'niche',
+    label: 'Pouco Conhecido',
+    shortLabel: '3k–15k votos',
+    votesRangeLabel: '3.000 a 14.999 votos',
+    icon: '🎞️',
+    coinsEach: 11,
+    color: 'text-sky-300',
+    badge: 'bg-sky-500/15 border-sky-400/40 text-sky-200',
+  },
+  common_mid: {
+    key: 'common_mid',
+    label: 'Miolo Comum',
+    shortLabel: '15k–200k votos',
+    votesRangeLabel: '15.000 a 199.999 votos',
+    icon: '🍿',
+    coinsEach: 6,
+    color: 'text-emerald-300',
+    badge: 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200',
+  },
+  popular: {
+    key: 'popular',
+    label: 'Bem Popular',
+    shortLabel: '200k–600k votos',
+    votesRangeLabel: '200.000 a 599.999 votos',
+    icon: '🌟',
+    coinsEach: 14,
+    color: 'text-cyan-300',
+    badge: 'bg-cyan-500/15 border-cyan-400/40 text-cyan-200',
+  },
+  blockbuster: {
+    key: 'blockbuster',
+    label: 'Colosso Popular',
+    shortLabel: '≥ 600k votos',
+    votesRangeLabel: '600.000+ votos',
+    icon: '👑',
+    coinsEach: 25,
+    color: 'text-amber-300',
+    badge: 'bg-amber-500/20 border-amber-400/50 text-amber-200',
+  },
+};
+
+export const MOVIE_GOLD_BAND_ORDER = [
+  'ultra_obscure',
+  'obscure',
+  'niche',
+  'common_mid',
+  'popular',
+  'blockbuster',
+];
+
+export function computeMovieCatalogGold(voteCount) {
+  const v = Number(voteCount);
+  let bandKey = 'common_mid';
+  if (Number.isFinite(v) && v > 0) {
+    if (v < 500) bandKey = 'ultra_obscure';
+    else if (v < 3000) bandKey = 'obscure';
+    else if (v < 15000) bandKey = 'niche';
+    else if (v < 200000) bandKey = 'common_mid';
+    else if (v < 600000) bandKey = 'popular';
+    else bandKey = 'blockbuster';
+  }
+  const bandMeta = MOVIE_GOLD_BAND_META[bandKey];
+  return {
+    coins: bandMeta.coinsEach,
+    bandKey,
+    bandMeta,
+  };
+}
+
+export function computeMoviesGoldSummaryClient(movies = []) {
+  const byVoteBand = {};
+  MOVIE_GOLD_BAND_ORDER.forEach((k) => {
+    byVoteBand[k] = { ...MOVIE_GOLD_BAND_META[k], count: 0, totalGold: 0 };
+  });
+  let totalGold = 0;
+  (movies || []).forEach((m) => {
+    const awarded = Math.max(0, Number(m?.catalog_gold_awarded || 0));
+    if (awarded <= 0) return;
+    const info = computeMovieCatalogGold(m?.vote_count ?? m?.raw_api_data?.tmdb?.vote_count);
+    const bandKey = m?.catalog_gold_band && byVoteBand[m.catalog_gold_band] ? m.catalog_gold_band : info.bandKey;
+    byVoteBand[bandKey].count += 1;
+    byVoteBand[bandKey].totalGold += awarded;
+    totalGold += awarded;
+  });
+  return { totalGold, byVoteBand };
+}
 export const MIN_TIME_MACHINE_YEAR = 1920;
 export const DECADE_COMPLETION_XP = 100;
 
@@ -471,6 +580,7 @@ export function calculateClientXpStatus(movies = [], trophiesOverride = null, lo
   const uniqueMovies = Array.from(uniqueMoviesMap.values());
   const moviesCount = uniqueMovies.length;
   const moviesXp = moviesCount * XP_PER_MOVIE;
+  const moviesGoldSummary = computeMoviesGoldSummaryClient(uniqueMovies);
 
   let pendingCoproductionsCount = 0;
   const conqueredCodes = {};
@@ -611,6 +721,8 @@ export function calculateClientXpStatus(movies = [], trophiesOverride = null, lo
         count: moviesCount,
         xpPerMovie: XP_PER_MOVIE,
         totalXp: moviesXp,
+        totalGold: moviesGoldSummary.totalGold,
+        byVoteBand: moviesGoldSummary.byVoteBand,
       },
       countries: {
         totalConqueredCount,
@@ -1158,6 +1270,7 @@ export function mergeXpGainEvents(baseEvent, incomingEvent) {
   if (!incomingEvent) return baseEvent;
 
   const gainedXp = (baseEvent.gainedXp || 0) + (incomingEvent.gainedXp || 0);
+  const goldGained = (baseEvent.goldGained || 0) + (incomingEvent.goldGained || 0);
   const prevTotalXp = baseEvent.prevTotalXp ?? incomingEvent.prevTotalXp;
   const nextTotalXp = incomingEvent.nextTotalXp ?? (prevTotalXp + gainedXp);
   const prevLevel = baseEvent.prevLevel ?? incomingEvent.prevLevel;
@@ -1255,6 +1368,7 @@ export function mergeXpGainEvents(baseEvent, incomingEvent) {
     xpInCurrentLevel: incomingEvent.xpInCurrentLevel ?? baseEvent.xpInCurrentLevel,
     xpNeededForNextLevel: incomingEvent.xpNeededForNextLevel ?? baseEvent.xpNeededForNextLevel,
     xpRemaining: incomingEvent.xpRemaining ?? baseEvent.xpRemaining,
+    ...(goldGained > 0 ? { goldGained } : {}),
     tags: mergedTags,
     statGains: mergedStatGains.length > 0 ? mergedStatGains : undefined,
     universeCheckpoints: mergedUniverseCheckpoints.length > 0 ? mergedUniverseCheckpoints : undefined,
@@ -1267,7 +1381,9 @@ function hasMeaningfulXpFeedback(xpGainEvent) {
   if (!xpGainEvent) return false;
   return (
     (xpGainEvent.gainedXp || 0) > 0 ||
+    (xpGainEvent.goldGained || 0) > 0 ||
     Boolean(xpGainEvent.unlockedClass) ||
+    (Array.isArray(xpGainEvent.tags) && xpGainEvent.tags.length > 0) ||
     (Array.isArray(xpGainEvent.universeCheckpoints) && xpGainEvent.universeCheckpoints.length > 0) ||
     (Array.isArray(xpGainEvent.statGains) && xpGainEvent.statGains.length > 0)
   );
@@ -1367,6 +1483,7 @@ const RPG_STAT_META_BY_KEY = {
 };
 
 let rpgResolverMovies = [];
+let rpgLastXpStatus = null;
 let rpgLastTotalXp = null;
 let rpgBaselineSnapshot = null;
 let rpgProgressResolverFn = null;
@@ -1376,20 +1493,29 @@ export function registerRpgProgressResolver(fn) {
 }
 
 export function syncRpgProgressBaseline({ movies = null, xpStatus = null, forceReset = false } = {}) {
+  let moviesChanged = false;
   if (Array.isArray(movies)) {
+    moviesChanged = movies.length !== rpgResolverMovies.length || rpgResolverMovies.length === 0;
     rpgResolverMovies = movies;
   }
-  if (!xpStatus) return;
+  if (xpStatus) {
+    rpgLastXpStatus = xpStatus;
+  }
+  const effectiveXp = xpStatus || rpgLastXpStatus;
+  if (!effectiveXp) return;
 
-  const nextTotalXp = Number(xpStatus.totalXp);
+  const nextTotalXp = Number(effectiveXp.totalXp);
   const xpDecreased =
     rpgLastTotalXp !== null && Number.isFinite(nextTotalXp) && nextTotalXp < rpgLastTotalXp;
   if (Number.isFinite(nextTotalXp)) {
     rpgLastTotalXp = nextTotalXp;
   }
 
-  if (rpgProgressResolverFn && (rpgBaselineSnapshot === null || forceReset || xpDecreased)) {
-    const snap = rpgProgressResolverFn(rpgResolverMovies, xpStatus);
+  if (
+    rpgProgressResolverFn &&
+    (rpgBaselineSnapshot === null || forceReset || xpDecreased || (Array.isArray(movies) && moviesChanged))
+  ) {
+    const snap = rpgProgressResolverFn(rpgResolverMovies, effectiveXp);
     if (snap) {
       rpgBaselineSnapshot = snap;
     }
@@ -1409,6 +1535,11 @@ function enrichXpEventWithRpgProgress(xpGainEvent, updatedXpStatus) {
   if (!nextSnap) return cleanEvent;
 
   const enriched = { ...cleanEvent };
+  const isPureWalkOfFameEvent =
+    cleanEvent.sourceScope === 'walk_of_fame' ||
+    (Array.isArray(cleanEvent.tags) &&
+      cleanEvent.tags.length > 0 &&
+      cleanEvent.tags.every((t) => t.type === 'walk_of_fame'));
 
   if (rpgBaselineSnapshot) {
     if (!enriched.unlockedClass) {
@@ -1428,6 +1559,7 @@ function enrichXpEventWithRpgProgress(xpGainEvent, updatedXpStatus) {
     const existingStats = Array.isArray(enriched.statGains) ? [...enriched.statGains] : [];
     const existingKeys = new Set(existingStats.map((s) => s.key));
     for (const [statKey, meta] of Object.entries(RPG_STAT_META_BY_KEY)) {
+      if (isPureWalkOfFameEvent && statKey !== 'CAR') continue;
       if (existingKeys.has(statKey)) continue;
       const prevVal = Number(rpgBaselineSnapshot.attrExact?.[statKey] || 0);
       const nextVal = Number(nextSnap.attrExact?.[statKey] || 0);
@@ -1441,15 +1573,22 @@ function enrichXpEventWithRpgProgress(xpGainEvent, updatedXpStatus) {
         });
       }
     }
-    if (existingStats.length > 0) {
+    if (isPureWalkOfFameEvent) {
+      const carOnlyStats = existingStats.filter((s) => s.key === 'CAR');
+      enriched.statGains = carOnlyStats.length > 0 ? carOnlyStats : undefined;
+    } else if (existingStats.length > 0) {
       enriched.statGains = existingStats;
     }
+  } else if (isPureWalkOfFameEvent && Array.isArray(enriched.statGains)) {
+    const carOnlyStats = enriched.statGains.filter((s) => s.key === 'CAR');
+    enriched.statGains = carOnlyStats.length > 0 ? carOnlyStats : undefined;
   }
 
   if (Array.isArray(_rpgMoviesOverride)) {
     rpgResolverMovies = _rpgMoviesOverride;
   }
   rpgBaselineSnapshot = nextSnap;
+  rpgLastXpStatus = updatedXpStatus;
   const nextTotalXp = Number(updatedXpStatus.totalXp);
   if (Number.isFinite(nextTotalXp)) {
     rpgLastTotalXp = nextTotalXp;
@@ -1457,9 +1596,9 @@ function enrichXpEventWithRpgProgress(xpGainEvent, updatedXpStatus) {
   return enriched;
 }
 
-export function dispatchXpStatusUpdate(xpStatus) {
+export function dispatchXpStatusUpdate(xpStatus, { commitBaseline = false } = {}) {
   if (typeof window === 'undefined' || !xpStatus) return;
-  syncRpgProgressBaseline({ xpStatus });
+  syncRpgProgressBaseline({ xpStatus, forceReset: commitBaseline });
   window.dispatchEvent(new CustomEvent('cine-xp-status-sync', { detail: xpStatus }));
 }
 

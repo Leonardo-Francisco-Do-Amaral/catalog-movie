@@ -16,6 +16,8 @@ import {
   Clock,
   Upload,
   Link2,
+  Info,
+  X,
 } from 'lucide-react';
 import WalkOfFameDossierModal from '../components/WalkOfFameDossierModal';
 import WalkOfFameStickerCard from '../components/WalkOfFameStickerCard';
@@ -292,6 +294,16 @@ export default function WalkOfFamePage({
   const [previewAllStickers, setPreviewAllStickers] = useState(false);
   const [activePackModal, setActivePackModal] = useState(null);
   const [nextPackChoiceCount, setNextPackChoiceCount] = useState(0);
+  const [isCurationModalOpen, setIsCurationModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isCurationModalOpen) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setIsCurationModalOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isCurationModalOpen]);
 
   // Laboratório de Testes (escondido por padrão, abre pelo botão quando precisar)
   const [isTestLabOpen, setIsTestLabOpen] = useState(false);
@@ -366,18 +378,19 @@ export default function WalkOfFamePage({
 
   const publishWalkMutationEffects = useCallback((mutationData, { allowEmptyStatsToast = false } = {}) => {
     if (!mutationData) return;
-    if (mutationData.xpStatus) {
-      dispatchXpStatusUpdate(mutationData.xpStatus);
-    }
-    window.dispatchEvent(new CustomEvent('cine-bingo-sync'));
-    if (!mutationData.xpGain) return;
-    const hasDelta =
-      allowEmptyStatsToast ||
-      mutationData.xpGain.gainedXp > 0 ||
-      (mutationData.xpGain.statGains?.length || 0) > 0;
+    const hasDelta = Boolean(
+      mutationData.xpGain &&
+        (allowEmptyStatsToast ||
+          mutationData.xpGain.gainedXp > 0 ||
+          (mutationData.xpGain.goldGained || 0) > 0 ||
+          (mutationData.xpGain.statGains?.length || 0) > 0)
+    );
     if (hasDelta) {
       triggerXPGainToast(mutationData.xpGain, mutationData.xpStatus || null, true);
+    } else if (mutationData.xpStatus) {
+      dispatchXpStatusUpdate(mutationData.xpStatus, { commitBaseline: true });
     }
+    window.dispatchEvent(new CustomEvent('cine-bingo-sync'));
   }, []);
 
   const handleStick = useCallback(
@@ -407,7 +420,7 @@ export default function WalkOfFamePage({
         if (res.data?.success && res.data?.data) {
           applyPayload(res.data.data);
           if (res.data.data.xpStatus) {
-            dispatchXpStatusUpdate(res.data.data.xpStatus);
+            dispatchXpStatusUpdate(res.data.data.xpStatus, { commitBaseline: true });
           }
         }
       } catch (err) {
@@ -999,10 +1012,6 @@ export default function WalkOfFamePage({
                 {isDubladoresPage ? (
                   <span className="text-[10px] font-mono text-zinc-400">
                     🇧🇷 Teto 20–25 Brasil • 🇺🇸🇯🇵 Teto 15 EUA &amp; Japão • 30% Curiosidades • 60% 🎙️ Vozes Marcantes
-                  </span>
-                ) : !isDirectorsPage ? (
-                  <span className="text-[10px] font-mono text-zinc-400">
-                    Teto: 10 (≤20 filmes), 15 (21–28) ou 20 (&gt;28) • +1 ★ a cada 2 filmes extras • XP ao abrir pacotes
                   </span>
                 ) : null}
               </div>
@@ -2202,11 +2211,103 @@ export default function WalkOfFamePage({
         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-yellow-500/10 border border-yellow-400/40 text-[11px] font-bold text-yellow-200">
           <Star className="w-3 h-3 fill-yellow-300 text-yellow-300" /> +1 ★ / 2 filmes após o teto (+60 XP/★)
         </span>
+        <div className="w-full pt-1 flex justify-center">
+          <button
+            type="button"
+            onClick={() => setIsCurationModalOpen(true)}
+            className="inline-flex items-center gap-1.5 text-[11px] text-zinc-500 hover:text-zinc-300 transition-colors cursor-pointer"
+          >
+            <Info className="w-3.5 h-3.5" />
+            <span className="underline decoration-zinc-700 underline-offset-4">
+              Critérios de Curadoria
+            </span>
+          </button>
+        </div>
       </footer>
+
+      {isCurationModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn"
+          onClick={() => setIsCurationModalOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="walk-curation-modal-title"
+            className="relative w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-2xl bg-zinc-950 border border-zinc-800 shadow-2xl p-6 sm:p-7 text-zinc-200 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-zinc-800/80 pb-3">
+              <div className="flex items-center gap-2.5">
+                <span className="w-8 h-8 rounded-xl bg-zinc-900 border border-zinc-700/80 flex items-center justify-center text-zinc-300 shrink-0">
+                  <Info className="w-4 h-4" />
+                </span>
+                <div>
+                  <h2
+                    id="walk-curation-modal-title"
+                    className="text-base sm:text-lg font-black text-white tracking-tight"
+                  >
+                    Critérios de Curadoria
+                  </h2>
+                  <p className="text-[11px] text-zinc-400">
+                    Por que alguns artistas famosos não possuem figurinha no álbum
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsCurationModalOpen(false)}
+                className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 hover:text-white transition-colors cursor-pointer"
+                title="Fechar"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+              O Álbum da Fama não é um ranking automático de popularidade ou bilheteria — é um espaço pessoal de homenagem e memória afetiva. Os filmes de todos os artistas abaixo continuam normalmente registrados no meu catálogo pelo seu valor artístico ou histórico, mas as figurinhas são reservadas a profissionais que despertam admiração dentro e fora das telas.
+            </p>
+
+            <p className="text-xs sm:text-sm font-semibold text-zinc-200">
+              Por escolha própria de curadoria, alguns nomes muito conhecidos do cinema não recebem carta aqui:
+            </p>
+
+            <ul className="space-y-2.5 text-xs sm:text-sm text-zinc-300 leading-relaxed">
+              <li className="rounded-xl bg-zinc-900/65 border border-zinc-800/80 p-3">
+                <strong className="text-white">Bryan Singer e Joss Whedon:</strong> Ambos acumulam denúncias sérias de abuso, assédio e criação de ambientes tóxicos nos bastidores, o que resultou no afastamento definitivo de grandes estúdios.
+              </li>
+              <li className="rounded-xl bg-zinc-900/65 border border-zinc-800/80 p-3">
+                <strong className="text-white">Ezra Miller e Jonathan Majors:</strong> Envolveram-se em episódios graves de prisões, agressões e condenações judiciais que tornam qualquer homenagem incompatível com a proposta deste espaço.
+              </li>
+              <li className="rounded-xl bg-zinc-900/65 border border-zinc-800/80 p-3">
+                <strong className="text-white">Johnny Depp:</strong> O histórico de processos judiciais pesados e acusações de comportamento abusivo afastou a figura pública do carinho que eu tinha pelos personagens.
+              </li>
+              <li className="rounded-xl bg-zinc-900/65 border border-zinc-800/80 p-3">
+                <strong className="text-white">Morgan Freeman:</strong> Foi alvo de diversos relatos públicos de assédio verbal e conduta inadequada em sets de filmagem e entrevistas.
+              </li>
+              <li className="rounded-xl bg-zinc-900/65 border border-zinc-800/80 p-3">
+                <strong className="text-white">Tom Cruise:</strong> Apesar do peso no cinema de ação, sua posição de liderança na Cientologia — organização cercada por denúncias graves de controle abusivo e ruptura familiar — vai contra os meus princípios.
+              </li>
+              <li className="rounded-xl bg-zinc-900/65 border border-zinc-800/80 p-3">
+                <strong className="text-white">Lee Byung-hun:</strong> Protagonizou um escândalo público de infidelidade enquanto sua esposa estava grávida, atitude que rompe com os valores pessoais desta coleção.
+              </li>
+              <li className="rounded-xl bg-zinc-900/65 border border-zinc-800/80 p-3">
+                <strong className="text-white">Charlie Chaplin:</strong> Apesar de sua importância histórica inegável em clássicos como Tempos Modernos, seu histórico pessoal de relacionamentos com adolescentes e escândalos da época não condiz com o espaço de admiração pessoal deste álbum.
+              </li>
+            </ul>
+
+            <p className="text-xs sm:text-sm text-zinc-200 font-medium pt-1 border-t border-zinc-800/80 leading-relaxed">
+              Em resumo: o cinema fica registrado no catálogo, mas a homenagem da figurinha é um reconhecimento reservado a quem também inspira respeito fora de cena.
+            </p>
+          </div>
+        </div>
+      )}
 
       <WalkOfFameDossierModal
         star={selectedStar}
         onClose={() => setSelectedDossier(null)}
+        onStick={isSimGridActive ? undefined : handleStick}
+        onUnstick={isSimGridActive ? undefined : handleUnstick}
         onAddMovie={(title, year) => {
           setSelectedDossier(null);
           onOpenAddMovieForStar?.(title, year);

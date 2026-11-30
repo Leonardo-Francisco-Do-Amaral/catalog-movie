@@ -10,6 +10,9 @@ function getTagBadgeStyle(tag) {
   if (tag.type === 'movie') {
     return 'bg-amber-500/15 text-amber-300 border-amber-500/40';
   }
+  if (tag.type === 'movie_gold') {
+    return 'bg-yellow-500/20 text-yellow-200 border-amber-400/65 shadow-[0_0_12px_rgba(245,158,11,0.28)]';
+  }
   if (tag.type === 'universe_checkpoint') {
     return 'bg-indigo-500/20 text-indigo-200 border-indigo-400/55 shadow-[0_0_10px_rgba(129,140,248,0.22)]';
   }
@@ -90,6 +93,7 @@ function XPGainCard({ item, xpBarSkinId = 'classic', onDismiss }) {
   const { id, event } = item;
   const {
     gainedXp,
+    goldGained = 0,
     prevLevel,
     newLevel,
     prevPercentage,
@@ -230,7 +234,11 @@ function XPGainCard({ item, xpBarSkinId = 'classic', onDismiss }) {
                 ? `+${gainedXp.toLocaleString('pt-BR')} XP GANHOS!`
                 : unlockedClass
                   ? 'NOVA CLASSE DESBLOQUEADA!'
-                  : 'EVOLUÇÃO DE ATRIBUTOS!'}
+                  : (goldGained || 0) > 0
+                    ? statGains.length > 0
+                      ? `+${goldGained.toLocaleString('pt-BR')} 🪙 OURO & ATRIBUTOS!`
+                      : `+${goldGained.toLocaleString('pt-BR')} 🪙 OURO RECEBIDOS!`
+                    : 'EVOLUÇÃO DE ATRIBUTOS!'}
             </div>
           </div>
         </div>
@@ -424,7 +432,9 @@ export default function XPGainToastContainer() {
       const hasContent =
         xpEvent &&
         ((xpEvent.gainedXp || 0) > 0 ||
+          (xpEvent.goldGained || 0) > 0 ||
           Boolean(xpEvent.unlockedClass) ||
+          (Array.isArray(xpEvent.tags) && xpEvent.tags.length > 0) ||
           hasCheckpoints ||
           (Array.isArray(xpEvent.statGains) && xpEvent.statGains.length > 0));
       if (!hasContent) return;

@@ -30,6 +30,7 @@ import { triggerApiRefreshToast } from './ApiRefreshToastContainer';
 import { stopUniverseMusicPlayer } from '../utils/universeAudio';
 import { API_BASE_URL, resolveBackendAssetUrl } from '../utils/apiConfig';
 import { dispatchHarlequinWorldEvent } from '../utils/harlequinEvents';
+import CountryFlag from './CountryFlag';
 
 const DEFAULT_PLATFORMS = [
   'Cinema',
@@ -50,17 +51,6 @@ const ALL_REFERENCE_COUNTRIES = [
   ...UN_COUNTRIES_195.map((c) => ({ name: c.name, code: c.code })),
   ...HISTORICAL_TERRITORIES.map((t) => ({ name: t.name, code: t.flagCode })),
 ];
-
-const COUNTRY_CODE_MAP = ALL_REFERENCE_COUNTRIES.reduce((acc, item) => {
-  acc[item.name.toLowerCase().trim()] = item.code;
-  return acc;
-}, {});
-
-function getCountryFlagUrl(countryName) {
-  if (!countryName) return null;
-  const code = COUNTRY_CODE_MAP[countryName.toLowerCase().trim()];
-  return code ? `https://flagcdn.com/w20/${code.toLowerCase()}.png` : null;
-}
 
 export default function MovieFormModal({
   isOpen,
@@ -688,16 +678,23 @@ export default function MovieFormModal({
       ].map(tagGhostEvent);
 
       // 4º Estágio (ATO 2): Barra de XP, Atributos, Checkpoints de Saga & Evolução de Classe RPG
-      const { statGains, unlockedClass, nextMovies } = computeMovieStatGains({
-        movieData: savedMovie,
-        newlyUnlocked,
-        _progressedTrophies: progressedTrophies,
-        timeMachineUnlocks,
-        existingMovies,
-        prevXpStatus,
-        nextXpStatus: resData.xpStatus || null,
-        isEditMode: edited,
-      });
+      let statGains = [];
+      let unlockedClass = null;
+      let nextMovies = existingMovies;
+      try {
+        ({ statGains, unlockedClass, nextMovies } = computeMovieStatGains({
+          movieData: savedMovie,
+          newlyUnlocked,
+          _progressedTrophies: progressedTrophies,
+          timeMachineUnlocks,
+          existingMovies,
+          prevXpStatus,
+          nextXpStatus: resData.xpStatus || null,
+          isEditMode: edited,
+        }));
+      } catch (statErr) {
+        console.error('[MovieForm] Falha ao calcular ganhos de atributos (barra de XP segue normalmente):', statErr);
+      }
 
       const resolvedUnlockedClass = unlockedClass || resData.xpGain?.unlockedClass || null;
       const xpSnapshot = resData.xpStatus || prevXpStatus;
@@ -735,7 +732,16 @@ export default function MovieFormModal({
           _rpgMoviesOverride: !ghostRun ? nextMovies : undefined,
         };
 
-        triggerXPGainToast(enrichedXpGain, ghostRun ? null : resData.xpStatus);
+        try {
+          triggerXPGainToast(enrichedXpGain, ghostRun ? null : resData.xpStatus);
+        } catch (toastErr) {
+          console.error('[MovieForm] Falha ao enriquecer a barra de XP; exibindo versão simples:', toastErr);
+          try {
+            triggerXPGainToast({ ...enrichedXpGain, _rpgMoviesOverride: undefined }, null, false);
+          } catch (toastErr2) {
+            console.error('[MovieForm] Falha ao exibir a barra de XP:', toastErr2);
+          }
+        }
       } else if (!ghostRun && resData.xpStatus) {
         dispatchXpStatusUpdate(resData.xpStatus);
       }
@@ -764,18 +770,36 @@ export default function MovieFormModal({
       onClose();
     };
 
+    // O filme já foi gravado no servidor quando esta função roda: qualquer falha visual
+    // (animações, barra de XP, atualização da lista) NUNCA deve virar "erro ao salvar no banco".
+    const finishAfterServerSuccess = (resData, savedMovie, edited, ghostRun) => {
+      try {
+        handleSaveSuccess(resData, savedMovie, edited, ghostRun);
+      } catch (postErr) {
+        console.error('[MovieForm] Filme salvo, mas houve falha ao exibir as notificações:', postErr);
+        try {
+          if (!ghostRun) {
+            onSave([], savedMovie, resData?.xpStatus);
+          }
+        } catch (syncErr) {
+          console.error('[MovieForm] Falha ao atualizar a lista após salvar:', syncErr);
+        }
+        onClose();
+      }
+    };
+
     try {
       const headers = { 'Content-Type': 'multipart/form-data' };
       if (isEditMode) {
         const res = await axios.put(`${API_BASE_URL}/movies/edit/${movie.movie_id}`, data, { headers });
         if (res.data.success) {
-          handleSaveSuccess(res.data, { ...movie, ...formData }, true, false);
+          finishAfterServerSuccess(res.data, { ...movie, ...formData }, true, false);
         }
       } else {
         const res = await axios.post(`${API_BASE_URL}/movies/add`, data, { headers });
         if (res.data.success) {
           const effectiveMovieId = isGhostRun ? -Date.now() : res.data.movieId;
-          handleSaveSuccess(
+          finishAfterServerSuccess(
             res.data,
             {
               ...formData,
@@ -1221,37 +1245,28 @@ export default function MovieFormModal({
 
                 {/* Chips dos países atribuídos + botão limpo + Adicionar País */}
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {formData.countries.map((countryName) => {
-                    const flagUrl = getCountryFlagUrl(countryName);
-                    return (
-                      <span
-                        key={countryName}
-                        className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/35"
+                  {formData.countries.map((countryName) => (
+                    <span
+                      key={countryName}
+                      className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/35"
+                    >
+                      <CountryFlag
+                        country={countryName}
+                        size="w20"
+                        imgClassName="w-4 h-2.5 object-cover rounded-sm shrink-0"
+                        fallbackClassName="text-[10px]"
+                      />
+                      <span>{countryName}</span>
+                      <button
+                        type="button"
+                        onClick={() => toggleCountry(countryName)}
+                        className="ml-0.5 text-amber-300/70 hover:text-rose-400 transition-colors cursor-pointer"
+                        title={`Remover ${countryName}`}
                       >
-                        {flagUrl ? (
-                          <img
-                            src={flagUrl}
-                            alt={countryName}
-                            className="w-4 h-2.5 object-cover rounded-sm shrink-0"
-                            onError={(e) => {
-                              e.target.style.display = 'none';
-                            }}
-                          />
-                        ) : (
-                          <span className="text-[10px]">🌐</span>
-                        )}
-                        <span>{countryName}</span>
-                        <button
-                          type="button"
-                          onClick={() => toggleCountry(countryName)}
-                          className="ml-0.5 text-amber-300/70 hover:text-rose-400 transition-colors cursor-pointer"
-                          title={`Remover ${countryName}`}
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      </span>
-                    );
-                  })}
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  ))}
 
                   <button
                     type="button"
@@ -1308,7 +1323,6 @@ export default function MovieFormModal({
                           <>
                             {filteredCountries.map((countryName) => {
                               const isSelected = formData.countries.includes(countryName);
-                              const flagUrl = getCountryFlagUrl(countryName);
                               return (
                                 <button
                                   key={countryName}
@@ -1324,18 +1338,12 @@ export default function MovieFormModal({
                                   }`}
                                 >
                                   <span className="flex items-center gap-2 truncate">
-                                    {flagUrl ? (
-                                      <img
-                                        src={flagUrl}
-                                        alt={countryName}
-                                        className="w-4 h-3 object-cover rounded-sm shrink-0"
-                                        onError={(e) => {
-                                          e.target.style.display = 'none';
-                                        }}
-                                      />
-                                    ) : (
-                                      <span className="text-xs shrink-0">🌐</span>
-                                    )}
+                                    <CountryFlag
+                                      country={countryName}
+                                      size="w20"
+                                      imgClassName="w-4 h-3 object-cover rounded-sm shrink-0"
+                                      fallbackClassName="text-xs shrink-0"
+                                    />
                                     <span className="truncate">{countryName}</span>
                                   </span>
                                   {isSelected && <Check className="w-3.5 h-3.5 text-amber-400 shrink-0" />}

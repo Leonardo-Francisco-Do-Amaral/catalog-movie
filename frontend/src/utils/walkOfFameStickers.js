@@ -342,6 +342,35 @@ export const STICKER_TIER_THEMES = {
 
 export const resolveWalkMediaUrl = resolveBackendAssetUrl;
 
+/**
+ * Resolve o nome exibido na assinatura cursiva (autógrafo 90%+).
+ * Em figurinhas coletivas (casais, elencos ou duplas), retorna apenas o nome
+ * do integrante atualmente selecionado na carta, nunca o nome do conjunto.
+ */
+export function resolveWalkAutographName(star) {
+  if (!star) return '';
+  const members = Array.isArray(star.groupMembers) ? star.groupMembers : [];
+  if (members.length > 0) {
+    if (star.selectedSkinUrl && Array.isArray(star.skinOptions)) {
+      const matchedMemberSkin = star.skinOptions.find(
+        (sk) => sk?.kind === 'member' && sk?.imageUrl === star.selectedSkinUrl
+      );
+      if (matchedMemberSkin?.label) {
+        return matchedMemberSkin.label;
+      }
+    }
+    if (star.featuredMemberName) {
+      const matchedMember = members.find((m) => m?.name === star.featuredMemberName);
+      if (matchedMember?.name) return matchedMember.name;
+      return star.featuredMemberName;
+    }
+    if (members[0]?.name) {
+      return members[0].name;
+    }
+  }
+  return star.name || '';
+}
+
 export const IMMORTAL_AURA_LIST = [
   {
     id: 'prism',
@@ -948,6 +977,20 @@ export function resolveEffectiveImmortalAura(rawAuraId, extraStars = 0) {
 }
 
 /**
+ * Calcula o mínimo de filmes assistidos cuja porcentagem arredondada atinge `targetPct`.
+ */
+export function minFilmsForWalkPct(ceiling, targetPct) {
+  const safeCeiling = Math.max(1, Number(ceiling) || 1);
+  if (targetPct <= 0) return 0;
+  for (let k = 1; k <= safeCeiling + 1; k += 1) {
+    if (Math.min(100, Math.round((k / safeCeiling) * 100)) >= targetPct) {
+      return k;
+    }
+  }
+  return safeCeiling;
+}
+
+/**
  * Aplica uma simulação não destrutiva de marco (0%–100%+★) sobre uma estrela para testes visuais.
  */
 export function applySimulatedMilestoneToStar(star, simPct, simExtraStars = null, simOverrides = null) {
@@ -977,7 +1020,9 @@ export function applySimulatedMilestoneToStar(star, simPct, simExtraStars = null
     simPct != null
       ? pct >= 100
         ? ceiling + extraStars * WALK_FILMS_PER_EXTRA_STAR
-        : Math.max(pct === 0 ? 0 : 1, Math.round((pct / 100) * ceiling))
+        : pct === 0
+        ? 0
+        : minFilmsForWalkPct(ceiling, pct)
       : star.watchedCount;
 
   const unlocks = resolveUnlocksForPct(pct, isDir, isNewEraVisionary, isDub);
@@ -986,7 +1031,7 @@ export function applySimulatedMilestoneToStar(star, simPct, simExtraStars = null
       ? simOverrides.featuredMemberName
       : star.featuredMemberName || null;
   const featuredMemberObj =
-    star.kind === 'group' && Array.isArray(star.groupMembers) && star.groupMembers.length > 0
+    Array.isArray(star.groupMembers) && star.groupMembers.length > 0
       ? star.groupMembers.find((m) => m.name === featuredMemberName) || star.groupMembers[0]
       : null;
   const resolvedBasePhoto = featuredMemberObj?.photoUrl || star.photoUrl;
@@ -1077,7 +1122,10 @@ export function applySimulatedMilestoneToStar(star, simPct, simExtraStars = null
           yearSeen: 2023 + Math.floor(idx / 3),
           character: pf.character || 'Papel Icônico',
           roleType: pf.roleType || (star.kind === 'director' ? 'director' : null),
-          memberNames: allGroupNames,
+          memberNames:
+            Array.isArray(pf.memberNames) && pf.memberNames.length > 0
+              ? pf.memberNames
+              : allGroupNames,
           source: 'sim_timeline',
           isSimulatedDemo: true,
         });
@@ -1140,7 +1188,6 @@ export function applySimulatedMilestoneToStar(star, simPct, simExtraStars = null
         icon: r.icon,
         accentHex: getRisingStarTheme(r.tierKey).accentHex,
         xpReward: r.xpReward,
-        targetCount: Math.max(1, Math.round((r.pct / 100) * ceiling)),
       }))
     : isDir && rawBaseMilestones.length !== 5
     ? DIRECTOR_UNLOCK_ROADMAP.map((r) => ({
@@ -1149,14 +1196,18 @@ export function applySimulatedMilestoneToStar(star, simPct, simExtraStars = null
         label: r.title,
         icon: r.icon,
         xpReward: r.xpReward,
-        targetCount: Math.max(1, Math.round((r.pct / 100) * ceiling)),
       }))
     : rawBaseMilestones;
-  const nextMilestones = baseMilestones.map((m) => ({
-    ...m,
-    unlocked: pct >= m.thresholdPct,
-    remainingFilms: pct >= m.thresholdPct ? 0 : Math.max(1, (m.targetCount || 1) - simWatchedCount),
-  }));
+  const nextMilestones = baseMilestones.map((m) => {
+    const unlocked = pct >= m.thresholdPct;
+    const targetCount = minFilmsForWalkPct(ceiling, m.thresholdPct);
+    return {
+      ...m,
+      targetCount,
+      unlocked,
+      remainingFilms: unlocked ? 0 : Math.max(1, targetCount - simWatchedCount),
+    };
+  });
 
   const unlockFloor = isDir ? (isNewEraVisionary ? 40 : 20) : 15;
   const nextMilestone = nextMilestones.find((m) => !m.unlocked) || null;

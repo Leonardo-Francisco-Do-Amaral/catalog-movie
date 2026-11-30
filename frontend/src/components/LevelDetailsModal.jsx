@@ -11,7 +11,13 @@ import {
   ChevronRight,
   AlertCircle,
 } from 'lucide-react';
-import { COUNTRY_RARITY_META, TROPHY_TIER_META, TIME_MACHINE_RARITY_META } from '../utils/xpSystem';
+import {
+  COUNTRY_RARITY_META,
+  TROPHY_TIER_META,
+  TIME_MACHINE_RARITY_META,
+  MOVIE_GOLD_BAND_META,
+  MOVIE_GOLD_BAND_ORDER,
+} from '../utils/xpSystem';
 import { getXpBarSkinMeta } from '../data/xpBarSkins';
 
 export default function LevelDetailsModal({
@@ -19,6 +25,7 @@ export default function LevelDetailsModal({
   onClose,
   xpStatus,
   xpBarSkinId = 'classic',
+  bazaarProfile = null,
   catalogStats,
   onNavigateTab,
 }) {
@@ -88,18 +95,51 @@ export default function LevelDetailsModal({
   const secretDrawSource = sources?.secretDraw || {
     completedCount: 0,
     totalXp: 0,
+    totalGold: 0,
     byDifficulty: {},
   };
   const chimeraSource = sources?.chimera || {
     completedCount: 0,
+    claimedCount: 0,
     totalXp: 0,
+    totalGold: 0,
   };
   const bingoSource = sources?.bingo || {
     completedBoardsCount: 0,
     claimedRewardsCount: 0,
     totalXp: 0,
+    totalGold: 0,
   };
   const completedDecadesCount = Object.keys(timeMachineSource.completedDecades || {}).length;
+
+  const goldEconomy = bazaarProfile?.goldBreakdown || xpStatus?.goldEconomy || null;
+  const fallbackMoviesGold = Number(moviesSource?.totalGold || 0);
+  const goldMoviesTotal = Number(goldEconomy?.sources?.movies?.totalGold ?? fallbackMoviesGold);
+  const goldSecretTotal = Number(
+    goldEconomy?.sources?.secretDraw?.totalGold ?? secretDrawSource?.totalGold ?? 0
+  );
+  const goldChimeraTotal = Number(
+    goldEconomy?.sources?.chimera?.totalGold ?? chimeraSource?.totalGold ?? 0
+  );
+  const goldBingoTotal = Number(
+    goldEconomy?.sources?.bingo?.totalGold ?? bingoSource?.totalGold ?? 0
+  );
+  const goldMysteryTotal = Number(goldEconomy?.sources?.mysteryBox?.totalGold ?? 0);
+  const mysteryBoxesOpened = Number(
+    goldEconomy?.sources?.mysteryBox?.boxesOpened ?? bazaarProfile?.mysteryBox?.boxesOpenedCount ?? 0
+  );
+  const totalGoldEarned = Number(
+    goldEconomy?.totalEarned ??
+      goldMoviesTotal + goldSecretTotal + goldChimeraTotal + goldBingoTotal + goldMysteryTotal
+  );
+  const totalGoldSpent = Number(goldEconomy?.spentCoins ?? bazaarProfile?.spentCoins ?? 0);
+  const currentCoinsBalance = Number(
+    bazaarProfile?.coinsBalance ??
+      goldEconomy?.coinsBalance ??
+      Math.max(0, totalGoldEarned - totalGoldSpent)
+  );
+  const moviesGoldByBand =
+    goldEconomy?.sources?.movies?.byBand || moviesSource?.byVoteBand || {};
 
   const tierKeys = ['platinum', 'mythic', 'gold', 'epic', 'silver', 'bronze'];
   const rarityKeys = ['mythic', 'relic', 'legendary', 'epic', 'rare', 'common'];
@@ -138,6 +178,10 @@ export default function LevelDetailsModal({
                   </span>
                   <span className="text-[11px] font-mono font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 rounded-full">
                     {totalXp.toLocaleString('pt-BR')} XP Total Acumulado
+                  </span>
+                  <span className="text-[11px] font-mono font-black text-amber-300 bg-amber-500/15 border border-amber-400/45 px-2.5 py-0.5 rounded-full inline-flex items-center gap-1">
+                    <span>🪙</span>
+                    <span>{currentCoinsBalance.toLocaleString('pt-BR')} Moedas</span>
                   </span>
                 </div>
 
@@ -396,13 +440,18 @@ export default function LevelDetailsModal({
                       XP de Filmes Cadastrados
                     </div>
                     <div className="text-[11px] text-zinc-400">
-                      {moviesSource.count} filmes no catálogo × {moviesSource.xpPerMovie} XP cada
+                      {moviesSource.count} filmes no catálogo × {moviesSource.xpPerMovie} XP cada • Curva de Ouro 6 a 25 🪙/filme
                     </div>
                   </div>
                 </div>
-                <span className="font-mono text-sm font-black text-amber-300 bg-amber-500/10 border border-amber-500/30 px-3 py-1 rounded-xl self-start sm:self-auto">
-                  +{moviesSource.totalXp.toLocaleString('pt-BR')} XP
-                </span>
+                <div className="flex items-center gap-1.5 flex-wrap self-start sm:self-auto">
+                  <span className="font-mono text-sm font-black text-amber-300 bg-amber-500/10 border border-amber-500/30 px-3 py-1 rounded-xl">
+                    +{moviesSource.totalXp.toLocaleString('pt-BR')} XP
+                  </span>
+                  <span className="font-mono text-sm font-black text-yellow-200 bg-yellow-500/15 border border-amber-400/45 px-3 py-1 rounded-xl">
+                    +{goldMoviesTotal.toLocaleString('pt-BR')} 🪙
+                  </span>
+                </div>
               </div>
 
               {/* Fonte 2: Desafio 195 por Raridade */}
@@ -803,6 +852,9 @@ export default function LevelDetailsModal({
                   <span className="font-mono text-sm font-black text-fuchsia-300 bg-fuchsia-500/10 border border-fuchsia-500/30 px-3 py-1 rounded-xl">
                     +{(secretDrawSource.totalXp || 0).toLocaleString('pt-BR')} XP
                   </span>
+                  <span className="font-mono text-sm font-black text-amber-200 bg-amber-500/15 border border-amber-400/40 px-2.5 py-1 rounded-xl">
+                    +{goldSecretTotal.toLocaleString('pt-BR')} 🪙
+                  </span>
                 </div>
               </div>
 
@@ -812,9 +864,9 @@ export default function LevelDetailsModal({
                   <span className="text-xl select-none">🧬</span>
                   <div>
                     <div className="text-xs font-black text-zinc-100 uppercase tracking-wide flex items-center gap-2 flex-wrap">
-                      <span>XP da Quimera Cinéfila</span>
+                      <span>XP &amp; Ouro da Quimera Cinéfila</span>
                       <span className="text-[10px] font-mono text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.2 rounded-full">
-                        {chimeraSource.completedCount || 0} quimeras despertadas
+                        {chimeraSource.claimedCount ?? chimeraSource.completedCount ?? 0} quimeras despertadas
                       </span>
                     </div>
                     <div className="text-[11px] text-zinc-400">
@@ -822,7 +874,7 @@ export default function LevelDetailsModal({
                     </div>
                   </div>
                 </div>
-                <div className="flex items-center gap-2 self-start sm:self-auto">
+                <div className="flex items-center gap-2 flex-wrap self-start sm:self-auto">
                   {onNavigateTab && (
                     <button
                       type="button"
@@ -838,6 +890,9 @@ export default function LevelDetailsModal({
                   <span className="font-mono text-sm font-black text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 px-3 py-1 rounded-xl">
                     +{(chimeraSource.totalXp || 0).toLocaleString('pt-BR')} XP
                   </span>
+                  <span className="font-mono text-sm font-black text-amber-200 bg-amber-500/15 border border-amber-400/40 px-2.5 py-1 rounded-xl">
+                    +{goldChimeraTotal.toLocaleString('pt-BR')} 🪙
+                  </span>
                 </div>
               </div>
 
@@ -847,7 +902,7 @@ export default function LevelDetailsModal({
                   <span className="text-xl select-none">🎯</span>
                   <div>
                     <div className="text-xs font-black text-zinc-100 uppercase tracking-wide flex items-center gap-2 flex-wrap">
-                      <span>XP do Bingo Mensal 4×4</span>
+                      <span>XP &amp; Ouro do Bingo Mensal 4×4</span>
                       <span className="text-[10px] font-mono text-amber-300 bg-amber-500/10 border border-amber-500/30 px-2 py-0.2 rounded-full">
                         {bingoSource.claimedRewardsCount || 0} recompensas ({bingoSource.completedBoardsCount || 0} cartelas 16/16)
                       </span>
@@ -857,7 +912,7 @@ export default function LevelDetailsModal({
                     </div>
                   </div>
                 </div>
-                <div className="flex items-center gap-2 self-start sm:self-auto">
+                <div className="flex items-center gap-2 flex-wrap self-start sm:self-auto">
                   {onNavigateTab && (
                     <button
                       type="button"
@@ -873,6 +928,118 @@ export default function LevelDetailsModal({
                   <span className="font-mono text-sm font-black text-amber-300 bg-amber-500/10 border border-amber-500/30 px-3 py-1 rounded-xl">
                     +{(bingoSource.totalXp || 0).toLocaleString('pt-BR')} XP
                   </span>
+                  <span className="font-mono text-sm font-black text-yellow-200 bg-yellow-500/15 border border-amber-400/45 px-2.5 py-1 rounded-xl">
+                    +{goldBingoTotal.toLocaleString('pt-BR')} 🪙
+                  </span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* 4. EXTRATO OFICIAL DA ECONOMIA DE OURO (GANHOS, GASTOS & FONTES) */}
+          <section className="flex flex-col gap-3 pt-1 border-t border-zinc-800/80">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <h3 className="text-[11px] font-black uppercase tracking-widest text-amber-300 flex items-center gap-1.5">
+                <span>🪙</span> Extrato Oficial do Ouro do Bazar (Dois Extremos • Teto 25 🪙)
+              </h3>
+              {onNavigateTab && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onNavigateTab('guilda', 'bazaar');
+                    onClose();
+                  }}
+                  className="text-[11px] font-bold text-amber-400 hover:text-amber-300 flex items-center gap-0.5 cursor-pointer"
+                >
+                  Ir ao Bazar <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="rounded-2xl bg-emerald-950/25 border border-emerald-500/35 p-3">
+                <div className="text-[10px] font-black uppercase tracking-wider text-emerald-300">
+                  Ouro Ganho Total
+                </div>
+                <div className="text-lg font-mono font-black text-white mt-0.5">
+                  +{totalGoldEarned.toLocaleString('pt-BR')} 🪙
+                </div>
+              </div>
+              <div className="rounded-2xl bg-rose-950/25 border border-rose-500/35 p-3">
+                <div className="text-[10px] font-black uppercase tracking-wider text-rose-300">
+                  Ouro Gasto no Bazar
+                </div>
+                <div className="text-lg font-mono font-black text-rose-200 mt-0.5">
+                  -{totalGoldSpent.toLocaleString('pt-BR')} 🪙
+                </div>
+              </div>
+              <div className="rounded-2xl bg-amber-950/30 border border-amber-400/50 p-3">
+                <div className="text-[10px] font-black uppercase tracking-wider text-amber-300">
+                  Saldo Atual Disponível
+                </div>
+                <div className="text-lg font-mono font-black text-amber-200 mt-0.5">
+                  🪙 {currentCoinsBalance.toLocaleString('pt-BR')}
+                </div>
+              </div>
+            </div>
+
+            {/* Tabela dos Dois Extremos (Filmes Cadastrados por Faixa de Votos TMDB) */}
+            <div className="rounded-2xl bg-zinc-900/70 border border-amber-500/30 p-3.5 flex flex-col gap-2.5">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div>
+                  <span className="text-xs font-black text-zinc-100 block">
+                    🎬 Novos Filmes Cadastrados (Curva dos Dois Extremos • Teto 25 🪙)
+                  </span>
+                  <span className="text-[10px] text-zinc-400">
+                    Contabiliza novos cadastros a partir de agora (não retroativo aos filmes antigos)
+                  </span>
+                </div>
+                <span className="text-xs font-mono font-black text-amber-300">
+                  +{goldMoviesTotal.toLocaleString('pt-BR')} 🪙 ({goldEconomy?.sources?.movies?.count ?? 0} novo(s))
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {MOVIE_GOLD_BAND_ORDER.map((bandKey) => {
+                  const meta = MOVIE_GOLD_BAND_META[bandKey];
+                  const row = moviesGoldByBand[bandKey] || { count: 0, totalGold: 0 };
+                  return (
+                    <div
+                      key={bandKey}
+                      className="rounded-xl bg-zinc-950/85 border border-zinc-800 px-2.5 py-2 flex flex-col gap-0.5"
+                    >
+                      <div className="flex items-center justify-between gap-1 text-[10px] font-black">
+                        <span className={meta.color}>
+                          {meta.icon} {meta.shortLabel}
+                        </span>
+                        <span className="font-mono text-zinc-400">{meta.coinsEach} 🪙/un</span>
+                      </div>
+                      <div className="flex items-center justify-between text-xs font-mono font-black mt-0.5">
+                        <span className="text-zinc-200">{row.count || 0}×</span>
+                        <span className="text-amber-300">+{(row.totalGold || 0).toLocaleString('pt-BR')} 🪙</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Resumo das demais fontes de Ouro */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                <div className="rounded-xl bg-zinc-950/85 border border-fuchsia-500/30 px-2.5 py-1.5 text-[11px] flex items-center justify-between">
+                  <span className="text-fuchsia-300 font-bold">🃏 Secreta</span>
+                  <span className="font-mono font-black text-amber-200">+{goldSecretTotal} 🪙</span>
+                </div>
+                <div className="rounded-xl bg-zinc-950/85 border border-emerald-500/30 px-2.5 py-1.5 text-[11px] flex items-center justify-between">
+                  <span className="text-emerald-300 font-bold">🧬 Quimera</span>
+                  <span className="font-mono font-black text-amber-200">+{goldChimeraTotal} 🪙</span>
+                </div>
+                <div className="rounded-xl bg-zinc-950/85 border border-amber-500/30 px-2.5 py-1.5 text-[11px] flex items-center justify-between">
+                  <span className="text-amber-300 font-bold">🎯 Bingo</span>
+                  <span className="font-mono font-black text-amber-200">+{goldBingoTotal} 🪙</span>
+                </div>
+                <div className="rounded-xl bg-zinc-950/85 border border-purple-500/30 px-2.5 py-1.5 text-[11px] flex items-center justify-between">
+                  <span className="text-purple-300 font-bold">🎰 Caixas ({mysteryBoxesOpened})</span>
+                  <span className="font-mono font-black text-amber-200">+{goldMysteryTotal} 🪙</span>
                 </div>
               </div>
             </div>

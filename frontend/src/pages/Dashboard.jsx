@@ -618,11 +618,11 @@ export default function Dashboard({ modeSwitcher = null, onLockApp = null }) {
   const initialTrophyScanDoneRef = useRef(false);
   const xpStatusRef = useRef(null);
 
-  const applyXpStatus = useCallback((nextXp) => {
+  const applyXpStatus = useCallback((nextXp, options = {}) => {
     if (!nextXp) return;
     xpStatusRef.current = nextXp;
     setXpStatus(nextXp);
-    dispatchXpStatusUpdate(nextXp);
+    dispatchXpStatusUpdate(nextXp, options);
   }, []);
 
   useEffect(() => {
@@ -693,7 +693,7 @@ export default function Dashboard({ modeSwitcher = null, onLockApp = null }) {
         });
         initialTrophyScanDoneRef.current = true;
         if (res.data.data.xpStatus) {
-          applyXpStatus(res.data.data.xpStatus);
+          applyXpStatus(res.data.data.xpStatus, { commitBaseline: true });
           return res.data.data.xpStatus;
         }
         return null;
@@ -705,7 +705,7 @@ export default function Dashboard({ modeSwitcher = null, onLockApp = null }) {
     if (Array.isArray(currentMovies) && currentMovies.length > 0) {
       initialTrophyScanDoneRef.current = true;
       const localXp = calculateClientXpStatus(currentMovies, []);
-      applyXpStatus(localXp);
+      applyXpStatus(localXp, { commitBaseline: true });
       return localXp;
     }
     return null;
@@ -1212,7 +1212,7 @@ export default function Dashboard({ modeSwitcher = null, onLockApp = null }) {
       if (payload.xpGain && payload.xpGain.gainedXp > 0) {
         triggerXPGainToast(payload.xpGain, payload.xpStatus);
       } else if (payload.xpStatus) {
-        applyXpStatus(payload.xpStatus);
+        applyXpStatus(payload.xpStatus, { commitBaseline: true });
       }
     },
     [applyXpStatus]
@@ -1293,7 +1293,7 @@ export default function Dashboard({ modeSwitcher = null, onLockApp = null }) {
               if (te.xpGain && te.xpGain.gainedXp > 0) {
                 triggerXPGainToast(te.xpGain, te.xpStatus);
               } else if (te.xpStatus) {
-                applyXpStatus(te.xpStatus);
+                applyXpStatus(te.xpStatus, { commitBaseline: true });
               }
             }
 

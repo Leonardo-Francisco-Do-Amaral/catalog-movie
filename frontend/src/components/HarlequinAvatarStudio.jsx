@@ -36,7 +36,6 @@ const STUDIO_TABS = [
 export default function HarlequinAvatarStudio({ onOpenBazaar }) {
   const [profile, setProfile] = useState(null);
   const [activeTab, setActiveTab] = useState('skins');
-  const [viewMode, setViewMode] = useState('card');
   const [equipping, setEquipping] = useState(false);
   const [dialogueSeed, setDialogueSeed] = useState(0);
   const [isZoomOpen, setIsZoomOpen] = useState(false);
@@ -392,29 +391,28 @@ export default function HarlequinAvatarStudio({ onOpenBazaar }) {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          {profile && (
+            <button
+              type="button"
+              onClick={() => onOpenBazaar?.()}
+              title="Saldo atual de Ouro do Bazar — clique para visitar o Bazar"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-[11px] font-mono font-black text-amber-200 cursor-pointer transition"
+            >
+              <span>🪙</span>
+              <span>{(profile.coinsBalance || 0).toLocaleString('pt-BR')}</span>
+              {profile.mysteryBox?.freeAvailable && (
+                <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-fuchsia-500 text-white text-[9px] font-black animate-pulse">
+                  🎁 GRÁTIS
+                </span>
+              )}
+            </button>
+          )}
           {!avatarEnabled && (
             <span className="px-2.5 py-1 rounded-full bg-rose-500/15 border border-rose-400/45 text-[10px] font-black text-rose-200">
               🔕 Avatar Pausado na Guilda
             </span>
           )}
-          <div className="inline-flex items-center p-0.5 rounded-xl bg-black/60 border border-zinc-800">
-            {[
-              { id: 'card', label: 'Carta' },
-              { id: 'free', label: 'Corpo Solto' },
-            ].map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => setViewMode(m.id)}
-                className={`px-2.5 py-1 rounded-lg text-[10.5px] font-black cursor-pointer transition ${
-                  viewMode === m.id ? 'bg-amber-400 text-zinc-950' : 'text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
           <button
             type="button"
             onClick={() => setIsZoomOpen(true)}
@@ -434,7 +432,7 @@ export default function HarlequinAvatarStudio({ onOpenBazaar }) {
               skinId={equippedSkinId}
               backdropId={equippedBackdropId}
               frameId={equippedFrameId}
-              viewMode={viewMode}
+              viewMode="card"
               sizeClass="w-40 sm:w-44"
               onTap={(seq) => {
                 setDialogueSeed(seq);
@@ -551,7 +549,7 @@ export default function HarlequinAvatarStudio({ onOpenBazaar }) {
               skinId={equippedSkinId}
               backdropId={equippedBackdropId}
               frameId={equippedFrameId}
-              viewMode={viewMode}
+              viewMode="card"
               sizeClass="w-64 sm:w-72"
             />
             <p className="text-xs text-zinc-300 text-center">{skin.lore}</p>

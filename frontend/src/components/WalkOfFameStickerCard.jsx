@@ -1,5 +1,5 @@
 import React, { useState, useCallback } from 'react';
-import { Lock, Sparkles, CheckCircle2, Star, Layers, Clock, RefreshCw, Users, Heart } from 'lucide-react';
+import { Lock, Sparkles, Star, Layers, Clock, RefreshCw, Users, Heart } from 'lucide-react';
 import {
   getRisingStarTheme,
   getThemeForTier,
@@ -8,6 +8,7 @@ import {
   isDubladorStar,
   resolveEffectiveImmortalAura,
   resolveUnlocksForPct,
+  resolveWalkAutographName,
   resolveWalkMediaUrl,
   resolveWalkRpgRank,
 } from '../utils/walkOfFameStickers';
@@ -872,8 +873,19 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
     isUnlocked && groupMembers.length > 1 && onSelectProtagonist && !demoBadge
   );
   const hasAvgRating = typeof star.avgUserRating === 'number';
-  const filmCountLabel = `${star.watchedCount} ${star.watchedCount === 1 ? 'filme' : 'filmes'}`;
+  const rawCeiling = Number(star.ceiling || 0);
+  const ceilingCount = rawCeiling > 0 ? rawCeiling : Math.max(1, Number(star.watchedCount || 0));
+  const filmCountLabel = `${star.watchedCount}/${ceilingCount} ${
+    ceilingCount === 1 ? 'filme' : 'filmes'
+  }`;
+  const filmCountTitle = `${star.watchedCount} assistido(s) de teto ${ceilingCount} (${
+    star.watchedCount >= ceilingCount
+      ? `+${star.watchedCount - ceilingCount} além do teto`
+      : `faltam ${ceilingCount - star.watchedCount} para o teto`
+  })`;
   const isLongName = String(star.name || '').length > 22;
+  const autographName = resolveWalkAutographName(star);
+  const isLongAutograph = String(autographName || '').length > 22;
   const rawNatCodes =
     Array.isArray(star.nationalityCodes) && star.nationalityCodes.length > 0
       ? star.nationalityCodes
@@ -885,7 +897,7 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
   const flagBadge =
     natCodes.length > 0 ? (
       <span
-        className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded bg-zinc-950/90 border border-white/20 shadow-sm shrink-0"
+        className="inline-flex items-center gap-[2px] px-[3px] py-[2px] rounded bg-zinc-950/90 border border-white/20 shadow-sm shrink-0"
         title={natLabel ? `Nacionalidade: ${natLabel}` : 'Nacionalidade'}
       >
         {natCodes.map((code) => (
@@ -893,7 +905,7 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
             key={code}
             src={`https://flagcdn.com/w40/${String(code).toLowerCase()}.png`}
             alt={code}
-            className="w-3.5 h-2.5 object-cover rounded-[2px]"
+            className="w-3 h-2 object-cover rounded-[2px]"
           />
         ))}
       </span>
@@ -937,7 +949,7 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
         };
   const kindBadge = isDirectorCard ? null : (
     <span
-      className={`inline-flex items-center justify-center px-1 py-0.5 rounded border text-[9px] leading-none shadow-sm shrink-0 ${kindBadgeConfig.className}`}
+      className={`inline-flex items-center justify-center px-[3px] py-[2px] rounded border text-[8.5px] leading-none shadow-sm shrink-0 ${kindBadgeConfig.className}`}
       title={kindBadgeConfig.title}
     >
       {kindBadgeConfig.icon}
@@ -1342,18 +1354,18 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
 
               <div className="absolute inset-0 pointer-events-none bg-gradient-to-t from-black/95 via-black/25 to-black/35" />
 
-              {/* Topo: Número + Homenagem + Bônus ★ + Linha do Tempo / Ações */}
-              <div className="absolute top-2 left-2 right-2 flex flex-wrap items-start justify-between gap-1 z-10">
-                <div className="flex items-center gap-1 shrink-0">
+              {/* Topo: Número + Homenagem + Bônus ★ + Linha do Tempo / Ações (sempre 1 linha) */}
+              <div className="absolute top-1.5 left-1.5 right-1.5 flex flex-nowrap items-center justify-between gap-1 z-10">
+                <div className="flex items-center gap-[3px] shrink-0">
                   {demoBadge ? (
                     <span
-                      className="px-1.5 py-0.5 rounded font-mono text-[8.5px] leading-none font-black uppercase tracking-wider border shadow truncate max-w-[100px]"
+                      className="px-1 py-[2px] rounded font-mono text-[8.5px] leading-none font-black uppercase tracking-wider border shadow truncate max-w-[92px]"
                       style={visualTheme.badgeStyle}
                     >
                       {demoBadge}
                     </span>
                   ) : (
-                    <span className="px-1.5 py-0.5 rounded bg-black/80 border border-white/25 font-mono text-[9.5px] leading-none font-black text-amber-300">
+                    <span className="px-1 py-[2px] rounded bg-black/80 border border-white/25 font-mono text-[8.5px] leading-none font-black text-amber-300">
                       {numLabel}
                     </span>
                   )}
@@ -1361,7 +1373,7 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
                   {kindBadge}
                   {star.isDeceased && (
                     <span
-                      className="px-1 py-0.5 rounded bg-zinc-950/85 border border-amber-400/40 text-[9px] leading-none shrink-0"
+                      className="px-[3px] py-[2px] rounded bg-zinc-950/85 border border-amber-400/40 text-[8.5px] leading-none shrink-0"
                       title="Em Memória"
                     >
                       🕊️
@@ -1369,18 +1381,10 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
                   )}
                 </div>
 
-                <div className="flex-1 min-w-[80px] flex flex-wrap items-center justify-end gap-1 ml-auto">
-                  {underlayTheme && (
-                    <span
-                      className="px-1 py-0.5 rounded bg-zinc-950/90 border border-white/25 text-zinc-200 font-bold text-[8.5px] leading-none flex items-center gap-0.5 shadow"
-                      title="Figurinha atualizada por cima"
-                    >
-                      <Layers className="w-2.5 h-2.5 text-amber-300" />
-                    </span>
-                  )}
+                <div className="flex items-center justify-end gap-[3px] shrink-0 min-w-0">
                   {extraStars > 0 && (
                     <span
-                      className={`px-1 py-0.5 rounded font-black text-[8.5px] leading-none flex items-center gap-0.5 shadow ${
+                      className={`px-1 py-[2px] rounded font-black text-[8.5px] leading-none flex items-center gap-0.5 shadow ${
                         unlocks.immortalUnlocked
                           ? 'bg-gradient-to-r from-yellow-300 via-amber-300 to-sky-300 text-zinc-950 ring-1 ring-white/70'
                           : 'bg-yellow-400/95 text-zinc-950'
@@ -1400,7 +1404,7 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
                         setIsFlipped(true);
                       }}
                       title="Virar carta para escolher o protagonista"
-                      className="px-1 py-0.5 rounded bg-zinc-900/90 hover:bg-amber-400 text-amber-300 hover:text-zinc-950 border border-amber-400/45 font-black text-[8.5px] leading-none flex items-center gap-0.5 shadow cursor-pointer transition-colors"
+                      className="p-[3px] rounded bg-zinc-900/90 hover:bg-amber-400 text-amber-300 hover:text-zinc-950 border border-amber-400/45 leading-none flex items-center justify-center shadow cursor-pointer transition-colors"
                     >
                       <RefreshCw className="w-2.5 h-2.5" />
                     </button>
@@ -1417,10 +1421,9 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
                           ? 'Ver Manias & DNA Autoral de Set (Rank X+ • 80%+)'
                           : 'Ver Manias & DNA Autoral de Set (Take 3 • 60%+)'
                       }
-                      className="px-1 py-0.5 rounded bg-cyan-400/95 hover:bg-cyan-300 text-zinc-950 font-black text-[8.5px] leading-none flex items-center gap-0.5 shadow cursor-pointer transition-transform active:scale-95"
+                      className="px-1 py-[2px] rounded bg-cyan-400/95 hover:bg-cyan-300 text-zinc-950 font-black text-[8.5px] leading-none flex items-center justify-center shadow cursor-pointer transition-transform active:scale-95"
                     >
                       <span>🎯</span>
-                      <span>Marca</span>
                     </button>
                   )}
                   {isDirectorCard &&
@@ -1437,10 +1440,9 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
                           ? 'Abrir Show de Cartazes: Cartas Viradas, Oscar & Framboesa de Ouro (Rank X++ • 100%)'
                           : 'Abrir Show de Cartazes: Cartas Viradas, Oscar & Framboesa de Ouro (Take 5 • 90%+)'
                       }
-                      className="px-1 py-0.5 rounded bg-gradient-to-r from-amber-400 to-rose-400 hover:brightness-110 text-zinc-950 font-black text-[8.5px] leading-none flex items-center gap-0.5 shadow cursor-pointer transition-transform active:scale-95"
+                      className="px-1 py-[2px] rounded bg-gradient-to-r from-amber-400 to-rose-400 hover:brightness-110 text-zinc-950 font-black text-[8.5px] leading-none flex items-center justify-center shadow cursor-pointer transition-transform active:scale-95"
                     >
                       <span>🃏</span>
-                      <span>Júri</span>
                     </button>
                   )}
                   {!isDirectorCard && unlocks.timelineUnlocked && onOpenTimeline && (
@@ -1451,10 +1453,9 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
                         onOpenTimeline(star);
                       }}
                       title="Abrir Linha do Tempo Cinemática (75%+)"
-                      className="px-1 py-0.5 rounded bg-sky-400/95 hover:bg-sky-300 text-zinc-950 font-black text-[8.5px] leading-none flex items-center gap-0.5 shadow cursor-pointer transition-transform active:scale-95"
+                      className="p-[3px] rounded bg-sky-400/95 hover:bg-sky-300 text-zinc-950 leading-none flex items-center justify-center shadow cursor-pointer transition-transform active:scale-95"
                     >
                       <Clock className="w-2.5 h-2.5" />
-                      <span>Linha</span>
                     </button>
                   )}
                   {isDubladorCard && unlocks.voiceClipsUnlocked && onSelect && (
@@ -1465,23 +1466,9 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
                         onSelect(star);
                       }}
                       title="Vozes Marcantes liberadas (60%+) — Abrir Mesa de Som"
-                      className="px-1 py-0.5 rounded bg-amber-400/95 hover:bg-amber-300 text-zinc-950 font-black text-[8.5px] leading-none flex items-center gap-0.5 shadow cursor-pointer transition-transform active:scale-95"
+                      className="px-1 py-[2px] rounded bg-amber-400/95 hover:bg-amber-300 text-zinc-950 font-black text-[8.5px] leading-none flex items-center justify-center shadow cursor-pointer transition-transform active:scale-95"
                     >
                       <span>🎙️</span>
-                      <span>Voz</span>
-                    </button>
-                  )}
-                  {onUnstick && !hasPendingOverlayUpgrade && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onUnstick(star.id);
-                      }}
-                      title="Descolar figurinha"
-                      className="px-1 py-0.5 rounded bg-emerald-500/90 hover:bg-zinc-900/90 text-zinc-950 hover:text-zinc-200 font-black text-[8.5px] leading-none uppercase flex items-center gap-0.5 shadow cursor-pointer transition-colors"
-                    >
-                      <CheckCircle2 className="w-2.5 h-2.5" />
                     </button>
                   )}
                 </div>
@@ -1502,7 +1489,7 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
                     >
                       <span
                         className={`${
-                          isLongName ? 'text-xs sm:text-[13px]' : 'text-base sm:text-[17px]'
+                          isLongAutograph ? 'text-xs sm:text-[13px]' : 'text-base sm:text-[17px]'
                         } italic font-semibold tracking-wide block leading-none pr-1 truncate ${
                           signatureMode === 'writing' ? 'autograph-write-text' : ''
                         }`}
@@ -1511,7 +1498,7 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
                           color: '#fef08a',
                         }}
                       >
-                        {star.name}
+                        {autographName}
                       </span>
                       {signatureMode === 'writing' && (
                         <span
@@ -1625,7 +1612,10 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
                     {rpgClassLabel}
                   </span>
                   {!demoBadge && (
-                    <span className="font-mono font-semibold shrink-0 whitespace-nowrap">
+                    <span
+                      className="font-mono font-semibold shrink-0 whitespace-nowrap"
+                      title={filmCountTitle}
+                    >
                       {filmCountLabel}
                     </span>
                   )}

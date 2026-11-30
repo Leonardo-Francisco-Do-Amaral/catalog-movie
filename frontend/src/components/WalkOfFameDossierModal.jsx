@@ -58,9 +58,57 @@ function DossierLockBanner({ requiredPct, tierTitle, rewardLabel }) {
   );
 }
 
+function DossierFilmCardMeta({
+  film,
+  yearFallback,
+  defaultCharacterClass,
+  showMembers,
+  memberIcon,
+}) {
+  const members = showMembers && Array.isArray(film.memberNames) ? film.memberNames : [];
+  return (
+    <div className="p-2 flex-1 flex flex-col justify-start gap-1">
+      <p className="text-[11.5px] font-bold text-zinc-100 leading-tight break-words">
+        {film.title}
+      </p>
+      <div className="flex flex-col gap-0.5 text-[10px] text-zinc-500">
+        <span className="font-mono text-[9.5px] text-zinc-400 shrink-0">
+          {film.releaseYear || yearFallback}
+        </span>
+        {film.character && (
+          <span
+            className={`text-[10.5px] font-medium leading-snug break-words ${
+              film.roleType === 'both'
+                ? 'text-amber-300 font-bold'
+                : film.roleType === 'writer'
+                ? 'text-purple-300 font-bold'
+                : film.roleType === 'director'
+                ? 'text-sky-300 font-bold'
+                : defaultCharacterClass
+            }`}
+          >
+            {film.character}
+          </span>
+        )}
+        {members.length > 0 && (
+          <span
+            className="inline-flex items-center gap-1 self-start mt-0.5 px-1.5 py-0.5 rounded bg-purple-500/15 border border-purple-400/35 text-[9.5px] font-bold text-purple-200 leading-tight break-words max-w-full"
+            title={`Intérprete(s): ${members.join(' • ')}`}
+          >
+            <span className="shrink-0">{memberIcon}</span>
+            <span>{members.join(' • ')}</span>
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function WalkOfFameDossierModal({
   star,
   onClose,
+  onStick,
+  onUnstick,
   onAddMovie,
   onUpdatePreferences,
   onUploadCustomSkin,
@@ -403,6 +451,42 @@ export default function WalkOfFameDossierModal({
               </div>
             </div>
 
+            {!star.isSimulated && star.isStickerUnlocked && (onStick || onUnstick) && (
+              <div className="flex flex-wrap items-center gap-2">
+                {!star.isStuck && onStick && (
+                  <button
+                    type="button"
+                    onClick={() => onStick(star.id)}
+                    className="flex-1 py-2 px-3 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:brightness-110 text-zinc-950 font-black text-xs shadow flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Colar figurinha no álbum</span>
+                  </button>
+                )}
+                {star.isStuck && star.hasRarityUpgradeToStick && onStick && (
+                  <button
+                    type="button"
+                    onClick={() => onStick(star.id)}
+                    className="flex-1 py-2 px-3 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 hover:brightness-110 text-zinc-950 font-black text-xs shadow flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Colar nova edição por cima!</span>
+                  </button>
+                )}
+                {star.isStuck && onUnstick && (
+                  <button
+                    type="button"
+                    onClick={() => onUnstick(star.id)}
+                    title="Retirar figurinha colada do álbum"
+                    className="flex-1 py-2 px-3 rounded-xl bg-zinc-900/90 hover:bg-rose-950/60 border border-zinc-700/80 hover:border-rose-500/50 text-zinc-300 hover:text-rose-200 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Descolar figurinha do álbum</span>
+                  </button>
+                )}
+              </div>
+            )}
+
             {/* ===============================================================
                 45%+ : SELETOR DE SKINS (FOTOS REAIS + PC UPLOAD / LINK)
                =============================================================== */}
@@ -437,10 +521,12 @@ export default function WalkOfFameDossierModal({
                           onClick={() =>
                             onUpdatePreferences?.(
                               star.id,
-                              {
-                                selectedSkinUrl: sk.id === 'default_portrait' ? null : sk.imageUrl,
-                                selectedSkinLabel: sk.id === 'default_portrait' ? null : sk.label,
-                              },
+                              sk.kind === 'member'
+                                ? { featuredMemberName: sk.label }
+                                : {
+                                    selectedSkinUrl: sk.id === 'default_portrait' ? null : sk.imageUrl,
+                                    selectedSkinLabel: sk.id === 'default_portrait' ? null : sk.label,
+                                  },
                               Boolean(star.isSimulated)
                             )
                           }
@@ -1073,7 +1159,7 @@ export default function WalkOfFameDossierModal({
                         {rewardHintByPct[m.thresholdPct] || ''}
                       </div>
                       <div className="text-[10px] font-mono text-zinc-500 mt-1">
-                        {m.unlocked ? '✓ Liberado' : `${m.targetCount} filmes`}
+                        {m.unlocked ? '✓ Liberado' : `${m.targetCount} ${m.targetCount === 1 ? 'filme' : 'filmes'}`}
                       </div>
                     </div>
                   );
@@ -1656,7 +1742,7 @@ export default function WalkOfFameDossierModal({
                     para começar!
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
                     {star.watchedFilms.map((film) => (
                       <div
                         key={film.movieId}
@@ -1680,38 +1766,19 @@ export default function WalkOfFameDossierModal({
                             </span>
                           )}
                         </div>
-                        <div className="p-2.5 flex-1 flex flex-col justify-between gap-1.5">
-                          <p className="text-xs font-bold text-zinc-100 line-clamp-2 leading-tight">
-                            {film.title}
-                          </p>
-                          <div className="flex flex-col gap-0.5 text-[10px] text-zinc-500">
-                            <span className="font-mono text-zinc-400 shrink-0">
-                              {film.releaseYear || '—'}
-                            </span>
-                            {film.character && (
-                              <span
-                                className={`text-[11px] font-medium leading-snug line-clamp-2 ${
-                                  film.roleType === 'both'
-                                    ? 'text-amber-300 font-bold'
-                                    : film.roleType === 'writer'
-                                    ? 'text-purple-300 font-bold'
-                                    : film.roleType === 'director'
-                                    ? 'text-sky-300 font-bold'
-                                    : 'text-amber-300/85'
-                                }`}
-                                title={film.character}
-                              >
-                                {film.character}
-                              </span>
-                            )}
-                          </div>
-                        </div>
+                        <DossierFilmCardMeta
+                          film={film}
+                          yearFallback="—"
+                          defaultCharacterClass="text-amber-300/85"
+                          showMembers={groupMembers.length > 0}
+                          memberIcon={isDublador ? '🎙️' : '🎭'}
+                        />
                       </div>
                     ))}
                   </div>
                 )
               ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
                   {star.pendingFilms.map((film, idx) => (
                     <div
                       key={`${film.title}_${idx}`}
@@ -1743,32 +1810,13 @@ export default function WalkOfFameDossierModal({
                           </button>
                         )}
                       </div>
-                      <div className="p-2.5 flex-1 flex flex-col justify-between gap-1.5">
-                        <p className="text-xs font-bold text-zinc-200 line-clamp-2 leading-tight">
-                          {film.title}
-                        </p>
-                        <div className="flex flex-col gap-0.5 text-[10px] text-zinc-500">
-                          <span className="font-mono text-zinc-400 shrink-0">
-                            {film.releaseYear || 'Sugerido'}
-                          </span>
-                          {film.character && (
-                            <span
-                              className={`text-[11px] font-medium leading-snug line-clamp-2 ${
-                                film.roleType === 'both'
-                                  ? 'text-amber-300 font-bold'
-                                  : film.roleType === 'writer'
-                                  ? 'text-purple-300 font-bold'
-                                  : film.roleType === 'director'
-                                  ? 'text-sky-300 font-bold'
-                                  : 'text-zinc-300/85'
-                              }`}
-                              title={film.character}
-                            >
-                              {film.character}
-                            </span>
-                          )}
-                        </div>
-                      </div>
+                      <DossierFilmCardMeta
+                        film={film}
+                        yearFallback="Sugerido"
+                        defaultCharacterClass="text-zinc-300/85"
+                        showMembers={groupMembers.length > 0}
+                        memberIcon={isDublador ? '🎙️' : '🎭'}
+                      />
                     </div>
                   ))}
                 </div>

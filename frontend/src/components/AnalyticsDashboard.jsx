@@ -39,6 +39,9 @@ import {
   TROPHY_TIER_META,
   COUNTRY_RARITY_META,
   TIME_MACHINE_RARITY_META,
+  MOVIE_GOLD_BAND_META,
+  MOVIE_GOLD_BAND_ORDER,
+  computeMoviesGoldSummaryClient,
 } from '../utils/xpSystem';
 import {
   MONTH_NAMES,
@@ -351,6 +354,7 @@ export default function AnalyticsDashboard({
   const [secretDrawData, setSecretDrawData] = useState(null);
   const [chimeraData, setChimeraData] = useState(null);
   const [bingoData, setBingoData] = useState(null);
+  const [bazaarData, setBazaarData] = useState(null);
   const [countryViewMode, setCountryViewMode] = useState('coproductions'); // 'coproductions' | 'origin'
 
   const isYearFilterActive = selectedYear !== 'Geral';
@@ -392,7 +396,7 @@ export default function AnalyticsDashboard({
     let mounted = true;
     const loadServerInsights = async () => {
       try {
-        const [xpRes, trRes, worldRes, uniRes, wofRes, secretRes, chimeraRes, bingoRes] = await Promise.allSettled([
+        const [xpRes, trRes, worldRes, uniRes, wofRes, secretRes, chimeraRes, bingoRes, bazaarRes] = await Promise.allSettled([
           axios.get(`${API_BASE_URL}/xp`),
           axios.get(`${API_BASE_URL}/trophies`),
           axios.get(`${API_BASE_URL}/challenge/world-195`),
@@ -401,10 +405,14 @@ export default function AnalyticsDashboard({
           axios.get(`${API_BASE_URL}/secret-draw/status`),
           axios.get(`${API_BASE_URL}/chimeras/status`),
           axios.get(`${API_BASE_URL}/bingo/status`),
+          axios.get(`${API_BASE_URL}/guild-bazaar/status`),
         ]);
         if (!mounted) return;
         if (xpRes.status === 'fulfilled' && xpRes.value.data?.success && xpRes.value.data?.data) {
           setLiveXp(xpRes.value.data.data);
+        }
+        if (bazaarRes.status === 'fulfilled' && bazaarRes.value.data?.success && bazaarRes.value.data?.data) {
+          setBazaarData(bazaarRes.value.data.data);
         }
         if (uniRes.status === 'fulfilled' && uniRes.value.data?.success && uniRes.value.data?.data) {
           setUniverseCodex(uniRes.value.data.data);
@@ -455,12 +463,30 @@ export default function AnalyticsDashboard({
     loadServerInsights();
 
     const onSync = (e) => {
-      if (e?.detail && mounted) setLiveXp(e.detail);
+      if (e?.detail && mounted) {
+        setLiveXp(e.detail);
+        if (e.detail.goldEconomy && e.detail.goldEconomy.coinsBalance !== undefined) {
+          setBazaarData((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  coinsBalance: e.detail.goldEconomy.coinsBalance,
+                  goldBreakdown: e.detail.goldEconomy,
+                }
+              : prev
+          );
+        }
+      }
+    };
+    const onBazaarSync = (e) => {
+      if (e?.detail && mounted) setBazaarData(e.detail);
     };
     window.addEventListener('cine-xp-status-sync', onSync);
+    window.addEventListener('cine-harlequin-profile-sync', onBazaarSync);
     return () => {
       mounted = false;
       window.removeEventListener('cine-xp-status-sync', onSync);
+      window.removeEventListener('cine-harlequin-profile-sync', onBazaarSync);
     };
   }, [movies]);
 
@@ -872,19 +898,20 @@ export default function AnalyticsDashboard({
     const wallet = secretDrawData?.chipsWallet || {};
 
     const tiersMeta = [
-      { key: 'exotic', icon: '★', label: 'Exótico', xpEach: 150, color: 'text-rose-300', barColor: 'bg-rose-400' },
-      { key: 'very_hard', icon: '♥', label: 'Muito Difícil', xpEach: 100, color: 'text-amber-300', barColor: 'bg-amber-400' },
-      { key: 'hard', icon: '♠', label: 'Difícil', xpEach: 70, color: 'text-purple-300', barColor: 'bg-purple-400' },
-      { key: 'medium', icon: '♦', label: 'Mediano', xpEach: 45, color: 'text-sky-300', barColor: 'bg-sky-400' },
-      { key: 'common', icon: '♣', label: 'Comum', xpEach: 35, color: 'text-emerald-300', barColor: 'bg-emerald-400' },
+      { key: 'exotic', icon: '★', label: 'Exótico', xpEach: 150, goldEach: 128, color: 'text-rose-300', barColor: 'bg-rose-400' },
+      { key: 'very_hard', icon: '♥', label: 'Muito Difícil', xpEach: 100, goldEach: 85, color: 'text-amber-300', barColor: 'bg-amber-400' },
+      { key: 'hard', icon: '♠', label: 'Difícil', xpEach: 70, goldEach: 60, color: 'text-purple-300', barColor: 'bg-purple-400' },
+      { key: 'medium', icon: '♦', label: 'Mediano', xpEach: 45, goldEach: 38, color: 'text-sky-300', barColor: 'bg-sky-400' },
+      { key: 'common', icon: '♣', label: 'Comum', xpEach: 35, goldEach: 30, color: 'text-emerald-300', barColor: 'bg-emerald-400' },
     ];
 
     const completedCount = Number(xpSecret?.completedCount || 0);
     let sorTotal = 0;
     const tierRows = tiersMeta.map((meta) => {
-      const item = byDiff[meta.key] || { count: 0, totalXp: 0 };
+      const item = byDiff[meta.key] || { count: 0, totalXp: 0, totalGold: 0 };
       const count = Number(item.count || 0);
       const earnedXp = Number(item.totalXp || 0);
+      const earnedGold = Number(item.totalGold || 0);
       const sorWeight = SECRET_DRAW_SOR_BY_DIFFICULTY[meta.key] ?? 0.2;
       const sorEarned = Math.round(count * sorWeight * 10) / 10;
       sorTotal += sorEarned;
@@ -893,6 +920,7 @@ export default function AnalyticsDashboard({
         ...meta,
         count,
         earnedXp,
+        earnedGold,
         sorWeight,
         sorEarned,
         pct,
@@ -903,6 +931,12 @@ export default function AnalyticsDashboard({
     return {
       completedCount,
       totalXp: Number(xpSecret?.totalXp || secretDrawXp || 0),
+      totalGold: Number(
+        bazaarData?.goldBreakdown?.sources?.secretDraw?.totalGold ??
+          activeXp?.goldEconomy?.sources?.secretDraw?.totalGold ??
+          xpSecret?.totalGold ??
+          0
+      ),
       sorTotal,
       activeCount: Number(secretDrawData?.activeWatchCount ?? stats.activeRoundsCount ?? 0),
       activeLimit: Number(secretDrawData?.activeWatchLimit || 10),
@@ -917,7 +951,7 @@ export default function AnalyticsDashboard({
       boomerangCount: Number(stats.boomerangRoundsCount || 0),
       tierRows,
     };
-  }, [secretDrawData, xpSources.secretDraw, secretDrawXp]);
+  }, [secretDrawData, xpSources.secretDraw, secretDrawXp, bazaarData, activeXp]);
 
   const chimeraOverview = useMemo(() => {
     const xpCh = chimeraData?.xpSummary || xpSources.chimera || {};
@@ -927,6 +961,12 @@ export default function AnalyticsDashboard({
     const statTotal = Number(xpCh?.statPoints?.total || 0);
     return {
       totalXp: Number(xpCh?.totalXp ?? chimeraXp ?? 0),
+      totalGold: Number(
+        bazaarData?.goldBreakdown?.sources?.chimera?.totalGold ??
+          activeXp?.goldEconomy?.sources?.chimera?.totalGold ??
+          xpCh?.totalGold ??
+          0
+      ),
       claimedCount: Number(xpCh?.claimedCount || 0),
       totalJackpotsHit: Number(xpCh?.totalJackpotsHit || 0),
       activeUsed: activeList.length + readyList.length,
@@ -936,7 +976,7 @@ export default function AnalyticsDashboard({
       declineChipsRemaining: Number(wallet.declineChipsRemaining ?? 0),
       statTotal,
     };
-  }, [chimeraData, xpSources.chimera, chimeraXp]);
+  }, [chimeraData, xpSources.chimera, chimeraXp, bazaarData, activeXp]);
 
   const bingoOverview = useMemo(() => {
     const xpBg = bingoData?.xpSummary || xpSources.bingo || {};
@@ -949,6 +989,12 @@ export default function AnalyticsDashboard({
     const boardPct = Math.round((completedSquares / 16) * 100);
     return {
       totalXp: Number(xpBg?.totalXp ?? bingoXp ?? 0),
+      totalGold: Number(
+        bazaarData?.goldBreakdown?.sources?.bingo?.totalGold ??
+          activeXp?.goldEconomy?.sources?.bingo?.totalGold ??
+          xpBg?.totalGold ??
+          0
+      ),
       completedBoardsCount: Number(xpBg?.completedBoardsCount || 0),
       claimedRewardsCount: Number(xpBg?.claimedRewardsCount || 0),
       claimedSquaresTotal: Number(xpBg?.claimedSquaresTotal || 0),
@@ -961,7 +1007,58 @@ export default function AnalyticsDashboard({
       readyToClaimCount: Number(activeBoard?.readyToClaimCount || 0),
       boardPct,
     };
-  }, [bingoData, xpSources.bingo, bingoXp]);
+  }, [bingoData, xpSources.bingo, bingoXp, bazaarData, activeXp]);
+
+  const goldOverview = useMemo(() => {
+    const gb = bazaarData?.goldBreakdown || activeXp?.goldEconomy || null;
+    const clientMovies = computeMoviesGoldSummaryClient(movies);
+    const moviesGold = Number(
+      gb?.sources?.movies?.totalGold ?? xpSources.movies?.totalGold ?? clientMovies.totalGold ?? 0
+    );
+    const byBand = gb?.sources?.movies?.byBand || xpSources.movies?.byVoteBand || clientMovies.byVoteBand || {};
+    const secretGold = Number(gb?.sources?.secretDraw?.totalGold ?? secretDrawOverview.totalGold ?? 0);
+    const chimeraGold = Number(gb?.sources?.chimera?.totalGold ?? chimeraOverview.totalGold ?? 0);
+    const bingoGold = Number(gb?.sources?.bingo?.totalGold ?? bingoOverview.totalGold ?? 0);
+    const mysteryBoxGold = Number(gb?.sources?.mysteryBox?.totalGold ?? 0);
+    const boxesOpened = Number(
+      gb?.sources?.mysteryBox?.boxesOpened ?? bazaarData?.mysteryBox?.boxesOpenedCount ?? 0
+    );
+
+    const totalEarned = Number(
+      gb?.totalEarned ?? moviesGold + secretGold + chimeraGold + bingoGold + mysteryBoxGold
+    );
+    const spentCoins = Number(gb?.spentCoins ?? bazaarData?.spentCoins ?? 0);
+    const coinsBalance = Number(
+      bazaarData?.coinsBalance ?? gb?.coinsBalance ?? Math.max(0, totalEarned - spentCoins)
+    );
+    const denom = Math.max(1, totalEarned);
+    return {
+      totalEarned,
+      spentCoins,
+      coinsBalance,
+      rewardedMoviesCount: Number(gb?.sources?.movies?.count ?? 0),
+      moviesGold,
+      secretGold,
+      chimeraGold,
+      bingoGold,
+      mysteryBoxGold,
+      boxesOpened,
+      byBand,
+      pctMovies: ((moviesGold / denom) * 100).toFixed(1),
+      pctSecret: ((secretGold / denom) * 100).toFixed(1),
+      pctChimera: ((chimeraGold / denom) * 100).toFixed(1),
+      pctBingo: ((bingoGold / denom) * 100).toFixed(1),
+      pctMystery: ((mysteryBoxGold / denom) * 100).toFixed(1),
+    };
+  }, [
+    bazaarData,
+    activeXp,
+    movies,
+    xpSources.movies,
+    secretDrawOverview.totalGold,
+    chimeraOverview.totalGold,
+    bingoOverview.totalGold,
+  ]);
 
   const showSection = (id) => {
     if (isYearFilterActive && (id === 'xp_rpg' || id === 'checkpoints')) {
@@ -1006,6 +1103,9 @@ export default function AnalyticsDashboard({
                     </span>
                     <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-400/35">
                       Nível {activeXp?.level || 1} • {(activeXp?.totalXp || 0).toLocaleString('pt-BR')} XP
+                    </span>
+                    <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/50">
+                      🪙 {goldOverview.coinsBalance.toLocaleString('pt-BR')} Moedas
                     </span>
                   </>
                 )}
@@ -1371,6 +1471,119 @@ export default function AnalyticsDashboard({
                       +{guildaXp.toLocaleString('pt-BR')} XP ({pctGuildaXp}%)
                     </span>
                   </div>
+                </div>
+              </div>
+
+              {/* Barra Empilhada & Extrato Oficial da Economia de Ouro (🪙) */}
+              <div className="rounded-2xl bg-zinc-900/75 border border-amber-500/35 p-4 flex flex-col gap-3.5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <span className="text-xs font-black uppercase tracking-wider text-amber-200 flex items-center gap-2">
+                    <span>🪙</span>
+                    Economia Oficial do Ouro — Ganhos, Gastos &amp; Fontes (Curva dos Dois Extremos)
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
+                    <span className="px-2.5 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 font-black">
+                      Ganhos: +{goldOverview.totalEarned.toLocaleString('pt-BR')} 🪙
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-lg bg-rose-500/15 border border-rose-400/40 text-rose-300 font-black">
+                      Gastos: -{goldOverview.spentCoins.toLocaleString('pt-BR')} 🪙
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-lg bg-amber-500/20 border border-amber-400/60 text-amber-200 font-black">
+                      Saldo: 🪙 {goldOverview.coinsBalance.toLocaleString('pt-BR')}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Barra Segmentada das Fontes de Ouro */}
+                <div className="w-full h-3.5 rounded-full bg-zinc-950 border border-zinc-800 overflow-hidden flex p-0.5 gap-0.5">
+                  <div
+                    style={{ width: `${goldOverview.pctMovies}%` }}
+                    className="h-full bg-amber-400 rounded-l-full transition-all"
+                    title={`Catálogo de Filmes: +${goldOverview.moviesGold} 🪙 (${goldOverview.pctMovies}%)`}
+                  />
+                  <div
+                    style={{ width: `${goldOverview.pctSecret}%` }}
+                    className="h-full bg-fuchsia-400 transition-all"
+                    title={`Sessão Secreta: +${goldOverview.secretGold} 🪙 (${goldOverview.pctSecret}%)`}
+                  />
+                  <div
+                    style={{ width: `${goldOverview.pctChimera}%` }}
+                    className="h-full bg-emerald-400 transition-all"
+                    title={`Quimera Cinéfila: +${goldOverview.chimeraGold} 🪙 (${goldOverview.pctChimera}%)`}
+                  />
+                  <div
+                    style={{ width: `${goldOverview.pctBingo}%` }}
+                    className="h-full bg-sky-400 transition-all"
+                    title={`Pergaminhos 4×4: +${goldOverview.bingoGold} 🪙 (${goldOverview.pctBingo}%)`}
+                  />
+                  <div
+                    style={{ width: `${goldOverview.pctMystery}%` }}
+                    className="h-full bg-purple-400 rounded-r-full transition-all"
+                    title={`Relicário 35mm: +${goldOverview.mysteryBoxGold} 🪙 (${goldOverview.pctMystery}%)`}
+                  />
+                </div>
+
+                {/* Fontes de Ouro em Cards */}
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+                  <div className="rounded-xl bg-zinc-950/90 border border-amber-500/35 px-3 py-2 flex flex-col gap-0.5">
+                    <span className="text-[10px] font-black text-amber-300">
+                      🎬 Novos Filmes ({goldOverview.rewardedMoviesCount}×)
+                    </span>
+                    <span className="text-xs font-mono font-black text-white">
+                      +{goldOverview.moviesGold.toLocaleString('pt-BR')} 🪙 ({goldOverview.pctMovies}%)
+                    </span>
+                  </div>
+                  <div className="rounded-xl bg-zinc-950/90 border border-fuchsia-500/35 px-3 py-2 flex flex-col gap-0.5">
+                    <span className="text-[10px] font-black text-fuchsia-300">🃏 Sessão Secreta</span>
+                    <span className="text-xs font-mono font-black text-white">
+                      +{goldOverview.secretGold.toLocaleString('pt-BR')} 🪙 ({goldOverview.pctSecret}%)
+                    </span>
+                  </div>
+                  <div className="rounded-xl bg-zinc-950/90 border border-emerald-500/35 px-3 py-2 flex flex-col gap-0.5">
+                    <span className="text-[10px] font-black text-emerald-300">🧬 Quimera Cinéfila</span>
+                    <span className="text-xs font-mono font-black text-white">
+                      +{goldOverview.chimeraGold.toLocaleString('pt-BR')} 🪙 ({goldOverview.pctChimera}%)
+                    </span>
+                  </div>
+                  <div className="rounded-xl bg-zinc-950/90 border border-sky-500/35 px-3 py-2 flex flex-col gap-0.5">
+                    <span className="text-[10px] font-black text-sky-300">🎯 Bingo 4×4</span>
+                    <span className="text-xs font-mono font-black text-white">
+                      +{goldOverview.bingoGold.toLocaleString('pt-BR')} 🪙 ({goldOverview.pctBingo}%)
+                    </span>
+                  </div>
+                  <div className="col-span-2 sm:col-span-1 rounded-xl bg-zinc-950/90 border border-purple-500/35 px-3 py-2 flex flex-col gap-0.5">
+                    <span className="text-[10px] font-black text-purple-300">
+                      🎰 Relicário ({goldOverview.boxesOpened}×)
+                    </span>
+                    <span className="text-xs font-mono font-black text-white">
+                      +{goldOverview.mysteryBoxGold.toLocaleString('pt-BR')} 🪙 ({goldOverview.pctMystery}%)
+                    </span>
+                  </div>
+                </div>
+
+                {/* Detalhamento das 6 Faixas de Votos TMDB ("Dois Extremos", teto 25 🪙) */}
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 pt-1 border-t border-zinc-800/80">
+                  {MOVIE_GOLD_BAND_ORDER.map((bandKey) => {
+                    const meta = MOVIE_GOLD_BAND_META[bandKey];
+                    const row = goldOverview.byBand?.[bandKey] || { count: 0, totalGold: 0 };
+                    return (
+                      <div
+                        key={bandKey}
+                        className="rounded-xl bg-zinc-950/80 border border-zinc-800/90 px-2.5 py-1.5 flex flex-col gap-0.5"
+                      >
+                        <div className="flex items-center justify-between text-[9.5px] font-black">
+                          <span className={meta.color}>
+                            {meta.icon} {meta.shortLabel}
+                          </span>
+                          <span className="font-mono text-zinc-500">{meta.coinsEach}🪙</span>
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] font-mono font-black">
+                          <span className="text-zinc-300">{row.count || 0}×</span>
+                          <span className="text-amber-300">+{(row.totalGold || 0).toLocaleString('pt-BR')} 🪙</span>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -1791,9 +2004,14 @@ export default function AnalyticsDashboard({
                     </div>
                   </div>
                   <div className="flex flex-col items-end gap-1 shrink-0">
-                    <span className="text-xs font-mono font-black px-2.5 py-1 rounded-xl bg-fuchsia-500/20 border border-fuchsia-400/40 text-fuchsia-200">
-                      +{secretDrawOverview.totalXp.toLocaleString('pt-BR')} XP
-                    </span>
+                    <div className="flex items-center gap-1 flex-wrap justify-end">
+                      <span className="text-xs font-mono font-black px-2.5 py-1 rounded-xl bg-fuchsia-500/20 border border-fuchsia-400/40 text-fuchsia-200">
+                        +{secretDrawOverview.totalXp.toLocaleString('pt-BR')} XP
+                      </span>
+                      <span className="text-xs font-mono font-black px-2.5 py-1 rounded-xl bg-amber-500/20 border border-amber-400/50 text-amber-200">
+                        +{secretDrawOverview.totalGold.toLocaleString('pt-BR')} 🪙
+                      </span>
+                    </div>
                     <span className="text-[10px] font-mono font-black px-2 py-0.5 rounded-lg bg-amber-500/15 border border-amber-400/35 text-amber-200">
                       🍀 +{secretDrawOverview.sorTotal.toFixed(1)} SOR
                     </span>
@@ -1826,7 +2044,7 @@ export default function AnalyticsDashboard({
                   </div>
                 </div>
 
-                {/* Quebra por Naipe de Dificuldade (XP + SOR) */}
+                {/* Quebra por Naipe de Dificuldade (XP + Ouro + SOR) */}
                 <div className="flex flex-col gap-2">
                   {secretDrawOverview.tierRows.map((row) => (
                     <div key={row.key} className="rounded-xl bg-zinc-900/70 border border-zinc-800/90 px-3 py-2 flex flex-col gap-1">
@@ -1834,12 +2052,14 @@ export default function AnalyticsDashboard({
                         <span className={`font-black truncate ${row.color}`}>
                           {row.icon} {row.label}{' '}
                           <span className="text-[10px] text-zinc-500 font-mono">
-                            ({row.xpEach} XP • +{row.sorWeight.toFixed(1)} SOR)
+                            ({row.xpEach} XP / {row.goldEach} 🪙 • +{row.sorWeight.toFixed(1)} SOR)
                           </span>
                         </span>
                         <span className="font-mono font-bold text-zinc-200 shrink-0">
                           {row.count}
                           <span className="text-fuchsia-300 ml-1.5">+{row.earnedXp} XP</span>
+                          <span className="text-zinc-500 mx-1">e</span>
+                          <span className="text-amber-300">+{row.earnedGold} 🪙</span>
                         </span>
                       </div>
                       <div className="w-full h-1.5 rounded-full bg-zinc-950 overflow-hidden">
@@ -1884,9 +2104,14 @@ export default function AnalyticsDashboard({
                     </div>
                   </div>
                   <div className="flex flex-col items-end gap-1 shrink-0">
-                    <span className="text-xs font-mono font-black px-2.5 py-1 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-200">
-                      +{(chimeraOverview.totalXp + bingoOverview.totalXp).toLocaleString('pt-BR')} XP
-                    </span>
+                    <div className="flex items-center gap-1 flex-wrap justify-end">
+                      <span className="text-xs font-mono font-black px-2.5 py-1 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-200">
+                        +{(chimeraOverview.totalXp + bingoOverview.totalXp).toLocaleString('pt-BR')} XP
+                      </span>
+                      <span className="text-xs font-mono font-black px-2.5 py-1 rounded-xl bg-amber-500/20 border border-amber-400/50 text-amber-200">
+                        +{(chimeraOverview.totalGold + bingoOverview.totalGold).toLocaleString('pt-BR')} 🪙
+                      </span>
+                    </div>
                     <span className="text-[10px] font-mono font-black px-2 py-0.5 rounded-lg bg-amber-500/15 border border-amber-400/35 text-amber-200">
                       ⚔️ +{(chimeraOverview.statTotal + bingoOverview.statTotal).toFixed(1)} pts
                     </span>
@@ -1895,10 +2120,14 @@ export default function AnalyticsDashboard({
 
                 {/* Bloco 1: Quimera Cinéfila */}
                 <div className="rounded-xl bg-zinc-900/80 border border-emerald-500/25 px-3 py-2.5 flex flex-col gap-2 text-xs">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
                     <span className="font-black text-emerald-300">🧬 Quimera Cinéfila</span>
                     <span className="font-mono font-black text-emerald-200">
-                      +{chimeraOverview.totalXp.toLocaleString('pt-BR')} XP
+                      +{chimeraOverview.totalXp.toLocaleString('pt-BR')} XP{' '}
+                      <span className="text-zinc-500 mx-0.5">•</span>{' '}
+                      <span className="text-amber-300">
+                        +{chimeraOverview.totalGold.toLocaleString('pt-BR')} 🪙
+                      </span>
                     </span>
                   </div>
                   <div className="grid grid-cols-2 gap-1.5 text-[11px] font-mono">
@@ -1930,10 +2159,14 @@ export default function AnalyticsDashboard({
 
                 {/* Bloco 2: Pergaminhos da Guilda (Bingo Mensal 4x4) */}
                 <div className="rounded-xl bg-zinc-900/80 border border-amber-500/25 px-3 py-2.5 flex flex-col gap-2 text-xs">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
                     <span className="font-black text-amber-300">🎯 Bingo Mensal 4×4</span>
                     <span className="font-mono font-black text-amber-200">
-                      +{bingoOverview.totalXp.toLocaleString('pt-BR')} XP
+                      +{bingoOverview.totalXp.toLocaleString('pt-BR')} XP{' '}
+                      <span className="text-zinc-500 mx-0.5">•</span>{' '}
+                      <span className="text-yellow-300">
+                        +{bingoOverview.totalGold.toLocaleString('pt-BR')} 🪙
+                      </span>
                     </span>
                   </div>
 
