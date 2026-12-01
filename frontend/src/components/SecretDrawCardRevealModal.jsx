@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
+import SecretMilestoneExplorer from './SecretMilestoneExplorer';
 import {
   SECRET_SPECIAL_SUSPENSE_BACK,
   SPECIAL_RARITY_META,
@@ -63,14 +64,6 @@ const DIFFICULTY_META = {
     tarotRarity: 'legendary',
     panelAccent: 'border-rose-400/45 bg-fuchsia-950/35',
   },
-};
-
-const MILESTONE_SYSTEM_PILL = {
-  trophy: 'border-amber-400/40 bg-amber-500/15 text-amber-200',
-  world_challenge: 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200',
-  time_machine: 'border-cyan-400/40 bg-cyan-500/15 text-cyan-200',
-  universe: 'border-purple-400/40 bg-purple-500/15 text-purple-200',
-  walk_of_fame: 'border-yellow-400/45 bg-yellow-500/15 text-yellow-100',
 };
 
 export default function SecretDrawCardRevealModal({
@@ -812,20 +805,11 @@ export default function SecretDrawCardRevealModal({
                   </div>
                   {mysteryStep >= 3 ? (
                     Array.isArray(card.milestones) && card.milestones.length > 0 ? (
-                      <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto pr-1">
-                        {card.milestones.map((m, idx) => (
-                          <span
-                            key={`${m.system}-${m.label}-${idx}`}
-                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-bold ${
-                              MILESTONE_SYSTEM_PILL[m.system] ||
-                              'border-white/20 bg-white/10 text-white/85'
-                            }`}
-                          >
-                            <span>{m.icon || '✨'}</span>
-                            <span>{m.label}</span>
-                          </span>
-                        ))}
-                      </div>
+                      <SecretMilestoneExplorer
+                        milestones={card.milestones}
+                        resetKey={sessionKey}
+                        compact
+                      />
                     ) : (
                       <p className="text-xs text-white/65">
                         Nenhum marco extra além do catálogo — puro cinema &amp; {cardRewardText}!

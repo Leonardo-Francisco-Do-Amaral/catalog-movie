@@ -561,6 +561,7 @@ export const WEEKLY_DRAW_CHIPS_LIMIT = 3;
 export const MAX_DRAW_CHIPS_BANK = 5;
 export const WEEKLY_BOOMERANG_CHIPS_LIMIT = 2;
 export const MAX_BOOMERANG_CHIPS_BANK = 4;
+export const DECLINES_PER_BONUS_DRAW_CHIP = 5;
 
 export interface SecretDrawChipsWallet {
   weekKey: string;
@@ -574,6 +575,9 @@ export interface SecretDrawChipsWallet {
   boomerangChipsRemaining: number;
   boomerangUsedThisWeek: number;
   maxBoomerangBank: number;
+  declineChipProgress: number;
+  declineChipThreshold: number;
+  declineChipsEarnedTotal: number;
   nextResetLabel: string;
 }
 
@@ -761,6 +765,12 @@ export async function ensureSecretDrawTables(): Promise<void> {
     ALTER TABLE secret_draw_wallet
       ADD COLUMN IF NOT EXISTS boomerang_chips_used_this_week INTEGER NOT NULL DEFAULT 0;
 
+    ALTER TABLE secret_draw_wallet
+      ADD COLUMN IF NOT EXISTS decline_chip_progress INTEGER NOT NULL DEFAULT 0;
+
+    ALTER TABLE secret_draw_wallet
+      ADD COLUMN IF NOT EXISTS decline_chips_earned_total INTEGER NOT NULL DEFAULT 0;
+
     CREATE TABLE IF NOT EXISTS secret_draw_special_stats (
       special_id VARCHAR(64) PRIMARY KEY,
       times_drawn INTEGER NOT NULL DEFAULT 0,
@@ -840,6 +850,12 @@ export async function ensureSecretDrawTables(): Promise<void> {
 
 function mapSecretDrawWalletRow(row: any, nextResetLabel: string): SecretDrawChipsWallet {
   const usedCount = Math.max(0, Number(row.chips_used_this_week || 0));
+  const declineThreshold = DECLINES_PER_BONUS_DRAW_CHIP;
+  const declineChipProgress = Math.max(
+    0,
+    Math.min(declineThreshold - 1, Number(row.decline_chip_progress || 0))
+  );
+  const declineChipsEarnedTotal = Math.max(0, Number(row.decline_chips_earned_total || 0));
   return {
     weekKey: String(row.week_key),
     weeklyAllowance: WEEKLY_DRAW_CHIPS_LIMIT,
@@ -855,6 +871,9 @@ function mapSecretDrawWalletRow(row: any, nextResetLabel: string): SecretDrawChi
     ),
     boomerangUsedThisWeek: Math.max(0, Number(row.boomerang_chips_used_this_week || 0)),
     maxBoomerangBank: MAX_BOOMERANG_CHIPS_BANK,
+    declineChipProgress,
+    declineChipThreshold: declineThreshold,
+    declineChipsEarnedTotal,
     nextResetLabel,
   };
 }
@@ -4813,8 +4832,20 @@ export async function finishSecretDrawRound(
   return { pickedCount, insuranceRefunded };
 }
 
-export async function declineSecretPick(pickId: number, reason = 'Não encontrado para assistir'): Promise<SecretDrawPick> {
-  await ensureSecretDrawTables();
+export interface SecretDeclineRewardResult {
+  progressBefore: number;
+  progressAfter: number;
+  threshold: number;
+  bonusChipsAwarded: number;
+  chipsRemainingAfter: number;
+  earnedTotalAfter: number;
+}
+
+export async function declineSecretPick(
+  pickId: number,
+  reason = 'Não encontrado para assistir'
+): Promise<{ pick: SecretDrawPick; declineReward: SecretDeclineRewardResult }> {
+  const walletBefore = await ensureWeeklyChipsWallet();
   const pickRes = await query(`SELECT * FROM secret_draw_picks WHERE id = $1`, [pickId]);
   if (pickRes.rows.length === 0) {
     throw new Error('Carta selecionada não encontrada.');
@@ -4840,7 +4871,33 @@ export async function declineSecretPick(pickId: number, reason = 'Não encontrad
      RETURNING *`,
     [pickId, reason]
   );
-  return mapPickRow(upd.rows[0]);
+
+  const threshold = DECLINES_PER_BONUS_DRAW_CHIP;
+  const walletUpd = await query(
+    `UPDATE secret_draw_wallet
+     SET chips_remaining = chips_remaining + ((COALESCE(decline_chip_progress, 0) + 1) / $1),
+         decline_chip_progress = (COALESCE(decline_chip_progress, 0) + 1) % $1,
+         decline_chips_earned_total = COALESCE(decline_chips_earned_total, 0) + ((COALESCE(decline_chip_progress, 0) + 1) / $1),
+         updated_at = CURRENT_TIMESTAMP
+     WHERE id = 1
+     RETURNING chips_remaining, decline_chip_progress, decline_chips_earned_total`,
+    [threshold]
+  );
+  const wRow = walletUpd.rows[0] || {};
+  const earnedTotalBefore = Math.max(0, Number(walletBefore.declineChipsEarnedTotal || 0));
+  const earnedTotalAfter = Math.max(earnedTotalBefore, Number(wRow.decline_chips_earned_total ?? earnedTotalBefore));
+
+  return {
+    pick: mapPickRow(upd.rows[0]),
+    declineReward: {
+      progressBefore: Math.max(0, Number(walletBefore.declineChipProgress || 0)),
+      progressAfter: Math.max(0, Number(wRow.decline_chip_progress ?? 0)),
+      threshold,
+      bonusChipsAwarded: Math.max(0, earnedTotalAfter - earnedTotalBefore),
+      chipsRemainingAfter: Math.max(0, Number(wRow.chips_remaining ?? walletBefore.chipsRemaining)),
+      earnedTotalAfter,
+    },
+  };
 }
 
 export async function boomerangSecretPick(
@@ -4984,9 +5041,10 @@ export async function labResetSecretDraws(): Promise<void> {
   await query(
     `INSERT INTO secret_draw_wallet (
        id, week_key, weekly_allowance, chips_remaining, chips_used_this_week,
-       boomerang_weekly_allowance, boomerang_chips_remaining, boomerang_chips_used_this_week, updated_at
+       boomerang_weekly_allowance, boomerang_chips_remaining, boomerang_chips_used_this_week,
+       decline_chip_progress, decline_chips_earned_total, updated_at
      )
-     VALUES (1, $1, $2, $2, 0, $3, $3, 0, CURRENT_TIMESTAMP)
+     VALUES (1, $1, $2, $2, 0, $3, $3, 0, 0, 0, CURRENT_TIMESTAMP)
      ON CONFLICT (id) DO UPDATE SET
        week_key = EXCLUDED.week_key,
        weekly_allowance = EXCLUDED.weekly_allowance,
@@ -4995,6 +5053,8 @@ export async function labResetSecretDraws(): Promise<void> {
        boomerang_weekly_allowance = EXCLUDED.boomerang_weekly_allowance,
        boomerang_chips_remaining = EXCLUDED.boomerang_chips_remaining,
        boomerang_chips_used_this_week = 0,
+       decline_chip_progress = 0,
+       decline_chips_earned_total = 0,
        updated_at = CURRENT_TIMESTAMP`,
     [cycleKey, WEEKLY_DRAW_CHIPS_LIMIT, WEEKLY_BOOMERANG_CHIPS_LIMIT]
   );

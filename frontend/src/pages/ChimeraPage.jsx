@@ -256,6 +256,8 @@ export default function ChimeraPage({
   const [awakenRevealStep, setAwakenRevealStep] = useState(0);
   const [awakenClaiming, setAwakenClaiming] = useState(false);
   const [awakenClaimResult, setAwakenClaimResult] = useState(null);
+  const [expandedTagsByChimera, setExpandedTagsByChimera] = useState({});
+  const [expandedCountriesByChimera, setExpandedCountriesByChimera] = useState({});
 
   const timersRef = useRef([]);
 
@@ -2024,16 +2026,19 @@ export default function ChimeraPage({
                                   </span>
                                 )}
                                 {extraRuleNotes.length > 0 && (
-                                  <PowerHelpButton
-                                    size="xs"
-                                    help={{
-                                      icon: '📜',
-                                      title: `Regras & Efeitos • Quimera #${contract.id}`,
-                                      subtitle: 'Detalhes Completos dos Arcanos & Regras',
-                                      description: extraRuleNotes.join(' • '),
-                                      rule: 'Clique em qualquer chip de Arcano na linha acima para abrir a carta ilustrada.',
-                                    }}
-                                  />
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-purple-500/15 border border-purple-400/40 text-purple-200 text-[10.5px] font-bold">
+                                    <span>📜 {extraRuleNotes.length} Regra{extraRuleNotes.length > 1 ? 's' : ''} do Tarô</span>
+                                    <PowerHelpButton
+                                      size="xs"
+                                      help={{
+                                        icon: '📜',
+                                        title: `Regras & Efeitos • Quimera #${contract.id}`,
+                                        subtitle: 'Detalhes Completos dos Arcanos & Regras',
+                                        description: extraRuleNotes.join(' • '),
+                                        rule: 'Clique em qualquer chip de Arcano na linha acima para abrir a carta ilustrada.',
+                                      }}
+                                    />
+                                  </span>
                                 )}
                               </div>
                             </div>
@@ -2339,23 +2344,59 @@ export default function ChimeraPage({
                       new Set([r.jackpotCountry, ...(r.extraJackpotCountries || []).map((ej) => ej.name)].filter(Boolean))
                     );
 
+                    const orderedCountries = [
+                      ...allBlockCountries.filter((c) => legSet.has('country') || allJackpotCountries.includes(c)),
+                      ...allBlockCountries.filter((c) => !legSet.has('country') && !allJackpotCountries.includes(c)),
+                    ];
+                    const countriesExpanded = Boolean(expandedCountriesByChimera[contract.id]);
+                    const countryLimit = Math.max(8, allJackpotCountries.length);
+                    const visibleCountries =
+                      countriesExpanded || orderedCountries.length <= countryLimit
+                        ? orderedCountries
+                        : orderedCountries.slice(0, countryLimit);
+                    const hiddenCountryCount = Math.max(0, orderedCountries.length - visibleCountries.length);
+
+                    const rawTags = Array.from(new Set(Array.isArray(r.tags) ? r.tags : []));
+                    const orderedTags = [
+                      ...rawTags.filter((t) => legSet.has('tag') || allGoldTagSet.has(t)),
+                      ...rawTags.filter((t) => !legSet.has('tag') && !allGoldTagSet.has(t)),
+                    ];
+                    const tagsExpanded = Boolean(expandedTagsByChimera[contract.id]);
+                    const tagLimit = Math.max(6, allGoldTags.length);
+                    const visibleTags =
+                      tagsExpanded || orderedTags.length <= tagLimit
+                        ? orderedTags
+                        : orderedTags.slice(0, tagLimit);
+                    const hiddenTagCount = Math.max(0, orderedTags.length - visibleTags.length);
+
+                    const renderSacrificedContent = (titleLabel, freeDesc) => (
+                      <div className="flex-1 flex flex-col items-center justify-center gap-2 py-4 text-center">
+                        <span className="w-9 h-9 rounded-full bg-rose-500/15 border border-rose-400/35 flex items-center justify-center text-base">
+                          🗡️
+                        </span>
+                        <div className="text-xs text-rose-300 font-black tracking-wide">
+                          {titleLabel}
+                        </div>
+                        <span className="px-2.5 py-0.5 rounded-full bg-black/45 border border-zinc-700/80 text-[10px] text-zinc-400">
+                          {freeDesc} ({isGoldMode ? '+0 🪙' : '+0 XP'})
+                        </span>
+                      </div>
+                    );
+
                     return (
-                      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5">
+                      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5 items-stretch">
                         {/* Pilar 1: Ano / Época */}
                         <div
-                          className={`rounded-2xl border p-4 flex flex-col justify-between gap-3 ${
+                          className={`rounded-2xl border p-3.5 sm:p-4 flex flex-col justify-between gap-2.5 ${
                             sacSet.has('year')
-                              ? 'border-zinc-800 bg-zinc-950/60 opacity-65'
+                              ? 'border-zinc-800 bg-zinc-950/60 opacity-75'
                               : legSet.has('year')
                               ? 'chimera-rune-legendary border-amber-300 bg-amber-950/35'
                               : 'border-emerald-500/30 bg-emerald-950/15'
                           }`}
                         >
                           {sacSet.has('year') ? (
-                            <div className="text-xs text-rose-300 font-bold py-6 text-center">
-                              🗡️ 1. Época Sacrificada
-                              <div className="text-[10px] text-zinc-400 font-normal mt-1">Qualquer ano aceito (+0 XP)</div>
-                            </div>
+                            renderSacrificedContent('1. Época Sacrificada', 'Qualquer ano aceito')
                           ) : (
                             <>
                               <div>
@@ -2418,19 +2459,16 @@ export default function ChimeraPage({
 
                         {/* Pilar 2: Bloco Regional */}
                         <div
-                          className={`rounded-2xl border p-4 flex flex-col justify-between gap-3 ${
+                          className={`rounded-2xl border p-3.5 sm:p-4 flex flex-col justify-between gap-2.5 ${
                             sacSet.has('country')
-                              ? 'border-zinc-800 bg-zinc-950/60 opacity-65'
+                              ? 'border-zinc-800 bg-zinc-950/60 opacity-75'
                               : legSet.has('country')
                               ? 'chimera-rune-legendary border-amber-300 bg-amber-950/35'
                               : 'border-sky-500/30 bg-sky-950/15'
                           }`}
                         >
                           {sacSet.has('country') ? (
-                            <div className="text-xs text-rose-300 font-bold py-6 text-center">
-                              🗡️ 2. Bloco Sacrificado
-                              <div className="text-[10px] text-zinc-400 font-normal mt-1">Qualquer país aceito (+0 XP)</div>
-                            </div>
+                            renderSacrificedContent('2. Bloco Sacrificado', 'Qualquer país aceito')
                           ) : (
                             <>
                               <div>
@@ -2449,8 +2487,8 @@ export default function ChimeraPage({
                                     🧭 Países Opcionais (Perde bônus se fora)
                                   </div>
                                 )}
-                                <div className="flex flex-wrap gap-1 mt-2">
-                                  {allBlockCountries.map((c) => {
+                                <div className={`flex flex-wrap gap-1 mt-2 ${countriesExpanded ? 'max-h-36 overflow-y-auto pr-0.5' : ''}`}>
+                                  {visibleCountries.map((c) => {
                                     const isJackCountry = allJackpotCountries.includes(c);
                                     return (
                                       <span
@@ -2467,6 +2505,22 @@ export default function ChimeraPage({
                                     );
                                   })}
                                 </div>
+                                {orderedCountries.length > countryLimit && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setExpandedCountriesByChimera((prev) => ({
+                                        ...prev,
+                                        [contract.id]: !countriesExpanded,
+                                      }))
+                                    }
+                                    className="mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-sky-400/40 bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 text-[10px] font-black cursor-pointer transition"
+                                  >
+                                    {countriesExpanded
+                                      ? 'Recolher países ▲'
+                                      : `🌍 +${hiddenCountryCount} países (${orderedCountries.length}) ▾`}
+                                  </button>
+                                )}
                               </div>
                               <div
                                 className={`rounded-xl border px-3 py-2 text-[11px] flex items-center justify-between gap-1 ${
@@ -2501,19 +2555,16 @@ export default function ChimeraPage({
 
                         {/* Pilar 3: Gêneros */}
                         <div
-                          className={`rounded-2xl border p-4 flex flex-col justify-between gap-3 ${
+                          className={`rounded-2xl border p-3.5 sm:p-4 flex flex-col justify-between gap-2.5 ${
                             sacSet.has('genre')
-                              ? 'border-zinc-800 bg-zinc-950/60 opacity-65'
+                              ? 'border-zinc-800 bg-zinc-950/60 opacity-75'
                               : legSet.has('genre')
                               ? 'chimera-rune-legendary border-amber-300 bg-amber-950/35'
                               : 'border-purple-500/30 bg-purple-950/15'
                           }`}
                         >
                           {sacSet.has('genre') ? (
-                            <div className="text-xs text-rose-300 font-bold py-6 text-center">
-                              🗡️ 3. Gêneros Sacrificados
-                              <div className="text-[10px] text-zinc-400 font-normal mt-1">Qualquer gênero aceito (+0 XP)</div>
-                            </div>
+                            renderSacrificedContent('3. Gêneros Sacrificados', 'Qualquer gênero aceito')
                           ) : (
                             <>
                               <div>
@@ -2581,57 +2632,77 @@ export default function ChimeraPage({
                           )}
                         </div>
 
-                        {/* Pilar 4: 5+ Tags Temáticas */}
+                        {/* Pilar 4: 5+ Tags Temáticas (compacto & expansível quando passa de 6 tags) */}
                         <div
-                          className={`rounded-2xl border p-4 flex flex-col justify-between gap-3 ${
+                          className={`rounded-2xl border p-3.5 sm:p-4 flex flex-col justify-between gap-2.5 ${
                             sacSet.has('tag')
-                              ? 'border-zinc-800 bg-zinc-950/60 opacity-65'
+                              ? 'border-zinc-800 bg-zinc-950/60 opacity-75'
                               : legSet.has('tag')
                               ? 'chimera-rune-legendary border-amber-300 bg-amber-950/35'
                               : 'border-amber-500/35 bg-amber-950/15'
                           }`}
                         >
                           {sacSet.has('tag') ? (
-                            <div className="text-xs text-rose-300 font-bold py-6 text-center">
-                              🗡️ 4. Tags Sacrificadas
-                              <div className="text-[10px] text-zinc-400 font-normal mt-1">Qualquer tag aceita (+0 XP)</div>
-                            </div>
+                            renderSacrificedContent('4. Tags Sacrificadas', 'Qualquer tag aceita')
                           ) : (
                             <>
                               <div>
                                 <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-widest text-amber-300">
                                   <span className="flex items-center gap-1.5">
-                                    <Tag className="w-3.5 h-3.5" /> 4. Tags ({Number(r.minTagsRequired || 1)} de {(r.tags || []).length || 5})
+                                    <Tag className="w-3.5 h-3.5" /> 4. Tags ({Number(r.minTagsRequired || 1)} de {orderedTags.length || 5})
                                   </span>
                                   <span className="font-mono">+{fmtActPts(r.baseTagXp)}</span>
                                 </div>
-                                <div className="flex flex-wrap gap-1.5 mt-2">
-                                  {(r.tags || []).map((t) => {
+
+                                <div
+                                  className={`flex flex-wrap gap-1 mt-2 ${
+                                    tagsExpanded ? 'max-h-40 overflow-y-auto pr-0.5' : ''
+                                  }`}
+                                >
+                                  {visibleTags.map((t) => {
                                     const isJackpot = legSet.has('tag') || allGoldTagSet.has(t);
                                     return (
-                                      <div
+                                      <span
                                         key={t}
-                                        className={`px-2.5 py-1 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1.5 ${
+                                        className={`px-2 py-0.5 rounded-lg border text-[10.5px] font-bold inline-flex items-center gap-1 ${
                                           isJackpot
-                                            ? 'bg-amber-400/20 border-amber-300/60 text-amber-100'
-                                            : 'bg-zinc-900/80 border-zinc-700 text-zinc-200'
+                                            ? 'bg-amber-400/20 border-amber-300/65 text-amber-100 shadow-[0_0_8px_rgba(251,191,36,0.18)]'
+                                            : 'bg-zinc-900/85 border-zinc-700/90 text-zinc-200'
                                         }`}
                                       >
-                                        <span>
-                                          {isJackpot ? '👑 ' : '🏷️ '}
-                                          {t}
+                                        <span className="text-[10px] leading-none">
+                                          {isJackpot ? '👑' : '🏷️'}
                                         </span>
-                                      </div>
+                                        <span>{t}</span>
+                                      </span>
                                     );
                                   })}
                                 </div>
+
+                                {orderedTags.length > tagLimit && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setExpandedTagsByChimera((prev) => ({
+                                        ...prev,
+                                        [contract.id]: !tagsExpanded,
+                                      }))
+                                    }
+                                    className="mt-1.5 w-full flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-xl border border-amber-400/45 bg-gradient-to-r from-fuchsia-500/15 via-amber-500/15 to-amber-400/15 hover:brightness-125 text-amber-200 text-[10.5px] font-black cursor-pointer transition"
+                                  >
+                                    {tagsExpanded
+                                      ? 'Recolher tags ▲'
+                                      : `🃏 Ver todas as ${orderedTags.length} tags (+${hiddenTagCount} ocultas) ▾`}
+                                  </button>
+                                )}
+
                                 {Number(r.minTagsRequired || 1) > 1 && (
-                                  <div className="mt-2 inline-flex w-fit items-center gap-1 px-2.5 py-0.5 rounded-full bg-fuchsia-500/25 border border-fuchsia-400/60 text-fuchsia-100 text-[10px] font-black">
+                                  <div className="mt-1.5 inline-flex w-fit items-center gap-1 px-2.5 py-0.5 rounded-full bg-fuchsia-500/25 border border-fuchsia-400/60 text-fuchsia-100 text-[10px] font-black">
                                     🃏 Exige ≥ {r.minTagsRequired} Tags (Sem Gêneros)
                                   </div>
                                 )}
                                 {optSet.has('tag') && (
-                                  <div className="mt-2 inline-flex w-fit items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-400/50 text-indigo-200 text-[10px] font-bold">
+                                  <div className="mt-1.5 inline-flex w-fit items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-400/50 text-indigo-200 text-[10px] font-bold">
                                     🌑 Tags Opcionais (Sem bônus se não bater)
                                   </div>
                                 )}

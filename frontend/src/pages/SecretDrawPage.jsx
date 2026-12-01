@@ -45,6 +45,7 @@ import {
   playSecretCardFlipSound,
 } from '../utils/trophyAudio';
 import SecretDrawCardRevealModal from '../components/SecretDrawCardRevealModal';
+import SecretMilestoneExplorer from '../components/SecretMilestoneExplorer';
 import PowerHelpButton from '../components/PowerHelpButton';
 import {
   SECRET_DECK_BACK_IMAGE,
@@ -332,6 +333,59 @@ function playCardBoomerangFx() {
   });
 }
 
+function playDeclineChipForgedFx() {
+  const ctx = getAudioCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  [392, 523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+    const t = now + i * 0.065;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = i === 4 ? 'triangle' : 'sine';
+    osc.frequency.setValueAtTime(freq, t);
+    gain.gain.setValueAtTime(i === 4 ? 0.095 : 0.06, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + (i === 4 ? 0.45 : 0.22));
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + (i === 4 ? 0.48 : 0.25));
+  });
+}
+
+function VortexDeclinePips({ progress = 0, threshold = 5, previewNext = false, size = 'md' }) {
+  const safeThreshold = Math.max(1, Number(threshold || 5));
+  const safeProgress = Math.max(0, Math.min(safeThreshold, Number(progress || 0)));
+  const isFinalStep = safeProgress === safeThreshold - 1;
+  const pipSizeClass =
+    size === 'sm' ? 'w-2.5 h-1.5' : size === 'lg' ? 'w-6 sm:w-7 h-2' : 'w-4 sm:w-5 h-1.5';
+
+  return (
+    <span className="inline-flex items-center gap-1" aria-label={`Vórtice ${safeProgress} de ${safeThreshold} declínios`}>
+      {Array.from({ length: safeThreshold }).map((_, idx) => {
+        const isFilled = idx < safeProgress;
+        const isNextPreview = previewNext && idx === safeProgress;
+        const isPrimedLast = !previewNext && isFinalStep && idx === safeThreshold - 1;
+
+        return (
+          <span
+            key={idx}
+            title={`Declínio ${idx + 1}/${safeThreshold}${idx === safeThreshold - 1 ? ' → +1 🎟️ Ficha de Sorteio' : ''}`}
+            className={`${pipSizeClass} rounded-full transition-all duration-300 ${
+              isFilled
+                ? 'bg-gradient-to-r from-rose-500 via-fuchsia-400 to-amber-300 shadow-[0_0_7px_rgba(244,63,94,0.85)]'
+                : isNextPreview
+                  ? 'bg-amber-300/80 ring-1 ring-amber-200 animate-pulse shadow-[0_0_8px_rgba(251,191,36,0.9)]'
+                  : isPrimedLast
+                    ? 'bg-amber-400/30 border border-amber-300/80 animate-pulse'
+                    : 'bg-zinc-800 border border-zinc-700/60'
+            }`}
+          />
+        );
+      })}
+    </span>
+  );
+}
+
 const DECLINE_QUICK_REASONS = [
   'Não achei disponível para assistir',
   'Sem legenda ou áudio bom',
@@ -463,6 +517,7 @@ export default function SecretDrawPage({
   const [isDeclineOpen, setIsDeclineOpen] = useState(false);
   const [declineReasonInput, setDeclineReasonInput] = useState('Não achei disponível para assistir');
   const [decliningPickId, setDecliningPickId] = useState(null);
+  const [vortexForgeBanner, setVortexForgeBanner] = useState(null);
   const [isBoomerangOpen, setIsBoomerangOpen] = useState(false);
   const [boomerangReasonInput, setBoomerangReasonInput] = useState('Não estou no clima hoje');
   const [boomerangingPickId, setBoomerangingPickId] = useState(null);
@@ -516,6 +571,12 @@ export default function SecretDrawPage({
       stopSecretShuffleSound();
     };
   }, []);
+
+  useEffect(() => {
+    if (!vortexForgeBanner) return undefined;
+    const t = window.setTimeout(() => setVortexForgeBanner(null), 9500);
+    return () => window.clearTimeout(t);
+  }, [vortexForgeBanner]);
 
   const toggleLabTools = useCallback((forcedNext) => {
     setShowLabTools((prev) => {
@@ -1141,11 +1202,26 @@ export default function SecretDrawPage({
         reason: declineReasonInput.trim() || 'Não encontrado para assistir',
       });
       if (res.data?.success) {
+        const reward = res.data?.declineReward || null;
         setStatusData(res.data.data);
         setIsDeclineOpen(false);
         setIsBoomerangOpen(false);
         setSelectedPickId(pickId);
-        setInfoBanner('Carta descartada no vórtice! Uma vaga na sua fila de 10 filmes foi liberada.');
+
+        if (Number(reward?.bonusChipsAwarded || 0) > 0) {
+          playDeclineChipForgedFx();
+          setVortexForgeBanner(reward);
+          setInfoBanner(
+            `🌟 Alquimia do Vórtice completa (5/5)! Seus 5 declínios forjaram +${reward.bonusChipsAwarded} 🎟️ Ficha de Sorteio automaticamente! (Carteira: ${reward.chipsRemainingAfter} ficha(s))`
+          );
+        } else {
+          const threshold = Number(reward?.threshold || declineChipThreshold || 5);
+          const nextProg = Number(reward?.progressAfter ?? 0);
+          const left = Math.max(1, threshold - nextProg);
+          setInfoBanner(
+            `🌀 Carta descartada no vórtice (${nextProg}/${threshold})! Vaga liberada na fila • falta${left === 1 ? '' : 'm'} ${left} declínio${left === 1 ? '' : 's'} para forjar +1 🎟️ Ficha de Sorteio!`
+          );
+        }
       }
     } catch (err) {
       setErrorMsg(err?.response?.data?.error || err?.message || 'Erro ao declinar carta.');
@@ -1322,6 +1398,10 @@ export default function SecretDrawPage({
   const boomerangChipsRemaining = Number(chipsWallet.boomerangChipsRemaining ?? 2);
   const boomerangAllowance = Number(chipsWallet.boomerangAllowance ?? 2);
   const maxBoomerangBank = Number(chipsWallet.maxBoomerangBank ?? 4);
+  const declineChipProgress = Math.max(0, Number(chipsWallet.declineChipProgress ?? 0));
+  const declineChipThreshold = Math.max(1, Number(chipsWallet.declineChipThreshold ?? 5));
+  const declineChipsEarnedTotal = Math.max(0, Number(chipsWallet.declineChipsEarnedTotal ?? 0));
+  const declinesLeftForChip = Math.max(1, declineChipThreshold - declineChipProgress);
   const canChooseCardCount = Boolean(chipsWallet.canChooseCardCount);
   const activeWatchLimit = Number(statusData?.activeWatchLimit || 10);
   const activeWatchCount = Number(statusData?.activeWatchCount || 0);
@@ -1645,15 +1725,19 @@ export default function SecretDrawPage({
                             ? 'bg-zinc-900/90 border-amber-400/35 text-amber-200'
                             : 'bg-rose-950/50 border-rose-500/45 text-rose-200'
                         }`}
-                        title={`Fichas de Sorteio (${chipsAllowance} nos dias 1 e 15 do mês, máx. ${maxChipsBank}) • Recarrega: ${chipsWallet.nextResetLabel}`}
+                        title={`Fichas de Sorteio (${chipsAllowance} nos dias 1 e 15 do mês, máx. ${maxChipsBank} no depósito + bônus do Vórtice) • Recarrega: ${chipsWallet.nextResetLabel}`}
                       >
                         <span>🎟️ Fichas {chipsRemaining}/{maxChipsBank}</span>
                         <span className="flex items-center gap-0.5">
-                          {Array.from({ length: maxChipsBank }).map((_, idx) => (
+                          {Array.from({ length: Math.max(maxChipsBank, chipsRemaining) }).map((_, idx) => (
                             <span
                               key={idx}
                               className={`inline-block w-1.5 h-1.5 rounded-full ${
-                                idx < chipsRemaining ? 'bg-amber-300' : 'bg-zinc-700'
+                                idx < chipsRemaining
+                                  ? idx >= maxChipsBank
+                                    ? 'bg-fuchsia-300 shadow-[0_0_6px_rgba(232,121,249,0.9)]'
+                                    : 'bg-amber-300'
+                                  : 'bg-zinc-700'
                               }`}
                             />
                           ))}
@@ -1687,6 +1771,23 @@ export default function SecretDrawPage({
                         }`}
                       >
                         🎯 Fila {activeWatchCount}/{activeWatchLimit}
+                      </span>
+
+                      <span
+                        className={`text-[10.5px] font-mono font-bold px-2.5 py-1 rounded-lg border flex items-center gap-1.5 transition-all ${
+                          declineChipProgress === declineChipThreshold - 1
+                            ? 'bg-fuchsia-950/75 border-amber-300/65 text-amber-200 shadow-[0_0_12px_rgba(244,63,94,0.3)]'
+                            : 'bg-zinc-900/90 border-rose-500/30 text-rose-200'
+                        }`}
+                        title={`Alquimia do Vórtice: a cada ${declineChipThreshold} declínios você ganha +1 🎟️ Ficha de Sorteio automaticamente! (${declineChipProgress}/${declineChipThreshold}${declineChipsEarnedTotal > 0 ? ` • ${declineChipsEarnedTotal}× já forjada(s)` : ''})`}
+                      >
+                        <span>🌀 {declineChipProgress}/{declineChipThreshold}</span>
+                        <VortexDeclinePips
+                          progress={declineChipProgress}
+                          threshold={declineChipThreshold}
+                          size="sm"
+                        />
+                        <span className="text-[9.5px] text-amber-300">→🎟️</span>
                       </span>
                     </div>
                   </div>
@@ -1764,7 +1865,7 @@ export default function SecretDrawPage({
                   <div className="text-xs text-zinc-300 leading-relaxed">
                     As fichas são depositadas no <strong className="text-amber-300">dia 1º e no dia 15 de cada mês</strong> ({chipsAllowance} fichas por depósito, acumula até {maxChipsBank}) e cada sorteio abre de{' '}
                     <strong className="text-white">3 a 10 cartas fechadas</strong>. Declínios são{' '}
-                    <strong className="text-emerald-300">ilimitados</strong>; para devolver um filme ao baralho sem queimá-lo, use uma{' '}
+                    <strong className="text-emerald-300">ilimitados</strong> e <strong className="text-fuchsia-300">a cada {declineChipThreshold} declínios no Vórtice você ganha +1 🎟️ Ficha de Sorteio automaticamente</strong>; para devolver um filme ao baralho sem queimá-lo, use uma{' '}
                     <strong className="text-sky-300">Ficha Bumerangue</strong> ({boomerangAllowance} nos dias 1 e 15, máx. {maxBoomerangBank}).{' '}
                     Já assistidas no catálogo: <strong className="text-zinc-200">{pool.watchedCount || 0}</strong>.
                   </div>
@@ -2376,6 +2477,38 @@ export default function SecretDrawPage({
         <div className="rounded-2xl border border-emerald-500/40 bg-emerald-950/30 px-4 py-3 text-sm text-emerald-200 flex items-center gap-2">
           <Sparkles className="w-4 h-4 text-emerald-400 shrink-0" />
           <span>{infoBanner}</span>
+        </div>
+      )}
+      {vortexForgeBanner && (
+        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 max-w-xl w-[92%] rounded-2xl border-2 border-amber-300/80 bg-gradient-to-r from-[#240a24]/95 via-[#180f29]/95 to-[#2b1a07]/95 backdrop-blur-md px-4 py-3.5 shadow-[0_16px_50px_rgba(244,63,94,0.45)] chimera-golden-ready flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-500/35 via-fuchsia-500/30 to-amber-400/35 border border-amber-300/70 flex items-center justify-center text-xl shrink-0">
+              🎟️
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs sm:text-sm font-black text-amber-200 uppercase tracking-wider">
+                  ✨ Alquimia do Vórtice: +{Number(vortexForgeBanner.bonusChipsAwarded || 1)} Ficha de Sorteio!
+                </span>
+                <VortexDeclinePips
+                  progress={declineChipThreshold}
+                  threshold={declineChipThreshold}
+                  size="sm"
+                />
+              </div>
+              <p className="text-[11px] text-rose-100/90 mt-0.5">
+                Os 5 declínios se fundiram automaticamente! Agora você tem{' '}
+                <strong className="text-amber-300">{Number(vortexForgeBanner.chipsRemainingAfter ?? chipsRemaining)} ficha(s)</strong> para sortear.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setVortexForgeBanner(null)}
+            className="text-amber-200/80 hover:text-white font-black text-xs px-2 py-1 rounded-lg bg-black/35 border border-white/10 cursor-pointer shrink-0"
+          >
+            ✕
+          </button>
         </div>
       )}
 
@@ -3295,26 +3428,16 @@ export default function SecretDrawPage({
                     </div>
                   )}
 
-                  {/* Segredos Revelados (Os Marcos que estavam ocultos!) */}
-                  <div className="flex flex-col gap-1">
+                  {/* Segredos Revelados (Agrupados por Categoria Clicável) */}
+                  <div className="flex flex-col gap-1.5">
                     <div className="text-[11px] font-black uppercase tracking-wider text-amber-300">
                       🔓 Segredos Revelados ao Virar ({focusCard.milestones?.length || 0} Marcos):
                     </div>
                     {focusCard.milestones?.length > 0 ? (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                        {focusCard.milestones.map((m, i) => (
-                          <div
-                            key={i}
-                            className="rounded-xl bg-zinc-950/85 border border-zinc-800 px-2.5 py-1.5 flex items-start gap-2"
-                          >
-                            <span className="text-sm leading-none mt-0.5">{m.icon}</span>
-                            <div className="min-w-0">
-                              <div className="text-[11px] font-bold text-zinc-100">{m.label}</div>
-                              <div className="text-[10px] text-zinc-400 truncate">{m.detail}</div>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
+                      <SecretMilestoneExplorer
+                        milestones={focusCard.milestones}
+                        resetKey={`table_${currentRound.id}_${focusCard.seat}`}
+                      />
                     ) : (
                       <div className="text-xs text-zinc-400 italic">
                         Nenhum marco objetivo escondido nesta carta — foco livre para dar sua nota, tags e curtir o filme!
@@ -3411,6 +3534,11 @@ export default function SecretDrawPage({
                   </div>
                   <div className="text-xs font-black text-white truncate">
                     0/{maxChipsBank} fichas • Fila {activeWatchCount}/{activeWatchLimit}
+                  </div>
+                  <div className="text-[10px] text-fuchsia-200/90 font-semibold mt-0.5 flex items-center gap-1.5 flex-wrap">
+                    <span>🌀 Vórtice {declineChipProgress}/{declineChipThreshold}</span>
+                    <VortexDeclinePips progress={declineChipProgress} threshold={declineChipThreshold} size="sm" />
+                    <span className="text-amber-300">→ +1 🎟️</span>
                   </div>
                 </div>
               </div>
@@ -3631,6 +3759,69 @@ export default function SecretDrawPage({
                 <span className="text-[10px] text-zinc-400">
                   Declinados, Bumerangues e catalogados não contam no limite de {activeWatchLimit}.
                 </span>
+              </div>
+
+              {/* Marcadores Criativos de Reciclagem no Vórtice (5 Declínios = +1 Ficha de Sorteio Automática) */}
+              <div
+                className={`mt-1.5 rounded-xl border px-3 py-2 flex flex-wrap items-center gap-2 transition-all ${
+                  declineChipProgress === declineChipThreshold - 1
+                    ? 'border-amber-300/55 bg-gradient-to-r from-rose-950/60 via-fuchsia-950/50 to-amber-950/45 shadow-[0_0_16px_rgba(244,63,94,0.2)]'
+                    : 'border-rose-500/25 bg-black/35'
+                }`}
+              >
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10.5px] font-black uppercase tracking-wider text-fuchsia-200 flex items-center gap-1">
+                    🌀 Vórtice da Ficha
+                  </span>
+                  <span
+                    className={`text-[10px] font-mono font-black px-1.5 py-0.5 rounded-md border ${
+                      declineChipProgress === declineChipThreshold - 1
+                        ? 'bg-amber-400/20 border-amber-300/60 text-amber-200 animate-pulse'
+                        : 'bg-rose-500/15 border-rose-400/35 text-rose-200'
+                    }`}
+                  >
+                    {declineChipProgress}/{declineChipThreshold}
+                  </span>
+                </div>
+
+                <VortexDeclinePips
+                  progress={declineChipProgress}
+                  threshold={declineChipThreshold}
+                  size="lg"
+                />
+
+                <span
+                  className={`text-[11px] font-black px-2 py-0.5 rounded-md border transition-all ${
+                    declineChipProgress === declineChipThreshold - 1
+                      ? 'bg-amber-400/25 border-amber-300/75 text-amber-100 shadow-[0_0_10px_rgba(251,191,36,0.45)] animate-pulse'
+                      : 'bg-zinc-900/90 border-zinc-700 text-amber-300'
+                  }`}
+                  title="Recompensa automática ao preencher os 5 marcadores do Vórtice"
+                >
+                  ➔ +1 🎟️
+                </span>
+
+                <span className="text-[10px] text-zinc-300/90">
+                  {declineChipProgress === 0 ? (
+                    <>
+                      A cada <strong className="text-fuchsia-200">{declineChipThreshold} declínios</strong> no vórtice, o Arlequim cunha <strong className="text-amber-300">+1 Ficha de Sorteio</strong> automática.
+                    </>
+                  ) : declineChipProgress === declineChipThreshold - 1 ? (
+                    <strong className="text-amber-200">
+                      ⚡ Falta só 1 declínio! O próximo descarte forja +1 🎟️ Ficha de Sorteio na hora!
+                    </strong>
+                  ) : (
+                    <>
+                      Faltam <strong className="text-amber-200">{declinesLeftForChip} declínios</strong> para forjar <strong className="text-amber-300">+1 🎟️ Ficha de Sorteio</strong> automática!
+                    </>
+                  )}
+                </span>
+
+                {declineChipsEarnedTotal > 0 && (
+                  <span className="ml-auto text-[10px] font-mono font-black px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-200">
+                    ✨ {declineChipsEarnedTotal}× forjada{declineChipsEarnedTotal === 1 ? '' : 's'}
+                  </span>
+                )}
               </div>
             </div>
 
@@ -3878,18 +4069,11 @@ export default function SecretDrawPage({
                     )}
 
                     {fCard?.milestones?.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5">
-                        {fCard.milestones.map((m, idx) => (
-                          <span
-                            key={idx}
-                            title={m.detail}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-black/50 border border-white/10 text-[10px] font-bold text-zinc-200"
-                          >
-                            <span>{m.icon}</span>
-                            <span>{m.label}</span>
-                          </span>
-                        ))}
-                      </div>
+                      <SecretMilestoneExplorer
+                        milestones={fCard.milestones}
+                        resetKey={focusedPick.id}
+                        heading="Marcos"
+                      />
                     )}
 
                     {isReadyToClaimItem && (() => {
@@ -4062,7 +4246,37 @@ export default function SecretDrawPage({
                         )}
 
                         {isDeclineOpen && (
-                          <div className="rounded-xl border border-rose-500/40 bg-black/65 p-2.5 flex flex-col gap-2">
+                          <div
+                            className={`rounded-xl border p-2.5 flex flex-col gap-2 ${
+                              declineChipProgress === declineChipThreshold - 1
+                                ? 'border-amber-300/65 bg-gradient-to-r from-rose-950/75 via-fuchsia-950/60 to-amber-950/55 shadow-[0_0_20px_rgba(251,191,36,0.2)]'
+                                : 'border-rose-500/40 bg-black/65'
+                            }`}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-black/45 px-2.5 py-1.5">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="text-[10.5px] font-black text-fuchsia-200">
+                                  🌀 Alquimia do Vórtice:
+                                </span>
+                                <VortexDeclinePips
+                                  progress={declineChipProgress}
+                                  threshold={declineChipThreshold}
+                                  previewNext
+                                  size="md"
+                                />
+                              </div>
+                              <span
+                                className={`text-[10.5px] font-bold ${
+                                  declineChipProgress === declineChipThreshold - 1
+                                    ? 'text-amber-200 animate-pulse'
+                                    : 'text-zinc-300'
+                                }`}
+                              >
+                                {declineChipProgress === declineChipThreshold - 1
+                                  ? '🌟 Declínio 5/5! Vai forjar +1 🎟️ Ficha de Sorteio na hora!'
+                                  : `Avança para ${declineChipProgress + 1}/${declineChipThreshold} rumo a +1 🎟️`}
+                              </span>
+                            </div>
                             <div className="flex flex-wrap gap-1.5">
                               {DECLINE_QUICK_REASONS.map((preset) => (
                                 <button
@@ -4091,9 +4305,15 @@ export default function SecretDrawPage({
                                 type="button"
                                 disabled={acting}
                                 onClick={() => handleConfirmDeclinePick(focusedPick.id)}
-                                className="px-3.5 py-1 rounded-lg text-xs font-black uppercase tracking-wider bg-gradient-to-r from-rose-600 to-fuchsia-600 hover:brightness-110 text-white shadow cursor-pointer disabled:opacity-50"
+                                className={`px-3.5 py-1 rounded-lg text-xs font-black uppercase tracking-wider hover:brightness-110 shadow cursor-pointer disabled:opacity-50 ${
+                                  declineChipProgress === declineChipThreshold - 1
+                                    ? 'bg-gradient-to-r from-amber-400 via-rose-500 to-fuchsia-600 text-white ring-1 ring-amber-200/70'
+                                    : 'bg-gradient-to-r from-rose-600 to-fuchsia-600 text-white'
+                                }`}
                               >
-                                🌀 Descartar no Vórtice
+                                {declineChipProgress === declineChipThreshold - 1
+                                  ? '🌀 Descartar & Forjar +1 🎟️!'
+                                  : '🌀 Descartar no Vórtice'}
                               </button>
                             </div>
                           </div>

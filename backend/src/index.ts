@@ -2409,9 +2409,13 @@ app.post('/api/secret-draw/decline', async (req: Request, res: Response) => {
     if (!pickId) {
       return res.status(400).json({ success: false, error: 'pickId é obrigatório.' });
     }
-    await declineSecretPick(pickId, reason);
+    const declineResult = await declineSecretPick(pickId, reason);
     const data = await getSecretDrawStatus();
-    return res.json({ success: true, data });
+    return res.json({
+      success: true,
+      data,
+      declineReward: declineResult.declineReward,
+    });
   } catch (err: any) {
     console.error('[SecretDraw] Erro ao declinar carta:', err.message);
     return res.status(400).json({ success: false, error: err.message });
