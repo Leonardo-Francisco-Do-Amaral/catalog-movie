@@ -199,6 +199,273 @@ const DIRECTOR_FILTER_TABS = [
   },
 ];
 
+function isBrazilianWalkStar(s) {
+  if (!s) return false;
+  if (s.alameda === 'brasil') return true;
+  if (String(s.nationalityCode || '').toLowerCase() === 'br') return true;
+  if (
+    Array.isArray(s.nationalityCodes) &&
+    s.nationalityCodes.some((c) => String(c).toLowerCase() === 'br')
+  ) {
+    return true;
+  }
+  if (
+    Array.isArray(s.groupMembers) &&
+    s.groupMembers.some(
+      (m) =>
+        String(m?.nationalityCode || '').toLowerCase() === 'br' ||
+        (Array.isArray(m?.nationalityCodes) &&
+          m.nationalityCodes.some((c) => String(c).toLowerCase() === 'br'))
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
+const VINGADORES_MCU_IDS = new Set([
+  'cf_robert_downey_jr',
+  'cf_chris_evans',
+  'cf_mark_ruffalo',
+  'cf_chris_hemsworth',
+  'cf_scarlett_johansson',
+  'cf_benedict_cumberbatch',
+  'cf_paul_rudd',
+  'cf_elizabeth_olsen',
+  'cf_tom_hiddleston',
+  'cf_chadwick_boseman',
+  'cf_brie_larson',
+  'cf_samuel_l_jackson',
+  'cf_natalie_portman',
+  'cf_dave_bautista',
+  'cf_zendaya_holland',
+  'cf_michael_keaton',
+  'cf_idris_elba',
+  'cf_andy_serkis',
+  'cf_owen_wilson',
+  'cf_christian_bale',
+  'cf_pedro_pascal',
+  'cf_dragoes_sem_fronteiras',
+  'cf_familia_russell_hawn',
+  'cf_heartstopper_nelson_truham',
+  'cf_reynolds_lively',
+  'cf_hugh_jackman',
+  'cf_lendas_mansao_x_2000',
+  'cf_tobey_maguire',
+  'cf_andrew_garfield',
+  'cf_willem_dafoe',
+]);
+
+const XMEN_MUTANTES_IDS = new Set([
+  'cf_stewart_mckellen',
+  'cf_hugh_jackman',
+  'cf_james_mcavoy',
+  'cf_lendas_mansao_x_2000',
+  'cf_nova_era_mutante_2028',
+  'cf_reynolds_lively',
+  'cf_anya_taylor_joy',
+  'cf_futuro_fora_eua',
+  'cf_stranger_things_kids',
+  'cf_heartstopper_nelson_truham',
+]);
+
+const SUPER_HEROIS_HQ_IDS = new Set([
+  ...VINGADORES_MCU_IDS,
+  ...XMEN_MUTANTES_IDS,
+  'cf_emma_stone',
+  'cf_nicolas_cage',
+  'cf_heath_ledger',
+  'cf_robert_pattinson',
+  'cf_colin_farrell',
+  'cf_margot_robbie',
+  'cf_jared_leto',
+  'cf_dwayne_johnson',
+  'cf_will_smith',
+  'cf_supernatural_trio',
+  'cf_infancia_ouro_br',
+  'cf_jack_dylan_grazer',
+]);
+
+const LGBTQ_PRIDE_IDS = new Set([
+  'cf_paulo_gustavo',
+  'cf_jim_parsons',
+  'cf_chloe_grace_moretz',
+  'cf_harris_burtka',
+  'cf_paulson_taylor',
+  'cf_marco_pigossi_calvani',
+  'cf_matt_bomer_simon_halls',
+  'cf_stewart_mckellen',
+  'cf_heartstopper_nelson_truham',
+  'cf_stranger_things_kids',
+  'cf_quarteto_irlanda',
+  'cf_lendas_mansao_x_2000',
+  'cf_familia_adams_foster',
+]);
+
+const TERROR_SUSPENSE_IDS = new Set([
+  'cf_casal_warren',
+  'cf_supernatural_trio',
+  'cf_toni_collette',
+  'cf_ethan_hawke',
+  'cf_milla_jovovich',
+  'cf_anya_taylor_joy',
+  'cf_jack_dylan_grazer',
+  'cf_cla_skarsgard',
+  'cf_daniel_kaluuya',
+  'cf_lupita_nyongo',
+  'cf_emily_blunt_krasinski',
+  'cf_kirsten_dunst_plemons',
+  'cf_natalie_portman',
+  'cf_christian_bale',
+  'cf_willem_dafoe',
+  'cf_james_mcavoy',
+  'cf_haley_joel_osment',
+  'cf_chloe_grace_moretz',
+  'cf_stranger_things_kids',
+  'cf_robert_pattinson',
+  'cf_nova_era_mutante_2028',
+  'cf_mads_mikkelsen',
+  'cf_keanu_reeves',
+  'cf_irmas_fanning',
+  'cf_brad_renfro',
+]);
+
+const COMEDIA_ANIMACAO_IDS = new Set([
+  'cf_paulo_gustavo',
+  'cf_leandro_hassum',
+  'cf_jim_carrey',
+  'cf_will_smith',
+  'cf_jack_black',
+  'cf_paul_rudd',
+  'cf_owen_wilson',
+  'cf_whoopi_goldberg',
+  'cf_robin_williams',
+  'cf_dwayne_johnson',
+  'cf_elizabeth_banks',
+  'cf_jim_parsons',
+  'cf_reynolds_lively',
+  'cf_tais_lazaro',
+  'cf_realeza_novelas_br',
+  'cf_pilares_tela_verde_amarela',
+  'cf_infancia_ouro_br',
+  'cf_familia_russell_hawn',
+  'cf_michael_keaton',
+  'cf_jacob_tremblay',
+  'cf_emma_stone',
+  'cf_margot_robbie',
+  'cf_dragoes_sem_fronteiras',
+]);
+
+const ACTOR_THEME_TABS = [
+  {
+    id: 'all',
+    label: 'Todos os Temas',
+    icon: '✨',
+    desc: 'Exibe todas as coleções e universos do álbum',
+    activeClass:
+      'bg-gradient-to-r from-amber-500/25 via-yellow-500/20 to-amber-500/25 border-amber-400/60 text-amber-100 shadow-[0_0_14px_rgba(245,158,11,0.18)]',
+    match: () => true,
+  },
+  {
+    id: 'vingadores',
+    label: 'Vingadores & MCU',
+    icon: '⚡',
+    desc: 'Heróis, vilões e aliados ligados aos Vingadores e ao MCU',
+    activeClass:
+      'bg-gradient-to-r from-rose-500/25 via-red-500/20 to-amber-500/20 border-rose-400/60 text-rose-100 shadow-[0_0_14px_rgba(244,63,94,0.2)]',
+    match: (s) => VINGADORES_MCU_IDS.has(s.id),
+  },
+  {
+    id: 'xmen',
+    label: 'X-Men & Mutantes',
+    icon: '🧬',
+    desc: 'Da Mansão X clássica de 2000 a Deadpool, Novos Mutantes e X-Men 2028',
+    activeClass:
+      'bg-gradient-to-r from-yellow-500/25 via-amber-500/20 to-sky-500/20 border-yellow-400/60 text-yellow-100 shadow-[0_0_14px_rgba(250,204,21,0.2)]',
+    match: (s) => XMEN_MUTANTES_IDS.has(s.id),
+  },
+  {
+    id: 'super_herois',
+    label: 'Super-Heróis & HQs',
+    icon: '🦸',
+    desc: 'Universos Marvel, DC, Gotham, Aranhaverso e adaptações de quadrinhos',
+    activeClass:
+      'bg-gradient-to-r from-indigo-500/25 via-blue-500/20 to-violet-500/20 border-indigo-400/60 text-indigo-100 shadow-[0_0_14px_rgba(99,102,241,0.22)]',
+    match: (s) => SUPER_HEROIS_HQ_IDS.has(s.id),
+  },
+  {
+    id: 'jovens_sub30',
+    label: 'Jovens (< 30 anos)',
+    icon: '🌱',
+    desc: 'Estrelas solo ou elencos com novos talentos abaixo de 30 anos',
+    activeClass:
+      'bg-gradient-to-r from-emerald-500/25 via-teal-500/20 to-lime-500/20 border-emerald-400/60 text-emerald-100 shadow-[0_0_14px_rgba(16,185,129,0.2)]',
+    match: (s) =>
+      s.id === 'cf_infancia_ouro_br' ||
+      (!s.isDeceased && typeof s.age === 'number' && s.age < 30) ||
+      (Array.isArray(s.groupMembers) &&
+        s.groupMembers.some((m) => !m.isDeceased && typeof m.age === 'number' && m.age < 30)),
+  },
+  {
+    id: 'lgbtq',
+    label: 'LGBTQ+',
+    icon: '🏳️‍🌈',
+    desc: 'Artistas, casais reais e elencos que celebram o orgulho LGBTQ+',
+    activeClass:
+      'bg-gradient-to-r from-pink-500/25 via-purple-500/20 to-cyan-500/20 border-pink-400/60 text-pink-100 shadow-[0_0_14px_rgba(236,72,153,0.22)]',
+    match: (s) => LGBTQ_PRIDE_IDS.has(s.id),
+  },
+  {
+    id: 'oscar',
+    label: 'Vencedores do Oscar',
+    icon: '🏆',
+    desc: 'Ganhadores da estatueta dourada em cartas solo ou grupos premiados',
+    activeClass:
+      'bg-gradient-to-r from-amber-500/30 via-yellow-400/20 to-orange-500/20 border-amber-400/70 text-amber-100 shadow-[0_0_14px_rgba(245,158,11,0.25)]',
+    match: (s) => Number(s.oscarWins || 0) > 0,
+  },
+  {
+    id: 'terror_suspense',
+    label: 'Terror & Suspense',
+    icon: '🕯️',
+    desc: 'Clássicos de horror, thrillers psicológicos e mestres do arrepio',
+    activeClass:
+      'bg-gradient-to-r from-purple-500/25 via-fuchsia-500/20 to-rose-900/30 border-purple-400/60 text-purple-100 shadow-[0_0_14px_rgba(168,85,247,0.22)]',
+    match: (s) => TERROR_SUSPENSE_IDS.has(s.id),
+  },
+  {
+    id: 'comedia_animacao',
+    label: 'Comédia & Animações',
+    icon: '🎭',
+    desc: 'Gênios do humor, musicais, vozes icônicas e sessões em família',
+    activeClass:
+      'bg-gradient-to-r from-cyan-500/25 via-sky-500/20 to-teal-500/20 border-cyan-400/60 text-cyan-100 shadow-[0_0_14px_rgba(6,182,212,0.2)]',
+    match: (s) => COMEDIA_ANIMACAO_IDS.has(s.id),
+  },
+  {
+    id: 'cinema_global',
+    label: 'Cinema Sem Fronteiras',
+    icon: '🌍',
+    desc: 'Raízes fora do eixo padrão dos EUA: Brasil, Europa, Ásia e América Latina',
+    activeClass:
+      'bg-gradient-to-r from-orange-500/25 via-amber-500/20 to-emerald-500/20 border-orange-400/60 text-orange-100 shadow-[0_0_14px_rgba(249,115,22,0.2)]',
+    match: (s) =>
+      isBrazilianWalkStar(s) ||
+      (Boolean(s.nationalityCode) && String(s.nationalityCode).toLowerCase() !== 'us') ||
+      (Array.isArray(s.nationalityCodes) &&
+        s.nationalityCodes.some((c) => String(c).toLowerCase() !== 'us')),
+  },
+  {
+    id: 'em_memoria',
+    label: 'Em Memória',
+    icon: '🕊️',
+    desc: 'Homenagens eternas a artistas inesquecíveis que nos deixaram',
+    activeClass:
+      'bg-gradient-to-r from-slate-400/20 via-zinc-500/20 to-amber-500/20 border-amber-300/50 text-amber-100 shadow-[0_0_14px_rgba(251,191,36,0.16)]',
+    match: (s) => Boolean(s.isDeceased),
+  },
+];
+
 function buildSimulatedWalkXpGain(pack) {
   const toPct = Number(pack?.toPct ?? pack?.toPercentage ?? 15);
   const fromPct = Number(pack?.fromPct ?? pack?.fromPercentage ?? 0);
@@ -267,6 +534,7 @@ export default function WalkOfFamePage({
       if (nextScope === activeScope) return;
       setActiveScope(nextScope);
       setSelectedAlameda('all');
+      setSelectedTheme('all');
       setStatusFilter('all');
       setSearchQuery('');
       setTestStarId('');
@@ -283,6 +551,7 @@ export default function WalkOfFamePage({
   const [prefError, setPrefError] = useState(null);
 
   const [selectedAlameda, setSelectedAlameda] = useState('all');
+  const [selectedTheme, setSelectedTheme] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('progress');
@@ -765,6 +1034,39 @@ export default function WalkOfFamePage({
     [applyPayload, showPrefError, simApplyToGrid, simPct]
   );
 
+  const resetAlbumFilters = useCallback(() => {
+    setSelectedAlameda('all');
+    setSelectedTheme('all');
+    setStatusFilter('all');
+    setSearchQuery('');
+  }, []);
+
+  const hasActiveAlbumFilters =
+    selectedAlameda !== 'all' ||
+    selectedTheme !== 'all' ||
+    statusFilter !== 'all' ||
+    Boolean(searchQuery.trim());
+
+  const alamedaScopedStars = useMemo(() => {
+    if (isDirectorsPage || isDubladoresPage) return stars;
+    if (selectedAlameda === 'brasil') return stars.filter(isBrazilianWalkStar);
+    if (selectedAlameda !== 'all') return stars.filter((s) => s.alameda === selectedAlameda);
+    return stars;
+  }, [stars, isDirectorsPage, isDubladoresPage, selectedAlameda]);
+
+  const themeCountsById = useMemo(() => {
+    const map = {};
+    for (const theme of ACTOR_THEME_TABS) {
+      map[theme.id] = alamedaScopedStars.filter(theme.match).length;
+    }
+    return map;
+  }, [alamedaScopedStars]);
+
+  const activeActorTheme = useMemo(() => {
+    if (isDirectorsPage || isDubladoresPage) return null;
+    return ACTOR_THEME_TABS.find((t) => t.id === selectedTheme) || ACTOR_THEME_TABS[0];
+  }, [isDirectorsPage, isDubladoresPage, selectedTheme]);
+
   const filteredStars = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const activeDirectorTab = isDirectorsPage
@@ -778,8 +1080,15 @@ export default function WalkOfFamePage({
         if (activeDirectorTab && !activeDirectorTab.match(s)) return false;
       } else if (isDubladoresPage) {
         if (activeDubladorTab && !activeDubladorTab.match(s)) return false;
-      } else if (selectedAlameda !== 'all' && s.alameda !== selectedAlameda) {
-        return false;
+      } else {
+        if (selectedAlameda === 'brasil') {
+          if (!isBrazilianWalkStar(s)) return false;
+        } else if (selectedAlameda !== 'all' && s.alameda !== selectedAlameda) {
+          return false;
+        }
+        if (activeActorTheme && activeActorTheme.id !== 'all' && !activeActorTheme.match(s)) {
+          return false;
+        }
       }
       if (statusFilter === 'unlocked' && !s.isStickerUnlocked) return false;
       if (statusFilter === 'diamond' && !s.isDiamond) return false;
@@ -787,7 +1096,10 @@ export default function WalkOfFamePage({
         return false;
       if (statusFilter === 'zero' && s.watchedCount > 0) return false;
       if (q) {
-        const hay = `${s.name} ${s.tagline} ${s.knownFor}`.toLowerCase();
+        const membersText = Array.isArray(s.groupMembers)
+          ? s.groupMembers.map((m) => `${m.name || ''} ${m.roleLabel || ''}`).join(' ')
+          : '';
+        const hay = `${s.name} ${s.tagline} ${s.knownFor} ${membersText}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -811,7 +1123,16 @@ export default function WalkOfFamePage({
       return a.albumNumber - b.albumNumber;
     });
     return sorted;
-  }, [displayStars, isDirectorsPage, isDubladoresPage, selectedAlameda, statusFilter, searchQuery, sortBy]);
+  }, [
+    displayStars,
+    isDirectorsPage,
+    isDubladoresPage,
+    selectedAlameda,
+    activeActorTheme,
+    statusFilter,
+    searchQuery,
+    sortBy,
+  ]);
 
   const unlockedCount = useMemo(
     () => displayStars.filter((s) => s.isStickerUnlocked).length,
@@ -1281,16 +1602,26 @@ export default function WalkOfFamePage({
                     🌐 Todas ({stars.length})
                   </button>
                   {alamedas.map((a) => {
-                    const count = stars.filter((s) => s.alameda === a.id).length;
+                    const count =
+                      a.id === 'brasil'
+                        ? stars.filter(isBrazilianWalkStar).length
+                        : stars.filter((s) => s.alameda === a.id).length;
                     const active = selectedAlameda === a.id;
                     return (
                       <button
                         key={a.id}
                         type="button"
                         onClick={() => setSelectedAlameda(a.id)}
+                        title={
+                          a.id === 'brasil'
+                            ? 'Artistas solo, casais e elencos brasileiros (inclui composições em Casais e Elencos & Duplas)'
+                            : a.subtitle
+                        }
                         className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                           active
-                            ? 'bg-amber-500/20 border-amber-500/50 text-amber-200'
+                            ? a.id === 'brasil'
+                              ? 'bg-gradient-to-r from-emerald-500/25 via-amber-500/20 to-emerald-500/25 border-emerald-400/60 text-emerald-100 shadow-[0_0_12px_rgba(16,185,129,0.2)]'
+                              : 'bg-amber-500/20 border-amber-500/50 text-amber-200'
                             : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200'
                         }`}
                       >
@@ -1352,6 +1683,64 @@ export default function WalkOfFamePage({
             </div>
           </div>
 
+          {!isDirectorsPage && !isDubladoresPage && (
+            <div className="rounded-xl bg-zinc-900/55 border border-zinc-800/80 px-3 py-2.5 flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-amber-300/90">
+                  <Sparkles className="w-3 h-3" />
+                  Coleções & Universos Temáticos
+                </span>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {activeActorTheme && activeActorTheme.id !== 'all' && (
+                    <span className="text-[11px] text-zinc-400">{activeActorTheme.desc}</span>
+                  )}
+                  {hasActiveAlbumFilters && (
+                    <button
+                      type="button"
+                      onClick={resetAlbumFilters}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-zinc-800/90 hover:bg-zinc-700 text-[10px] font-bold text-zinc-300 hover:text-white transition-colors cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                      Limpar filtros ({filteredStars.length}/{stars.length})
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {ACTOR_THEME_TABS.map((theme) => {
+                  const count = themeCountsById[theme.id] ?? 0;
+                  const active = selectedTheme === theme.id;
+                  return (
+                    <button
+                      key={theme.id}
+                      type="button"
+                      title={theme.desc}
+                      onClick={() => setSelectedTheme(theme.id)}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                        active
+                          ? theme.activeClass
+                          : count === 0
+                          ? 'bg-zinc-950/60 border-zinc-800/60 text-zinc-600 opacity-55 hover:opacity-80'
+                          : 'bg-zinc-950/80 border-zinc-800 text-zinc-300 hover:border-zinc-600 hover:text-white'
+                      }`}
+                    >
+                      <span>{theme.icon}</span>
+                      <span>{theme.label}</span>
+                      <span
+                        className={`px-1.5 py-0.2 rounded-md text-[10px] font-mono font-black ${
+                          active ? 'bg-black/30 text-white' : 'bg-zinc-900 text-zinc-400'
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div className="relative flex-1 max-w-md">
               <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1362,7 +1751,7 @@ export default function WalkOfFamePage({
                 placeholder={
                   isDirectorsPage
                     ? 'Buscar diretor, roteirista ou filme famoso...'
-                    : 'Buscar ator, dublador, casal ou filme famoso...'
+                    : 'Buscar ator, dublador, integrante, casal ou filme...'
                 }
                 className="w-full pl-9 pr-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-amber-500/60"
               />
@@ -2137,10 +2526,21 @@ export default function WalkOfFamePage({
           </button>
         </div>
       ) : filteredStars.length === 0 ? (
-        <div className="rounded-2xl bg-zinc-950/80 border border-zinc-800 p-10 text-center text-sm text-zinc-400">
-          {isDubladoresPage && (selectedAlameda === 'us' || selectedAlameda === 'jp')
-            ? `🎙️ Nenhum dublador (${selectedAlameda === 'us' ? '🇺🇸 EUA' : '🇯🇵 Japão'}) cadastrado nesta aba ainda — pronto para os próximos cadastros!`
-            : 'Nenhuma figurinha encontrada com esses filtros.'}
+        <div className="rounded-2xl bg-zinc-950/80 border border-zinc-800 p-10 text-center text-sm text-zinc-400 flex flex-col items-center gap-3">
+          <span>
+            {isDubladoresPage && (selectedAlameda === 'us' || selectedAlameda === 'jp')
+              ? `🎙️ Nenhum dublador (${selectedAlameda === 'us' ? '🇺🇸 EUA' : '🇯🇵 Japão'}) cadastrado nesta aba ainda — pronto para os próximos cadastros!`
+              : 'Nenhuma figurinha encontrada com esses filtros combinados.'}
+          </span>
+          {hasActiveAlbumFilters && (
+            <button
+              type="button"
+              onClick={resetAlbumFilters}
+              className="px-3.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-xs font-bold text-amber-200 transition-colors cursor-pointer"
+            >
+              Limpar filtros ativos
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid gap-4 grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
@@ -2280,7 +2680,13 @@ export default function WalkOfFamePage({
                 <strong className="text-white">Ezra Miller e Jonathan Majors:</strong> Envolveram-se em episódios graves de prisões, agressões e condenações judiciais que tornam qualquer homenagem incompatível com a proposta deste espaço.
               </li>
               <li className="rounded-xl bg-zinc-900/65 border border-zinc-800/80 p-3">
+                <strong className="text-white">Jeremy Renner (Gavião Arqueiro / Clint Barton):</strong> Apesar de sua presença marcante nos Vingadores e de dois filmes indicados ao Oscar, as graves acusações de comportamento abusivo e ameaças surgidas entre 2019 e 2020 — somadas a novas denúncias recentes em 2025 — entram em conflito direto com os valores e o respeito exigidos para ganhar espaço permanente neste álbum.
+              </li>
+              <li className="rounded-xl bg-zinc-900/65 border border-zinc-800/80 p-3">
                 <strong className="text-white">Johnny Depp:</strong> O histórico de processos judiciais pesados e acusações de comportamento abusivo afastou a figura pública do carinho que eu tinha pelos personagens.
+              </li>
+              <li className="rounded-xl bg-zinc-900/65 border border-zinc-800/80 p-3">
+                <strong className="text-white">Michael Fassbender (Magneto jovem):</strong> Embora tenha entregado atuações intensas na saga X-Men e em dramas renomados, as graves denúncias de violência física e comportamento abusivo relatadas por sua ex-companheira — somadas a vídeos e reportagens resgatando essas acusações que voltaram a repercutir — vão contra o respeito e os valores exigidos para figurinha neste álbum.
               </li>
               <li className="rounded-xl bg-zinc-900/65 border border-zinc-800/80 p-3">
                 <strong className="text-white">Morgan Freeman:</strong> Foi alvo de diversos relatos públicos de assédio verbal e conduta inadequada em sets de filmagem e entrevistas.

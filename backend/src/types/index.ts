@@ -85,8 +85,12 @@ export interface TMDBMovieDetails {
   poster_path: string | null;
   production_countries: Array<{ iso_3166_1: string; name: string }>;
   production_companies: Array<{ id: number; name: string }>;
+  belongs_to_collection?: { id: number; name: string } | null;
   genres: Array<{ id: number; name: string }>;
   vote_count?: number;
+  keywords?: {
+    keywords?: Array<{ id: number; name: string }>;
+  };
   external_ids?: {
     imdb_id?: string;
   };
@@ -157,6 +161,7 @@ export interface ConsolidatedMovieData {
   writers: string[];
   studios: string[];
   genres: string[];
+  suggested_tags?: string[];
   oscar_wins?: number;
   oscar_nominations?: number;
   vote_count?: number | null;

@@ -103,7 +103,7 @@ function normalizeTag(tagName: string): string {
   if (!clean) return '';
   if (lower === 'gori' || lower === 'gore') return 'Gore';
   if (lower.includes('lgbt') || lower.includes('persoangem') || lower.includes('persomagem') || lower.includes('presonagem')) return 'Personagem LGBT';
-  if (lower.includes('colegio') || lower.includes('colegico') || lower.includes('cologio') || lower.includes('escola')) return 'Colegio/Escola';
+  if (lower.includes('colegio') || lower.includes('colegico') || lower.includes('cologio') || lower.includes('escola')) return 'Colégio/Escola';
   if (lower.startsWith('emoci') || lower.startsWith('emocin') || lower.includes('emocionan')) return 'Emocionante';
   if (lower.includes('criança malvada') || lower.includes('crianção malvada') || lower.includes('crianca malvada')) return 'Criança Malvada';
   if (lower.includes('preconceito') || lower.includes('precoceito')) return 'Preconceito';
@@ -123,12 +123,18 @@ function normalizeTag(tagName: string): string {
   if (lower.includes('parodia') || lower.includes('paródia')) return 'Paródia';
   if (lower.includes('demonio') || lower.includes('demônio')) return 'Demônio';
   if (lower.includes('fatos reais') || lower.includes('fatos reias')) return 'Fatos Reais';
+  if (lower.includes('crime real')) return 'Crime Real';
+  if (lower.includes('baseado em jogo')) return 'Baseado em Jogo';
+  if (lower.includes('animais antropomorficos') || lower.includes('animais antropomórficos')) return 'Animais Antropomórficos';
+  if (lower.includes('dystopia') || lower.includes('distopia')) return 'Dystopia/Apocalipse';
+  if (lower === 'sk' || lower === 'stephen king') return 'Stephen King';
+  if (lower.includes('invocaversus') || lower.includes('invocaverso')) return 'Invocaverso';
   if (lower.includes('tragico') || lower.includes('trágico')) return 'Trágico';
   if (lower.includes('lobisomen') || lower.includes('lobisomem')) return 'Lobisomem';
   if (lower.includes('religiao') || lower.includes('religião') || lower.includes('religão')) return 'Religião';
-  if (lower === 'preto branco' || lower === 'preto e branco') return 'Preto e branco';
+  if (lower === 'preto branco' || lower === 'preto e branco') return 'Preto e Branco';
   if (lower === 'x-men' || lower === 'x-man' || lower === 'x-men ') return 'X-Men';
-  if (lower.includes('final epico') || lower.includes('final épico')) return 'Final Epico';
+  if (lower.includes('final epico') || lower.includes('final épico')) return 'Final Épico';
   if (lower === 'x' || lower === 'men' || lower === 'man') return '';
 
   return clean.charAt(0).toUpperCase() + clean.slice(1);

@@ -590,60 +590,81 @@ const CHIMERA_GENRES: GenreDef[] = [
   { id: 37, name: 'Faroeste', aliases: ['faroeste', 'western'], cluster: 'action' },
 ];
 
-// Tags explicitamente EXCLUÍDAS do sorteio (listas, franquias, repetição e notas pessoais subjetivas como Emocionante / Em Família)
+// Tags explicitamente EXCLUÍDAS do sorteio (pessoais/subjetivas, listas, franquias ultra-fechadas, formato mudo, coletânea e paródia)
 const EXCLUDED_CHIMERA_TAG_NORMS = new Set([
   'sk',
+  'stephen king',
   'top250',
   'top 250',
   'coletanea',
   'parodia',
   'repetido',
-  'marvel',
-  'dc',
   'x men',
   'xmen',
   'invocaversus',
   'invoca versus',
+  'invocaverso',
   'emocionante',
   'em familia',
   'final epico',
+  'abuso familiar',
+  'crianca malvada',
+  'tragico',
   'mudo',
 ]);
 
-// Tags temáticas válidas mapeadas com afinidade de cluster + dificuldade real no catálogo
-const CURATED_CHIMERA_TAGS: Array<{
+const MIN_CHIMERA_TAG_MOVIE_COUNT = 10;
+
+interface CuratedChimeraTagRule {
   name: string;
   clusters: Array<GenreDef['cluster'] | 'any'>;
   difficulty: 'easy' | 'medium' | 'hard';
-}> = [
-  { name: 'Gore', clusters: ['dark', 'action'], difficulty: 'medium' },
-  { name: 'Super Poder', clusters: ['scifi', 'action', 'light'], difficulty: 'easy' },
-  { name: 'Abuso Familiar', clusters: ['drama', 'dark'], difficulty: 'medium' },
-  { name: 'Trágico', clusters: ['drama', 'dark', 'any'], difficulty: 'easy' },
-  { name: 'Personagem LGBT', clusters: ['drama', 'light', 'any'], difficulty: 'medium' },
-  { name: 'Criança Malvada', clusters: ['dark', 'drama'], difficulty: 'hard' },
-  { name: 'Preconceito', clusters: ['drama', 'any'], difficulty: 'easy' },
-  { name: 'Religião', clusters: ['drama', 'dark'], difficulty: 'medium' },
-  { name: 'Colegio/Escola', clusters: ['drama', 'light', 'dark'], difficulty: 'easy' },
-  { name: 'Sequestro', clusters: ['dark', 'drama', 'action'], difficulty: 'easy' },
-  { name: 'Fatos Reais', clusters: ['drama', 'any'], difficulty: 'easy' },
-  { name: 'Vilão', clusters: ['action', 'dark', 'scifi'], difficulty: 'easy' },
-  { name: 'Aliens', clusters: ['scifi', 'dark', 'action'], difficulty: 'medium' },
-  { name: 'Bruxo', clusters: ['scifi', 'dark', 'light'], difficulty: 'hard' },
-  { name: 'Crime real', clusters: ['drama', 'dark'], difficulty: 'medium' },
-  { name: 'Demônio', clusters: ['dark', 'scifi'], difficulty: 'easy' },
-  { name: 'Dystopia', clusters: ['scifi', 'drama', 'action'], difficulty: 'hard' },
-  { name: 'Vampiro', clusters: ['dark', 'scifi', 'action'], difficulty: 'medium' },
-  { name: 'Viagem no Tempo', clusters: ['scifi', 'action', 'light'], difficulty: 'medium' },
-  { name: 'Animais antropomorficos', clusters: ['light', 'scifi'], difficulty: 'hard' },
-  { name: 'Fantasma', clusters: ['dark', 'scifi'], difficulty: 'medium' },
-  { name: 'Natal', clusters: ['light', 'drama'], difficulty: 'hard' },
-  { name: 'Baseado em Anime', clusters: ['action', 'scifi', 'light'], difficulty: 'hard' },
-  { name: 'Zumbi', clusters: ['dark', 'action', 'scifi'], difficulty: 'hard' },
-  { name: 'Lobisomem', clusters: ['dark', 'scifi'], difficulty: 'hard' },
-  { name: 'Baseado em jogo', clusters: ['action', 'scifi', 'light'], difficulty: 'hard' },
-  { name: 'Multiverso', clusters: ['scifi', 'action'], difficulty: 'hard' },
-  { name: 'Preto e branco', clusters: ['any'], difficulty: 'hard' },
+  compatibleGenres: string[];
+  excludedGenres?: string[];
+  minMaxYear?: number;
+  maxMinYear?: number;
+  requiresTargetMinYear?: number;
+  requiresCountriesAny?: string[];
+  extraPoolWeight?: number;
+}
+
+// Regras temáticas com compatibilidade por gênero exato, trava de época e trava regional (ex.: Marvel/DC pós-2000 + EUA)
+const CURATED_CHIMERA_TAGS: CuratedChimeraTagRule[] = [
+  { name: 'Baseado em Livro', clusters: ['any'], difficulty: 'easy', compatibleGenres: ['any'] },
+  { name: 'Fatos Reais', clusters: ['drama', 'any'], difficulty: 'easy', compatibleGenres: ['Drama', 'Policial', 'Guerra', 'Suspense', 'Aventura', 'Romance', 'Comédia', 'Faroeste', 'Terror'] },
+  { name: 'Religião', clusters: ['drama', 'dark'], difficulty: 'easy', compatibleGenres: ['Drama', 'Terror', 'Suspense', 'Mistério', 'Guerra', 'Faroeste', 'Fantasia', 'Romance', 'Comédia', 'Aventura'] },
+  { name: 'Preconceito', clusters: ['drama', 'any'], difficulty: 'easy', compatibleGenres: ['Drama', 'Policial', 'Romance', 'Comédia', 'Guerra', 'Faroeste', 'Suspense', 'Família', 'Ficção Científica', 'Animação'] },
+  { name: 'Sequestro', clusters: ['dark', 'drama', 'action'], difficulty: 'easy', compatibleGenres: ['Suspense', 'Policial', 'Ação', 'Drama', 'Terror', 'Mistério', 'Faroeste', 'Aventura'] },
+  { name: 'Vilão', clusters: ['action', 'dark', 'scifi'], difficulty: 'medium', compatibleGenres: ['Ação', 'Aventura', 'Suspense', 'Policial', 'Terror', 'Faroeste', 'Fantasia', 'Ficção Científica', 'Animação', 'Drama'] },
+  { name: 'Crime Real', clusters: ['drama', 'dark'], difficulty: 'hard', compatibleGenres: ['Policial', 'Drama', 'Suspense', 'Mistério', 'Faroeste'], excludedGenres: ['Família', 'Animação'] },
+  { name: 'Gore', clusters: ['dark', 'action'], difficulty: 'easy', compatibleGenres: ['Terror', 'Suspense', 'Policial', 'Ação', 'Guerra', 'Mistério', 'Faroeste'], excludedGenres: ['Família', 'Animação'] },
+  { name: 'Personagem LGBT', clusters: ['drama', 'light', 'any'], difficulty: 'easy', compatibleGenres: ['Drama', 'Romance', 'Comédia', 'Suspense', 'Terror', 'Policial', 'Mistério', 'Fantasia', 'Animação', 'Família'] },
+  { name: 'Remake', clusters: ['any'], difficulty: 'hard', compatibleGenres: ['Terror', 'Suspense', 'Ação', 'Aventura', 'Drama', 'Comédia', 'Ficção Científica', 'Fantasia', 'Família', 'Faroeste', 'Policial'], minMaxYear: 1970 },
+  { name: 'Colégio/Escola', clusters: ['drama', 'light', 'dark'], difficulty: 'easy', compatibleGenres: ['Drama', 'Comédia', 'Romance', 'Terror', 'Suspense', 'Animação', 'Família'], excludedGenres: ['Faroeste', 'Guerra'], minMaxYear: 1955 },
+  { name: 'Serial Killer', clusters: ['dark', 'drama'], difficulty: 'medium', compatibleGenres: ['Suspense', 'Terror', 'Mistério', 'Policial', 'Drama'], excludedGenres: ['Faroeste', 'Guerra', 'Animação', 'Família'] },
+  { name: 'Super Poder', clusters: ['scifi', 'action', 'light'], difficulty: 'easy', compatibleGenres: ['Ação', 'Aventura', 'Ficção Científica', 'Fantasia', 'Animação'], excludedGenres: ['Faroeste', 'Guerra'], minMaxYear: 1978 },
+  { name: 'Robô', clusters: ['scifi', 'action'], difficulty: 'medium', compatibleGenres: ['Ficção Científica', 'Ação', 'Aventura', 'Animação', 'Fantasia'], excludedGenres: ['Faroeste', 'Guerra'], minMaxYear: 1970 },
+  { name: 'Espaço', clusters: ['scifi', 'action'], difficulty: 'medium', compatibleGenres: ['Ficção Científica', 'Aventura', 'Ação', 'Animação'], excludedGenres: ['Faroeste', 'Guerra'], minMaxYear: 1965 },
+  { name: 'Aliens', clusters: ['scifi', 'dark', 'action'], difficulty: 'medium', compatibleGenres: ['Ficção Científica', 'Terror', 'Aventura', 'Ação', 'Animação', 'Suspense'], excludedGenres: ['Faroeste', 'Guerra'], minMaxYear: 1950 },
+  { name: 'Dystopia/Apocalipse', clusters: ['scifi', 'drama', 'action'], difficulty: 'easy', compatibleGenres: ['Ficção Científica', 'Ação', 'Suspense', 'Terror', 'Drama', 'Aventura'], excludedGenres: ['Faroeste', 'Guerra'], minMaxYear: 1968 },
+  { name: 'Viagem no Tempo', clusters: ['scifi', 'action', 'light'], difficulty: 'hard', compatibleGenres: ['Ficção Científica', 'Aventura', 'Fantasia', 'Comédia', 'Suspense', 'Animação'], excludedGenres: ['Faroeste', 'Guerra'], minMaxYear: 1960 },
+  { name: 'Demônio', clusters: ['dark', 'scifi'], difficulty: 'medium', compatibleGenres: ['Terror', 'Suspense', 'Mistério', 'Fantasia'], excludedGenres: ['Faroeste', 'Guerra'] },
+  { name: 'Bruxo', clusters: ['scifi', 'dark', 'light'], difficulty: 'medium', compatibleGenres: ['Fantasia', 'Terror', 'Aventura', 'Animação', 'Família', 'Suspense'], excludedGenres: ['Faroeste', 'Guerra'] },
+  { name: 'Vampiro', clusters: ['dark', 'scifi', 'action'], difficulty: 'hard', compatibleGenres: ['Terror', 'Fantasia', 'Suspense', 'Ação', 'Comédia'], excludedGenres: ['Faroeste', 'Guerra'] },
+  { name: 'Fantasma', clusters: ['dark'], difficulty: 'hard', compatibleGenres: ['Terror', 'Suspense', 'Mistério', 'Fantasia'], excludedGenres: ['Faroeste', 'Guerra'] },
+  { name: 'Zumbi', clusters: ['dark', 'action'], difficulty: 'hard', compatibleGenres: ['Terror', 'Ação', 'Suspense', 'Ficção Científica', 'Comédia'], excludedGenres: ['Faroeste', 'Guerra'], minMaxYear: 1968 },
+  { name: 'Animais Antropomórficos', clusters: ['light', 'scifi'], difficulty: 'hard', compatibleGenres: ['Animação', 'Família', 'Comédia', 'Aventura', 'Fantasia'], excludedGenres: ['Faroeste', 'Guerra', 'Policial'] },
+  { name: 'Baseado em Anime', clusters: ['scifi', 'action', 'light'], difficulty: 'hard', compatibleGenres: ['Animação', 'Ação', 'Aventura', 'Fantasia', 'Ficção Científica', 'Suspense', 'Mistério'], excludedGenres: ['Faroeste', 'Guerra'], minMaxYear: 1985 },
+  { name: 'Marvel', clusters: ['scifi', 'action'], difficulty: 'easy', compatibleGenres: ['Ação', 'Aventura', 'Ficção Científica', 'Animação', 'Fantasia'], excludedGenres: ['Faroeste', 'Guerra'], requiresTargetMinYear: 2000, requiresCountriesAny: ['US'], extraPoolWeight: 0.75 },
+  { name: 'DC', clusters: ['scifi', 'action'], difficulty: 'medium', compatibleGenres: ['Ação', 'Aventura', 'Ficção Científica', 'Animação', 'Fantasia'], excludedGenres: ['Faroeste', 'Guerra'], requiresTargetMinYear: 2000, requiresCountriesAny: ['US'], extraPoolWeight: 0.75 },
+  { name: 'Natal', clusters: ['light', 'drama', 'dark'], difficulty: 'hard', compatibleGenres: ['Comédia', 'Família', 'Romance', 'Drama', 'Fantasia', 'Terror', 'Animação'] },
+  { name: 'Vírus / Epidemia', clusters: ['scifi', 'dark', 'drama'], difficulty: 'hard', compatibleGenres: ['Terror', 'Suspense', 'Ficção Científica', 'Ação', 'Mistério'], excludedGenres: ['Faroeste'] },
+  { name: 'Lobisomem', clusters: ['dark'], difficulty: 'hard', compatibleGenres: ['Terror', 'Fantasia', 'Suspense'], excludedGenres: ['Faroeste', 'Guerra'] },
+  { name: 'Halloween', clusters: ['any'], difficulty: 'hard', compatibleGenres: ['Terror', 'Suspense', 'Comédia', 'Família', 'Fantasia', 'Drama'], excludedGenres: ['Faroeste', 'Guerra'], minMaxYear: 1978 },
+  { name: 'Baseado em Jogo', clusters: ['action', 'scifi', 'light'], difficulty: 'hard', compatibleGenres: ['Ação', 'Aventura', 'Ficção Científica', 'Terror', 'Fantasia', 'Animação', 'Comédia'], excludedGenres: ['Faroeste', 'Guerra'], minMaxYear: 1993 },
+  { name: 'Dragão', clusters: ['any'], difficulty: 'hard', compatibleGenres: ['Fantasia', 'Animação', 'Aventura', 'Família'], excludedGenres: ['Faroeste', 'Guerra', 'Policial'] },
+  { name: 'Multiverso', clusters: ['scifi', 'action'], difficulty: 'hard', compatibleGenres: ['Ficção Científica', 'Fantasia', 'Ação', 'Aventura', 'Animação'], excludedGenres: ['Faroeste', 'Guerra'], minMaxYear: 1995 },
+  { name: 'Preto e Branco', clusters: ['any'], difficulty: 'hard', compatibleGenres: ['any'], maxMinYear: 1978 },
 ];
 
 const SPECIAL_RULES: ChimeraSpecialRule[] = [
@@ -682,6 +703,19 @@ function normalizeText(value: string | null | undefined): string {
     .replace(/[^a-z0-9]+/gi, ' ')
     .trim()
     .toLowerCase();
+}
+
+function expandTagNormEquivalents(norm: string): string[] {
+  if (norm === 'dystopia' || norm === 'dystopia apocalipse' || norm === 'distopia' || norm === 'distopia apocalipse') {
+    return ['dystopia', 'dystopia apocalipse', 'distopia', 'distopia apocalipse'];
+  }
+  if (norm === 'sk' || norm === 'stephen king') {
+    return ['sk', 'stephen king'];
+  }
+  if (norm === 'invocaversus' || norm === 'invocaverso') {
+    return ['invocaversus', 'invocaverso'];
+  }
+  return [norm];
 }
 
 export async function ensureChimeraTables(): Promise<void> {
@@ -856,87 +890,205 @@ function computeEraWindow(era: (typeof CHIMERA_ERAS)[number], targetYear: number
 
 const CHIMERA_TAGS_PER_RECIPE = 5;
 
-async function loadAvailableThemeTags(
-  g1: GenreDef,
-  g2: GenreDef,
-  minYear: number,
-  desiredCount = CHIMERA_TAGS_PER_RECIPE,
-  excludeNorms: Set<string> = new Set(),
-  tagDiff: ChimeraD20Difficulty = 'balanced'
+export interface ChimeraTagDrawContext {
+  genres: GenreDef[];
+  minYear: number;
+  maxYear: number;
+  targetYear: number;
+  blockIsoCodes: string[];
+  desiredCount?: number;
+  excludeNorms?: Set<string>;
+  tagDiff?: ChimeraD20Difficulty;
+  ignoreGenreConstraint?: boolean;
+}
+
+function buildTagContextFromRecipe(
+  recipe: ChimeraRecipe,
+  options: { desiredCount?: number; excludeNorms?: Set<string>; tagDiff?: ChimeraD20Difficulty; ignoreGenreConstraint?: boolean } = {}
+): ChimeraTagDrawContext {
+  const genres = (recipe.genres || [])
+    .map((name) => CHIMERA_GENRES.find((g) => g.name === name))
+    .filter((g): g is GenreDef => Boolean(g));
+  const fallbackGenres = genres.length > 0 ? genres : [CHIMERA_GENRES[0], CHIMERA_GENRES[1]];
+  const blockIsoCodes = Array.from(
+    new Set([...(recipe.blockIsoCodes || []), ...(recipe.extraBlockIsoCodes || [])].map((c) => String(c || '').toUpperCase()).filter(Boolean))
+  );
+
+  return {
+    genres: fallbackGenres,
+    minYear: Number(recipe.minYear || 1920),
+    maxYear: Number(recipe.maxYear || new Date().getFullYear()),
+    targetYear: Number(recipe.targetYear || recipe.maxYear || 2000),
+    blockIsoCodes,
+    desiredCount: options.desiredCount,
+    excludeNorms: options.excludeNorms,
+    tagDiff: options.tagDiff,
+    ignoreGenreConstraint: options.ignoreGenreConstraint,
+  };
+}
+
+function weightedShuffleCandidates<T extends { weight: number }>(items: T[]): T[] {
+  const remaining = [...items];
+  const result: T[] = [];
+  while (remaining.length > 0) {
+    const picked = pickWeighted(remaining, (item) => item.weight);
+    result.push(picked);
+    const idx = remaining.indexOf(picked);
+    if (idx >= 0) remaining.splice(idx, 1);
+  }
+  return result;
+}
+
+export async function loadAvailableThemeTags(
+  ctxOrG1: ChimeraTagDrawContext | GenreDef,
+  legacyG2?: GenreDef,
+  legacyMinYear?: number,
+  legacyDesiredCount = CHIMERA_TAGS_PER_RECIPE,
+  legacyExcludeNorms: Set<string> = new Set(),
+  legacyTagDiff: ChimeraD20Difficulty = 'balanced'
 ): Promise<string[]> {
+  const ctx: ChimeraTagDrawContext =
+    'genres' in ctxOrG1
+      ? ctxOrG1
+      : {
+          genres: [ctxOrG1, legacyG2 || CHIMERA_GENRES[1]],
+          minYear: Number(legacyMinYear || 1920),
+          maxYear: Number(legacyMinYear || 2000) + 10,
+          targetYear: Number(legacyMinYear || 2000),
+          blockIsoCodes: [],
+          desiredCount: legacyDesiredCount,
+          excludeNorms: legacyExcludeNorms,
+          tagDiff: legacyTagDiff,
+        };
+
+  const desiredCount = ctx.desiredCount ?? CHIMERA_TAGS_PER_RECIPE;
+  const excludeNorms = ctx.excludeNorms || new Set<string>();
+  const tagDiff = ctx.tagDiff || 'balanced';
+
   const dbRes = await query(`
-    SELECT ut.name, COUNT(mt.movie_id)::int AS movie_count
+    SELECT ut.name, COUNT(DISTINCT mt.movie_id)::int AS movie_count
     FROM user_tags ut
     LEFT JOIN movie_tags mt ON mt.tag_id = ut.id
-    GROUP BY ut.name
+    GROUP BY ut.id, ut.name
     ORDER BY ut.name ASC
   `).catch(() => ({ rows: [] as any[] }));
 
-  const curatedMap = new Map<
-    string,
-    { clusters: Array<GenreDef['cluster'] | 'any'>; difficulty: 'easy' | 'medium' | 'hard' }
-  >(CURATED_CHIMERA_TAGS.map((t) => [normalizeText(t.name), { clusters: t.clusters, difficulty: t.difficulty }]));
+  const hasLiveDb = (dbRes.rows || []).length > 0;
+  const dbCountByNorm = new Map<string, number>();
+  for (const r of dbRes.rows || []) {
+    dbCountByNorm.set(normalizeText(r.name), Number(r.movie_count || 0));
+  }
 
-  const candidates: Array<{ name: string; affinity: number; difficulty: 'easy' | 'medium' | 'hard' }> = [];
+  const curatedMap = new Map<string, CuratedChimeraTagRule>(
+    CURATED_CHIMERA_TAGS.map((t) => [normalizeText(t.name), t])
+  );
+
+  const genreNames = new Set(ctx.genres.map((g) => g.name));
+  const blockIsoUpper = new Set(ctx.blockIsoCodes.map((c) => String(c || '').toUpperCase()));
+  const hasSpeculativeGenre = genreNames.has('Ficção Científica') || genreNames.has('Fantasia');
+
+  interface CandidateTag {
+    name: string;
+    matchCount: number;
+    weight: number;
+    difficulty: 'easy' | 'medium' | 'hard';
+    passesContext: boolean;
+  }
+
+  const strictCandidates: CandidateTag[] = [];
+  const relaxGenreFallbackCandidates: CandidateTag[] = [];
   const seen = new Set<string>(excludeNorms);
 
-  const considerTag = (rawName: string, movieCount = 5) => {
+  const considerTag = (rawName: string, movieCount: number) => {
     const clean = String(rawName || '').trim();
     const norm = normalizeText(clean);
     if (!norm || seen.has(norm) || EXCLUDED_CHIMERA_TAG_NORMS.has(norm)) return;
+
+    // Regra 2: tags com menos de 10 filmes no catálogo não entram no sorteio
+    if (hasLiveDb && movieCount < MIN_CHIMERA_TAG_MOVIE_COUNT) return;
+
     seen.add(norm);
     const meta = curatedMap.get(norm);
-    const clusters = meta?.clusters || ['any'];
-    const hasMatch =
-      clusters.includes('any') || clusters.includes(g1.cluster) || clusters.includes(g2.cluster);
-    if (meta && !hasMatch && minYear < 1970) {
-      return; // Evita tags incompatíveis em épocas clássicas (ex.: "Baseado em Anime" em 1945)
+
+    // Travas de época e região valem sempre (evita animes nos anos 40, Marvel fora dos EUA/pós-2000, etc.)
+    if (meta?.minMaxYear && ctx.maxYear < meta.minMaxYear) return;
+    if (meta?.maxMinYear && ctx.minYear > meta.maxMinYear) return;
+    if (meta?.requiresTargetMinYear && (ctx.targetYear < meta.requiresTargetMinYear || ctx.maxYear < meta.requiresTargetMinYear)) {
+      return;
+    }
+    if (meta?.requiresCountriesAny && meta.requiresCountriesAny.length > 0) {
+      const hasCountry = meta.requiresCountriesAny.some((iso) => blockIsoUpper.has(iso.toUpperCase()));
+      if (!hasCountry) return;
+    }
+    if (meta?.excludedGenres && !hasSpeculativeGenre) {
+      if (meta.excludedGenres.some((eg) => genreNames.has(eg))) return;
     }
 
-    // Dificuldade real: respeita curadoria explícita + contagem real no catálogo
-    let tier: 'easy' | 'medium' | 'hard' = meta?.difficulty || (movieCount <= 4 ? 'hard' : movieCount <= 12 ? 'medium' : 'easy');
-    if (!meta && movieCount <= 5) tier = 'hard';
-    if (!meta && movieCount >= 18) tier = 'easy';
+    const compat = meta?.compatibleGenres || ['any'];
+    const isAnyGenre = compat.includes('any');
+    const matchCount = isAnyGenre
+      ? ctx.genres.length
+      : compat.filter((cg) => genreNames.has(cg)).length;
 
-    candidates.push({
+    const difficulty: 'easy' | 'medium' | 'hard' =
+      movieCount >= 25 ? 'easy' : movieCount >= 15 ? 'medium' : 'hard';
+
+    const weightBase = meta?.extraPoolWeight ?? 1;
+    const genreBoost = matchCount >= 2 ? 2.2 : matchCount === 1 ? 1.0 : 0.4;
+    const candidate: CandidateTag = {
       name: clean,
-      affinity: hasMatch ? 3 : 1,
-      difficulty: tier,
-    });
+      matchCount,
+      weight: weightBase * genreBoost,
+      difficulty,
+      passesContext: matchCount >= 1 || Boolean(ctx.ignoreGenreConstraint),
+    };
+
+    if (candidate.passesContext) {
+      strictCandidates.push(candidate);
+    } else {
+      relaxGenreFallbackCandidates.push(candidate);
+    }
   };
 
-  for (const r of dbRes.rows || []) considerTag(r.name, Number(r.movie_count || 0));
-  for (const c of CURATED_CHIMERA_TAGS) considerTag(c.name, 5);
-
-  const hardPool = shuffleArr(candidates.filter((c) => c.difficulty === 'hard'));
-  const medPool = shuffleArr(candidates.filter((c) => c.difficulty === 'medium'));
-  const easyPool = shuffleArr(candidates.filter((c) => c.difficulty === 'easy'));
-
-  let ordered: typeof candidates = [];
-  if (tagDiff === 'nightmare') {
-    ordered = [...hardPool, ...medPool, ...easyPool];
-  } else if (tagDiff === 'hard') {
-    ordered = [...hardPool.slice(0, 3), ...medPool.slice(0, 3), ...hardPool.slice(3), ...medPool.slice(3), ...easyPool];
-  } else if (tagDiff === 'blessed') {
-    ordered = [...easyPool, ...medPool, ...hardPool];
-  } else {
-    ordered = [...medPool.slice(0, 3), ...easyPool.slice(0, 2), ...hardPool.slice(0, 2), ...medPool.slice(3), ...easyPool.slice(2), ...hardPool.slice(2)];
+  for (const r of dbRes.rows || []) {
+    considerTag(r.name, Number(r.movie_count || 0));
+  }
+  if (!hasLiveDb) {
+    for (const c of CURATED_CHIMERA_TAGS) {
+      considerTag(c.name, c.difficulty === 'easy' ? 30 : c.difficulty === 'medium' ? 18 : 11);
+    }
   }
 
+  const orderByDifficulty = (pool: CandidateTag[]): CandidateTag[] => {
+    const hardPool = weightedShuffleCandidates(pool.filter((c) => c.difficulty === 'hard'));
+    const medPool = weightedShuffleCandidates(pool.filter((c) => c.difficulty === 'medium'));
+    const easyPool = weightedShuffleCandidates(pool.filter((c) => c.difficulty === 'easy'));
+
+    if (tagDiff === 'nightmare') {
+      return [...hardPool, ...medPool, ...easyPool];
+    }
+    if (tagDiff === 'hard') {
+      return [...hardPool.slice(0, 3), ...medPool.slice(0, 3), ...hardPool.slice(3), ...medPool.slice(3), ...easyPool];
+    }
+    if (tagDiff === 'blessed') {
+      return [...easyPool, ...medPool, ...hardPool];
+    }
+    return [...medPool.slice(0, 3), ...easyPool.slice(0, 2), ...hardPool.slice(0, 2), ...medPool.slice(3), ...easyPool.slice(2), ...hardPool.slice(2)];
+  };
+
   const picked: string[] = [];
-  for (const item of ordered) {
+  for (const item of orderByDifficulty(strictCandidates)) {
     if (!picked.includes(item.name)) picked.push(item.name);
     if (picked.length === desiredCount) break;
   }
+
   if (picked.length < desiredCount) {
-    for (const c of shuffleArr(CURATED_CHIMERA_TAGS)) {
-      if (picked.length >= desiredCount) break;
-      const norm = normalizeText(c.name);
-      if (!excludeNorms.has(norm) && !picked.some((p) => normalizeText(p) === norm)) {
-        picked.push(c.name);
-      }
+    for (const item of orderByDifficulty(relaxGenreFallbackCandidates)) {
+      if (!picked.includes(item.name)) picked.push(item.name);
+      if (picked.length === desiredCount) break;
     }
   }
+
   return picked;
 }
 
@@ -1878,14 +2030,16 @@ export async function forgeChimeraContract(
       continue;
     }
 
-    const tags = await loadAvailableThemeTags(
-      g1,
-      g2,
+    const tags = await loadAvailableThemeTags({
+      genres: [g1, g2],
       minYear,
-      CHIMERA_TAGS_PER_RECIPE,
-      new Set(),
-      tagDiff.tier
-    );
+      maxYear,
+      targetYear,
+      blockIsoCodes: block.countries.map((c) => c.iso.toUpperCase()),
+      desiredCount: CHIMERA_TAGS_PER_RECIPE,
+      excludeNorms: new Set(),
+      tagDiff: tagDiff.tier,
+    });
     const jackpotTag = tags[0];
 
     const baseGenreXp = 15;
@@ -2219,9 +2373,15 @@ export function evaluateMovieAgainstChimera(
   let baseTagOk = false;
   let tagJackpotMultiplier = 0;
   if (!sac.has('tag')) {
-    const movieTagNorms = new Set((movie.tags || []).map((t) => normalizeText(t)).filter(Boolean));
+    const movieTagNorms = new Set(
+      (movie.tags || [])
+        .map((t) => normalizeText(t))
+        .filter(Boolean)
+        .flatMap((n) => expandTagNormEquivalents(n))
+    );
     for (const targetTag of recipe.tags || []) {
-      if (movieTagNorms.has(normalizeText(targetTag))) {
+      const targetEqs = expandTagNormEquivalents(normalizeText(targetTag));
+      if (targetEqs.some((eq) => movieTagNorms.has(eq))) {
         matchedTags.push(targetTag);
       }
     }
@@ -2236,7 +2396,9 @@ export function evaluateMovieAgainstChimera(
       const jackpotTagNormList = Array.from(
         new Set([recipe.jackpotTag, ...(recipe.extraJackpotTags || [])].map((t) => normalizeText(t)).filter(Boolean))
       );
-      const goldTagsHitCount = jackpotTagNormList.filter((tNorm) => movieTagNorms.has(tNorm)).length;
+      const goldTagsHitCount = jackpotTagNormList.filter((tNorm) =>
+        expandTagNormEquivalents(tNorm).some((eq) => movieTagNorms.has(eq))
+      ).length;
       tagJackpotMultiplier = cursedPillars.has('tag')
         ? 0
         : recipe.stackableTagJackpots
@@ -2770,10 +2932,10 @@ export async function pickChimeraFateRune(
     }
 
     case 'extra_two_tags': {
-      const g1Obj = CHIMERA_GENRES.find((g) => g.name === recipe.genres[0]) || CHIMERA_GENRES[0];
-      const g2Obj = CHIMERA_GENRES.find((g) => g.name === recipe.genres[1]) || CHIMERA_GENRES[1];
       const excl = new Set((recipe.tags || []).map((t) => normalizeText(t)));
-      const bonusTags = await loadAvailableThemeTags(g1Obj, g2Obj, recipe.minYear, 2, excl);
+      const bonusTags = await loadAvailableThemeTags(
+        buildTagContextFromRecipe(updatedRecipe, { desiredCount: 2, excludeNorms: excl, tagDiff: 'balanced' })
+      );
       updatedRecipe.tags = [...(recipe.tags || []), ...bonusTags];
       break;
     }
@@ -2986,10 +3148,10 @@ export async function pickChimeraFateRune(
     }
 
     case 'tag_supernova': {
-      const g1Obj = CHIMERA_GENRES.find((g) => g.name === recipe.genres[0]) || CHIMERA_GENRES[0];
-      const g2Obj = CHIMERA_GENRES.find((g) => g.name === recipe.genres[1]) || CHIMERA_GENRES[1];
       const excl = new Set((recipe.tags || []).map((t) => normalizeText(t)));
-      const newTags = await loadAvailableThemeTags(g1Obj, g2Obj, recipe.minYear, 10, excl, 'balanced');
+      const newTags = await loadAvailableThemeTags(
+        buildTagContextFromRecipe(updatedRecipe, { desiredCount: 10, excludeNorms: excl, tagDiff: 'balanced' })
+      );
       updatedRecipe.tags = [...(recipe.tags || []), ...newTags];
       const promotedGold = newTags.slice(0, 2);
       updatedRecipe.extraJackpotTags = Array.from(
@@ -3168,10 +3330,15 @@ export async function pickChimeraFateRune(
         (p) => p !== 'genre'
       );
 
-      const g1Obj = CHIMERA_GENRES.find((g) => g.name === recipe.genres?.[0]) || CHIMERA_GENRES[0];
-      const g2Obj = CHIMERA_GENRES.find((g) => g.name === recipe.genres?.[1]) || CHIMERA_GENRES[1];
       const excl = new Set((updatedRecipe.tags || []).map((t) => normalizeText(t)));
-      const chaosTags = await loadAvailableThemeTags(g1Obj, g2Obj, recipe.minYear, 10, excl, 'balanced');
+      const chaosTags = await loadAvailableThemeTags(
+        buildTagContextFromRecipe(updatedRecipe, {
+          desiredCount: 10,
+          excludeNorms: excl,
+          tagDiff: 'balanced',
+          ignoreGenreConstraint: true,
+        })
+      );
       updatedRecipe.tags = [...(updatedRecipe.tags || []), ...chaosTags];
       updatedRecipe.minTagsRequired = Math.max(Number(updatedRecipe.minTagsRequired || 1), 3);
       updatedRecipe.flatRuneBonusXp = Number(updatedRecipe.flatRuneBonusXp || 0) + 45;
@@ -3517,12 +3684,22 @@ export async function applyChimeraPillarAction(
       updated.genreIds = [g1.id, g2.id, ...preservedIds];
       updated.d20Rolls.genre = newRoll;
     } else if (pillar === 'tag') {
-      const g1Obj = CHIMERA_GENRES.find((g) => g.name === recipe.genres[0]) || CHIMERA_GENRES[0];
-      const g2Obj = CHIMERA_GENRES.find((g) => g.name === recipe.genres[1]) || CHIMERA_GENRES[1];
       const excl = new Set((recipe.tags || []).map((t) => normalizeText(t)));
-      let freshTags = await loadAvailableThemeTags(g1Obj, g2Obj, recipe.minYear, CHIMERA_TAGS_PER_RECIPE, excl, diff.tier);
+      let freshTags = await loadAvailableThemeTags(
+        buildTagContextFromRecipe(updated, {
+          desiredCount: CHIMERA_TAGS_PER_RECIPE,
+          excludeNorms: excl,
+          tagDiff: diff.tier,
+        })
+      );
       if (freshTags.length < CHIMERA_TAGS_PER_RECIPE) {
-        freshTags = await loadAvailableThemeTags(g1Obj, g2Obj, recipe.minYear, CHIMERA_TAGS_PER_RECIPE, new Set(), diff.tier);
+        freshTags = await loadAvailableThemeTags(
+          buildTagContextFromRecipe(updated, {
+            desiredCount: CHIMERA_TAGS_PER_RECIPE,
+            excludeNorms: new Set(),
+            tagDiff: diff.tier,
+          })
+        );
       }
       const preservedExtras = (recipe.tags || [])
         .slice(CHIMERA_TAGS_PER_RECIPE)
@@ -4001,10 +4178,10 @@ function mapChimeraRow(r: any): ChimeraContract {
 }
 
 async function appendExtraTagsToRecipe(recipe: ChimeraRecipe, count: number): Promise<string[]> {
-  const g1Obj = CHIMERA_GENRES.find((g) => g.name === recipe.genres?.[0]) || CHIMERA_GENRES[0];
-  const g2Obj = CHIMERA_GENRES.find((g) => g.name === recipe.genres?.[1]) || CHIMERA_GENRES[1];
   const excl = new Set((recipe.tags || []).map((t) => normalizeText(t)));
-  const added = await loadAvailableThemeTags(g1Obj, g2Obj, recipe.minYear, count, excl, 'balanced');
+  const added = await loadAvailableThemeTags(
+    buildTagContextFromRecipe(recipe, { desiredCount: count, excludeNorms: excl, tagDiff: 'balanced' })
+  );
   recipe.tags = Array.from(new Set([...(recipe.tags || []), ...added]));
   return added;
 }

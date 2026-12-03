@@ -194,7 +194,7 @@ function resolveMagnetoReaction({ type, payload = {}, profile, seed = 0 }) {
     const hasSuperPower = hasTag('super poder') || hasTag('superpoder');
     const hasMarvel = hasTag('marvel');
     const hasVillainOrDystopia =
-      hasTag('vilao') || hasTag('dystopia') || hasTag('distopia') || hasTag('viagem no tempo');
+      hasTag('vilao') || hasTag('dystopia') || hasTag('distopia') || hasTag('dystopia/apocalipse') || hasTag('viagem no tempo');
     const hasGermanyOrPoland = countries.some(
       (c) => c.includes('alemanha') || c.includes('germany') || c.includes('polonia') || c.includes('poland')
     );

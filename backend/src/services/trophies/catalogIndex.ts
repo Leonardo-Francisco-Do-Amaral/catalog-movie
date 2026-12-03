@@ -173,6 +173,15 @@ export function cleanTag(str: string | null | undefined): string {
   if (s === 'stephen king' || s === 'sk') return 'sk';
   if (s === 'top 250' || s === 'top250') return 'top250';
   if (
+    s === 'dystopia' ||
+    s === 'distopia' ||
+    s === 'dystopia/apocalipse' ||
+    s === 'distopia/apocalipse'
+  ) {
+    return 'dystopia';
+  }
+  if (s === 'invocaverso' || s === 'invocaversus') return 'invocaversus';
+  if (
     s.includes('super hero') ||
     s.includes('superhero') ||
     s === 'heroi' ||

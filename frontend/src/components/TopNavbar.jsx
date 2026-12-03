@@ -104,7 +104,6 @@ export default function TopNavbar({
   walkOfFamePackCount = 0,
   chimeraReadyCount = 0,
   guildReadyCount = 0,
-  modeSwitcher = null,
   onLockApp = null
 }) {
   const [openDropdown, setOpenDropdown] = useState(null);
@@ -518,7 +517,7 @@ export default function TopNavbar({
       {/* LINHA 1: Esquerda (Marca + Modo) | Centro (Busca) | Direita (XP + Ações) */}
       <div className="px-3 sm:px-6 lg:px-10 pt-2.5 pb-2 flex flex-wrap md:flex-nowrap items-center justify-between gap-2.5 sm:gap-3">
         
-        {/* Esquerda: Marca + Alternador Filmes/Séries */}
+        {/* Esquerda: Marca */}
         <div className="flex items-center gap-2.5 sm:gap-3.5 shrink-0">
           <button
             type="button"
@@ -535,8 +534,6 @@ export default function TopNavbar({
               CINE CATALOG
             </h1>
           </button>
-
-          {modeSwitcher}
         </div>
 
         {/* Centro: Barra de Pesquisa Rápida */}
@@ -718,6 +715,21 @@ export default function TopNavbar({
             }`}
           >
             📊 Estatísticas
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('retrospective');
+              setOpenDropdown(null);
+            }}
+            title="Retrospectiva Anual: Noite de Gala & Top 5 Maiores Notas"
+            className={`px-3 py-1.5 text-[10px] uppercase font-black tracking-widest rounded-lg transition-all duration-300 cursor-pointer whitespace-nowrap shrink-0 ${
+              activeTab === 'retrospective'
+                ? 'bg-gradient-to-r from-amber-400 via-rose-500 to-amber-400 text-slate-950 shadow-md shadow-rose-500/25'
+                : 'text-rose-300/90 hover:text-amber-200 hover:bg-rose-500/10'
+            }`}
+          >
+            🎞️ Retrospectiva
           </button>
           {(() => {
             const pendingCoprodCount = Number(

@@ -7,6 +7,7 @@ import {
   OMDbMovieResponse, 
   ConsolidatedMovieData 
 } from '../types';
+import { extractCuratedTagsFromTmdb } from './tagMappingService';
 
 dotenv.config();
 
@@ -390,12 +391,12 @@ export async function fetchMovieDetailsByTitle(
     console.log(`[Integration] Usando ID TMDB: ${tmdbId}`);
   }
 
-  // 2. Busca de detalhes completos no TMDB (incluindo external_ids, credits e images)
+  // 2. Busca de detalhes completos no TMDB (incluindo external_ids, credits, images e keywords)
   let tmdbDetails: TMDBMovieDetails;
   try {
     const detailsResponse = await tmdbClient.get<TMDBMovieDetails>(`/movie/${tmdbId}`, {
       params: {
-        append_to_response: 'external_ids,credits,images',
+        append_to_response: 'external_ids,credits,images,keywords',
         include_image_language: 'pt,en,null',
         language: 'pt-BR',
       },
@@ -584,6 +585,14 @@ export async function fetchMovieDetailsByTitle(
     }
   }
 
+  const tagExtraction = extractCuratedTagsFromTmdb({
+    keywords: tmdbDetails.keywords?.keywords || [],
+    genres,
+    companies: tmdbDetails.production_companies || [],
+    collectionName: tmdbDetails.belongs_to_collection?.name || null,
+    crew: tmdbDetails.credits?.crew || [],
+  });
+
   // 5. Consolidar e retornar dados
   return {
     title: tmdbDetails.title,
@@ -603,6 +612,7 @@ export async function fetchMovieDetailsByTitle(
     writers,
     studios,
     genres,
+    suggested_tags: tagExtraction.suggestedTags,
     oscar_wins: detectedOscars.wins,
     oscar_nominations: detectedOscars.nominations,
     vote_count: voteCount,

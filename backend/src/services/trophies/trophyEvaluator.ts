@@ -452,10 +452,10 @@ function evaluateCriticTribunalMovie(m: IndexedMovie, ruleKey: string): MovieMat
         : { matched: false, extraInfo: '', sortScore: 0 };
 
     case 'game_rt_lt_50_ur_gte_7000':
-      return movieHasTag(m, 'Baseado em jogo') && rt !== null && rt < 50 && ur !== null && urMillis! >= 7000
+      return movieHasTag(m, 'Baseado em Jogo') && rt !== null && rt < 50 && ur !== null && urMillis! >= 7000
         ? {
             matched: true,
-            extraInfo: `Tag Baseado em jogo | RT: ${rt}% | Minha Nota: ${fmtUr(ur)}`,
+            extraInfo: `Tag Baseado em Jogo | RT: ${rt}% | Minha Nota: ${fmtUr(ur)}`,
             sortScore: urMillis! + (100 - rt),
           }
         : { matched: false, extraInfo: '', sortScore: 0 };
@@ -522,8 +522,8 @@ function evaluateCriticTribunalMovie(m: IndexedMovie, ruleKey: string): MovieMat
       return { matched: false, extraInfo: '', sortScore: 0 };
 
     case 'sk_ur_gte_8000':
-      return movieHasTag(m, 'SK') && ur !== null && urMillis! >= 8000
-        ? { matched: true, extraInfo: `Tag SK (Stephen King) | Minha Nota: ${fmtUr(ur)}`, sortScore: urMillis! }
+      return movieHasTag(m, 'Stephen King') && ur !== null && urMillis! >= 8000
+        ? { matched: true, extraInfo: `Tag Stephen King | Minha Nota: ${fmtUr(ur)}`, sortScore: urMillis! }
         : { matched: false, extraInfo: '', sortScore: 0 };
 
     case 'oscar_acclaimed_ur_lte_6000':
@@ -565,7 +565,7 @@ function evaluateCriticTribunalMovie(m: IndexedMovie, ruleKey: string): MovieMat
         : { matched: false, extraInfo: '', sortScore: 0 };
 
     case 'final_epico_ur_gt_9000':
-      return movieHasTag(m, 'Final Epico') && ur !== null && urMillis! > 9000
+      return movieHasTag(m, 'Final Épico') && ur !== null && urMillis! > 9000
         ? { matched: true, extraInfo: `Final Épico | Minha Nota: ${fmtUr(ur)}`, sortScore: urMillis! }
         : { matched: false, extraInfo: '', sortScore: 0 };
 
@@ -631,6 +631,11 @@ function evaluateCriticTribunalMovie(m: IndexedMovie, ruleKey: string): MovieMat
     case 'oscar_winner_ur_gte_9000':
       return m.oscarWins >= 1 && ur !== null && urMillis! >= 9000
         ? { matched: true, extraInfo: `${m.oscarWins} Oscar(s) | Minha Nota: ${fmtUr(ur)}`, sortScore: urMillis! }
+        : { matched: false, extraInfo: '', sortScore: 0 };
+
+    case 'remake_rt_gte_80':
+      return movieHasTag(m, 'Remake') && rt !== null && rt >= 80
+        ? { matched: true, extraInfo: `Remake • Rotten Tomatoes: ${rt}%`, sortScore: rt }
         : { matched: false, extraInfo: '', sortScore: 0 };
 
     default:
@@ -894,7 +899,7 @@ function evaluateMultiRitualMovie(m: IndexedMovie, ruleKey: string): MovieMatchR
     case 'japao_sem_animes_games_terror_5':
       return movieHasCountryAll(m, 'jp') &&
         !movieHasTag(m, 'Baseado em Anime') &&
-        !movieHasTag(m, 'Baseado em jogo') &&
+        !movieHasTag(m, 'Baseado em Jogo') &&
         !movieHasGenre(m, 'Terror') &&
         !movieHasGenre(m, 'Animação')
         ? { matched: true, extraInfo: 'Japão (Sem Anime/Terror/Game)', sortScore: yearSeen || relYear || 0 }
@@ -906,8 +911,8 @@ function evaluateMultiRitualMovie(m: IndexedMovie, ruleKey: string): MovieMatchR
         : { matched: false, extraInfo: '', sortScore: 0 };
 
     case 'pirata_tag_crime_real_15':
-      return movieHasTag(m, 'Crime real') && (isMyFamilyCine(plat) || isYouTube(plat) || isInternet(plat))
-        ? { matched: true, extraInfo: `Tag Crime real (${plat})`, sortScore: yearSeen || 0 }
+      return movieHasTag(m, 'Crime Real') && (isMyFamilyCine(plat) || isYouTube(plat) || isInternet(plat))
+        ? { matched: true, extraInfo: `Tag Crime Real (${plat})`, sortScore: yearSeen || 0 }
         : { matched: false, extraInfo: '', sortScore: 0 };
 
     case 'midia_fisica_ur_gt_8000_15':
@@ -916,8 +921,8 @@ function evaluateMultiRitualMovie(m: IndexedMovie, ruleKey: string): MovieMatchR
         : { matched: false, extraInfo: '', sortScore: 0 };
 
     case 'pre_1960_pb_mudo_3':
-      return relYear !== null && relYear < 1960 && (movieHasTag(m, 'Preto e branco') || movieHasTag(m, 'Mudo'))
-        ? { matched: true, extraInfo: `Ano ${relYear} | Preto e branco / Mudo`, sortScore: -relYear }
+      return relYear !== null && relYear < 1960 && (movieHasTag(m, 'Preto e Branco') || movieHasTag(m, 'Mudo'))
+        ? { matched: true, extraInfo: `Ano ${relYear} | Preto e Branco / Mudo`, sortScore: -relYear }
         : { matched: false, extraInfo: '', sortScore: 0 };
 
     case 'terror_anos_80_10':
@@ -942,10 +947,10 @@ function evaluateMultiRitualMovie(m: IndexedMovie, ruleKey: string): MovieMatchR
 
     case 'minecraft_stack_64': {
       const hasMcTag =
-        movieHasTag(m, 'Baseado em jogo') ||
+        movieHasTag(m, 'Baseado em Jogo') ||
         movieHasTag(m, 'Zumbi') ||
         movieHasTag(m, 'Bruxo') ||
-        movieHasTag(m, 'Animais antropomorficos');
+        movieHasTag(m, 'Animais Antropomórficos');
       const hasMcGenre = movieHasGenre(m, 'Aventura') || movieHasGenre(m, 'Fantasia');
       return hasMcTag && hasMcGenre
         ? { matched: true, extraInfo: 'Minecraft: Tag + Aventura/Fantasia', sortScore: yearSeen || relYear || 0 }
@@ -1003,6 +1008,24 @@ function evaluateMultiRitualMovie(m: IndexedMovie, ruleKey: string): MovieMatchR
             matched: true,
             extraInfo: `Streaming Oficial (${plat}) | Minha Nota: ${fmtUr(ur)} (< 6.000)`,
             sortScore: -urMillis!,
+          }
+        : { matched: false, extraInfo: '', sortScore: 0 };
+
+    case 'halloween_drama_sem_terror_10':
+      return movieHasTag(m, 'Halloween') && movieHasGenre(m, 'Drama') && !movieHasGenre(m, 'Terror')
+        ? {
+            matched: true,
+            extraInfo: 'Halloween no Drama (sem Terror)',
+            sortScore: yearSeen || relYear || 0,
+          }
+        : { matched: false, extraInfo: '', sortScore: 0 };
+
+    case 'livro_oscar_winner_15':
+      return movieHasTag(m, 'Baseado em Livro') && m.oscarWins >= 1
+        ? {
+            matched: true,
+            extraInfo: `Baseado em Livro • ${m.oscarWins} Oscar(s)`,
+            sortScore: m.oscarWins * 1000 + (yearSeen || relYear || 0),
           }
         : { matched: false, extraInfo: '', sortScore: 0 };
 
@@ -1964,11 +1987,11 @@ function computeRuleEvaluation(
 
     case 'triple_combo_brasil': {
       const anyGenres: string[] = Array.isArray(meta.anyOfGenres) ? meta.anyOfGenres : ['Crime', 'Policial'];
-      const anyTags: string[] = Array.isArray(meta.anyOfTags) ? meta.anyOfTags : ['Crime real', 'Fatos Reais'];
+      const anyTags: string[] = Array.isArray(meta.anyOfTags) ? meta.anyOfTags : ['Crime Real', 'Fatos Reais'];
       const matches = (index.moviesByCountryAll.get('br') || []).filter(
         (m) => anyGenres.some((g) => movieHasGenre(m, g)) && anyTags.some((t) => movieHasTag(m, t))
       );
-      return finalizeMovieSlots(matches, () => 'Brasil + Crime/Policial + Crime real/Fatos Reais', 'Crime Nacional', 'br');
+      return finalizeMovieSlots(matches, () => 'Brasil + Crime/Policial + Crime Real/Fatos Reais', 'Crime Nacional', 'br');
     }
 
     case 'triple_combo_europa': {
@@ -2339,7 +2362,11 @@ function computeRuleEvaluation(
     }
 
     case 'tags_or_physical_media_count': {
-      const orTags: string[] = Array.isArray(meta.orTags) ? meta.orTags : ['Trágico', 'Emocionante'];
+      const orTags: string[] = Array.isArray(meta.orTags)
+        ? meta.orTags
+        : Array.isArray(meta.tags)
+          ? meta.tags
+          : ['Trágico', 'Emocionante'];
       const matches = index.movies.filter(
         (m) => isPhysicalMedia(m.canonicalPlatform) && orTags.some((t) => movieHasTag(m, t))
       );
@@ -2844,7 +2871,7 @@ function computeRuleEvaluation(
 
     case 'hybrid_genre_tag': {
       const genre = String(meta.genre || 'Romance');
-      const tag = String(meta.tag || 'Colegio/Escola');
+      const tag = String(meta.tag || 'Colégio/Escola');
       const matches = (index.moviesByGenre.get(cleanTag(genre)) || []).filter((m) => movieHasTag(m, tag));
       return finalizeMovieSlots(matches, () => `${genre} + ${tag}`, `${genre} com tag ${tag}`);
     }
@@ -2891,7 +2918,7 @@ function computeRuleEvaluation(
         : ['disney', 'pixar', 'walt disney', 'buena vista'];
       const anyTags: string[] = Array.isArray(meta.anyOfTags)
         ? meta.anyOfTags
-        : ['Emocionante', 'Animais antropomorficos'];
+        : ['Emocionante', 'Animais Antropomórficos'];
       const matches = (index.moviesByGenre.get(cleanTag('Animação')) || []).filter(
         (m) => movieHasAnyPattern(m.companies, patterns) && anyTags.some((t) => movieHasTag(m, t))
       );
@@ -2899,7 +2926,7 @@ function computeRuleEvaluation(
     }
 
     case 'hybrid_sk_oscar': {
-      const matches = (index.moviesByTag.get(cleanTag('SK')) || []).filter(
+      const matches = (index.moviesByTag.get(cleanTag('Stephen King')) || []).filter(
         (m) => m.oscarNoms >= 1 || m.oscarWins >= 1
       );
       return finalizeMovieSlots(
@@ -3058,8 +3085,8 @@ function computeRuleEvaluation(
         {
           id: 'track_01_abc',
           name: 'Faixa 01: [ABC] (1970) — The Jackson 5',
-          ruleDesc: '1970 + tag "Colegio/Escola" ou "Em Família"',
-          match: (m) => m.releaseYear === 1970 && (movieHasTag(m, 'Colegio/Escola') || movieHasTag(m, 'Em Família')),
+          ruleDesc: '1970 + tag "Colégio/Escola" ou "Em Família"',
+          match: (m) => m.releaseYear === 1970 && (movieHasTag(m, 'Colégio/Escola') || movieHasTag(m, 'Em Família')),
         },
         {
           id: 'track_02_beat_it',
@@ -3088,16 +3115,16 @@ function computeRuleEvaluation(
         {
           id: 'track_06_smooth_criminal',
           name: 'Faixa 06: [Smooth Criminal] (1988)',
-          ruleDesc: '1988 + tag "Crime real" ou gênero "Policial"/"Crime"',
+          ruleDesc: '1988 + tag "Crime Real" ou gênero "Policial"/"Crime"',
           match: (m) =>
             m.releaseYear === 1988 &&
-            (movieHasTag(m, 'Crime real') || movieHasGenre(m, 'Policial') || movieHasGenre(m, 'Crime')),
+            (movieHasTag(m, 'Crime Real') || movieHasGenre(m, 'Policial') || movieHasGenre(m, 'Crime')),
         },
         {
           id: 'track_07_black_or_white',
           name: 'Faixa 07: [Black or White] (1991)',
-          ruleDesc: '1991 + tag "Preto e branco" ou "Em Família"',
-          match: (m) => m.releaseYear === 1991 && (movieHasTag(m, 'Preto e branco') || movieHasTag(m, 'Em Família')),
+          ruleDesc: '1991 + tag "Preto e Branco" ou "Em Família"',
+          match: (m) => m.releaseYear === 1991 && (movieHasTag(m, 'Preto e Branco') || movieHasTag(m, 'Em Família')),
         },
         {
           id: 'track_08_heal_the_world',
@@ -3218,7 +3245,7 @@ function computeRuleEvaluation(
             m.releaseYear !== null &&
             m.releaseYear >= 1920 &&
             m.releaseYear <= 1940 &&
-            movieHasTag(m, 'Colegio/Escola') &&
+            movieHasTag(m, 'Colégio/Escola') &&
             movieHasTag(m, 'Personagem LGBT'),
         },
         {

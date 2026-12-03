@@ -47,6 +47,70 @@ const DEFAULT_PLATFORMS = [
   'Youtube'
 ];
 
+const DEFAULT_API_THEMATIC_TAGS = [
+  'Personagem LGBT',
+  'Super Poder',
+  'Demônio',
+  'Aliens',
+  'Bruxo',
+  'Vampiro',
+  'Fantasma',
+  'Viagem no Tempo',
+  'Zumbi',
+  'Lobisomem',
+  'Dragão',
+  'Natal',
+  'Halloween',
+  'Dystopia/Apocalipse',
+  'Robô',
+  'Espaço',
+  'Multiverso',
+  'Animais Antropomórficos',
+  'Colégio/Escola',
+  'Sequestro',
+  'Serial Killer',
+  'Vírus / Epidemia',
+  'Fatos Reais',
+  'Crime Real',
+  'Baseado em Anime',
+  'Baseado em Jogo',
+  'Baseado em Livro',
+  'Paródia',
+  'Remake',
+  'Preto e Branco',
+  'Mudo',
+  'Marvel',
+  'DC',
+  'X-Men',
+  'Stephen King',
+  'Invocaverso',
+  'Coletânea',
+  'Religião',
+  'Preconceito',
+];
+
+const DEFAULT_PERSONAL_TAGS = [
+  'Emocionante',
+  'Final Épico',
+  'Trágico',
+  'Em Família',
+  'Repetido',
+  'TOP250',
+  'Gore',
+  'Vilão',
+  'Criança Malvada',
+  'Abuso Familiar',
+];
+
+const normalizeTagKey = (val) =>
+  String(val || '')
+    .trim()
+    .replace(/^["']|["']$/g, '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
+
 const ALL_REFERENCE_COUNTRIES = [
   ...UN_COUNTRIES_195.map((c) => ({ name: c.name, code: c.code })),
   ...HISTORICAL_TERRITORIES.map((t) => ({ name: t.name, code: t.flagCode })),
@@ -58,6 +122,7 @@ export default function MovieFormModal({
   movie,
   onSave,
   allTags = [],
+  tagTaxonomy = null,
   allPlatforms = [],
   initialSearchQuery = '',
   initialReleaseYear = '',
@@ -99,7 +164,7 @@ export default function MovieFormModal({
     // Visualização (movie_views)
     view_id: null,
     user_rating: '',
-    month_seen: '',
+    month_seen: new Date().getMonth() + 1,
     year_seen: new Date().getFullYear(),
     audio_type: 'Dublado',
     platform: '',
@@ -143,6 +208,8 @@ export default function MovieFormModal({
   const [newTagInput, setNewTagInput] = useState('');
   const [countrySearchQuery, setCountrySearchQuery] = useState('');
   const [tagSearchQuery, setTagSearchQuery] = useState('');
+  const [apiSuggestedTags, setApiSuggestedTags] = useState([]);
+  const autoSuggestedTagsRef = useRef([]);
 
   // Carrega países ativos ao abrir
   const loadActiveCountries = async () => {
@@ -194,6 +261,54 @@ export default function MovieFormModal({
     return Array.from(map.values());
   }, [allPlatforms, savedCustomPlatforms, formData.platform]);
 
+  const { apiTagOptions, personalTagOptions } = useMemo(() => {
+    const apiSource =
+      Array.isArray(tagTaxonomy?.api) && tagTaxonomy.api.length > 0
+        ? tagTaxonomy.api
+        : DEFAULT_API_THEMATIC_TAGS;
+    const personalSource =
+      Array.isArray(tagTaxonomy?.personal) && tagTaxonomy.personal.length > 0
+        ? tagTaxonomy.personal
+        : DEFAULT_PERSONAL_TAGS;
+
+    const apiKeySet = new Set([
+      ...apiSource.map(normalizeTagKey),
+      ...apiSuggestedTags.map(normalizeTagKey),
+    ]);
+
+    const seenByKey = new Map();
+    const registerTag = (raw) => {
+      const clean = String(raw || '').trim();
+      if (!clean) return;
+      const key = normalizeTagKey(clean);
+      if (!seenByKey.has(key)) {
+        seenByKey.set(key, clean);
+      }
+    };
+
+    // Prioriza nomes canônicos da taxonomia / banco
+    apiSource.forEach(registerTag);
+    personalSource.forEach(registerTag);
+    (allTags || []).forEach(registerTag);
+    (apiSuggestedTags || []).forEach(registerTag);
+    (formData.tags || []).forEach(registerTag);
+
+    const apiList = [];
+    const personalList = [];
+    seenByKey.forEach((label, key) => {
+      if (apiKeySet.has(key)) {
+        apiList.push(label);
+      } else {
+        personalList.push(label);
+      }
+    });
+
+    apiList.sort((a, b) => a.localeCompare(b, 'pt'));
+    personalList.sort((a, b) => a.localeCompare(b, 'pt'));
+
+    return { apiTagOptions: apiList, personalTagOptions: personalList };
+  }, [tagTaxonomy, allTags, apiSuggestedTags, formData.tags]);
+
   // Sincronizar dados ao abrir/trocar de filme (Modo Edição)
   useEffect(() => {
     let cancelled = false;
@@ -207,6 +322,8 @@ export default function MovieFormModal({
       setCustomPlatformInput('');
       setIsSynopsisOpen(false);
       setIsGhostMode(false);
+      setApiSuggestedTags([]);
+      autoSuggestedTagsRef.current = [];
 
       if (movie) {
         setFormData({
@@ -275,6 +392,7 @@ export default function MovieFormModal({
         }
       } else {
         // Modo de Cadastro Limpo
+        const now = new Date();
         setAvailablePosters([]);
         setFormData({
           title: '',
@@ -301,8 +419,8 @@ export default function MovieFormModal({
           tags: [],
           view_id: null,
           user_rating: '',
-          month_seen: '',
-          year_seen: new Date().getFullYear(),
+          month_seen: now.getMonth() + 1,
+          year_seen: now.getFullYear(),
           audio_type: 'Dublado',
           platform: '',
           review_notes: ''
@@ -359,30 +477,50 @@ export default function MovieFormModal({
         setAvailablePosters(apiPosters);
         setIsPosterGalleryOpen(false);
 
-        setFormData(prev => ({
-          ...prev,
-          tmdb_id: d.tmdb_id,
-          imdb_id: d.imdb_id || '',
-          title: d.title || '',
-          original_title: d.original_title || '',
-          release_year: d.release_year || '',
-          release_date: d.raw_api_data?.tmdb?.release_date || prev.release_date || '',
-          runtime: d.runtime || '',
-          synopsis: d.synopsis || '',
-          poster_url: d.poster_url || (apiPosters[0]?.url || ''),
-          imdb_rating: d.imdb_rating || '',
-          metacritic_score: d.metacritic_score || '',
-          rotten_tomatoes_score: d.rotten_tomatoes_score || '',
-          oscar_wins: d.oscar_wins || (isEditMode ? prev.oscar_wins : 0) || 0,
-          oscar_nominations: d.oscar_nominations || (isEditMode ? prev.oscar_nominations : 0) || 0,
-          vote_count: d.vote_count || 0,
-          countries: d.countries && d.countries.length > 0 ? d.countries : (isEditMode ? prev.countries : []),
-          genres: d.genres ? d.genres.join(', ') : '',
-          directors: d.directors ? d.directors.join(', ') : '',
-          writers: d.writers ? d.writers.join(', ') : '',
-          studios: d.studios ? d.studios.join(', ') : '',
-          distributor: d.distributor || (isEditMode ? prev.distributor : '') || ''
-        }));
+        const suggested = Array.isArray(d.suggested_tags) ? d.suggested_tags : [];
+        setApiSuggestedTags(suggested);
+
+        setFormData(prev => {
+          let nextTags = prev.tags || [];
+          if (!isEditMode) {
+            const prevAutoKeys = new Set(autoSuggestedTagsRef.current.map(normalizeTagKey));
+            const keptManualTags = nextTags.filter((t) => !prevAutoKeys.has(normalizeTagKey(t)));
+            const merged = [...keptManualTags];
+            for (const sTag of suggested) {
+              if (!merged.some((t) => normalizeTagKey(t) === normalizeTagKey(sTag))) {
+                merged.push(sTag);
+              }
+            }
+            nextTags = merged;
+            autoSuggestedTagsRef.current = suggested;
+          }
+
+          return {
+            ...prev,
+            tmdb_id: d.tmdb_id,
+            imdb_id: d.imdb_id || '',
+            title: d.title || '',
+            original_title: d.original_title || '',
+            release_year: d.release_year || '',
+            release_date: d.raw_api_data?.tmdb?.release_date || prev.release_date || '',
+            runtime: d.runtime || '',
+            synopsis: d.synopsis || '',
+            poster_url: d.poster_url || (apiPosters[0]?.url || ''),
+            imdb_rating: d.imdb_rating || '',
+            metacritic_score: d.metacritic_score || '',
+            rotten_tomatoes_score: d.rotten_tomatoes_score || '',
+            oscar_wins: d.oscar_wins || (isEditMode ? prev.oscar_wins : 0) || 0,
+            oscar_nominations: d.oscar_nominations || (isEditMode ? prev.oscar_nominations : 0) || 0,
+            vote_count: d.vote_count || 0,
+            countries: d.countries && d.countries.length > 0 ? d.countries : (isEditMode ? prev.countries : []),
+            genres: d.genres ? d.genres.join(', ') : '',
+            directors: d.directors ? d.directors.join(', ') : '',
+            writers: d.writers ? d.writers.join(', ') : '',
+            studios: d.studios ? d.studios.join(', ') : '',
+            distributor: d.distributor || (isEditMode ? prev.distributor : '') || '',
+            tags: nextTags,
+          };
+        });
       }
     } catch (err) {
       console.error('Erro ao obter detalhes técnicos:', err);
@@ -398,10 +536,12 @@ export default function MovieFormModal({
 
   // Alterna tag selecionada
   const toggleTag = (tagName) => {
+    const targetKey = normalizeTagKey(tagName);
     setFormData(prev => {
-      const tags = prev.tags.includes(tagName)
-        ? prev.tags.filter(t => t !== tagName)
-        : [...prev.tags, tagName];
+      const hasTag = (prev.tags || []).some(t => normalizeTagKey(t) === targetKey);
+      const tags = hasTag
+        ? (prev.tags || []).filter(t => normalizeTagKey(t) !== targetKey)
+        : [...(prev.tags || []), tagName];
       return { ...prev, tags };
     });
   };
@@ -440,9 +580,14 @@ export default function MovieFormModal({
   const handleAddCustomTag = (e) => {
     e.preventDefault();
     if (newTagInput.trim()) {
-      const tag = newTagInput.trim();
-      if (!formData.tags.includes(tag)) {
-        setFormData(prev => ({ ...prev, tags: [...prev.tags, tag] }));
+      const rawTag = newTagInput.trim();
+      const targetKey = normalizeTagKey(rawTag);
+      const canonicalExisting = [...apiTagOptions, ...personalTagOptions].find(
+        (t) => normalizeTagKey(t) === targetKey
+      );
+      const tagToAdd = canonicalExisting || rawTag;
+      if (!formData.tags.some((t) => normalizeTagKey(t) === targetKey)) {
+        setFormData(prev => ({ ...prev, tags: [...prev.tags, tagToAdd] }));
       }
       setNewTagInput('');
     }
@@ -1682,64 +1827,123 @@ export default function MovieFormModal({
                   </div>
                 </div>
 
-                {/* Grid Aberto de Tags (Sem scroll interno para exibir tudo de uma vez no espaço livre) */}
-                <div className="flex flex-wrap gap-1.5 border border-zinc-800/40 p-3 rounded-xl bg-zinc-950/20">
-                  {(() => {
-                    const allUniqueTags = Array.from(new Set([...formData.tags, ...allTags])).sort((a, b) => a.localeCompare(b, 'pt'));
-                    if (allUniqueTags.length === 0) {
-                      return (
-                        <span className="text-[10px] text-zinc-600 italic">Digite e adicione tags customizadas acima...</span>
-                      );
-                    }
-
-                    const cleanTagSearch = tagSearchQuery.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
-                    const filteredTags = cleanTagSearch
-                      ? allUniqueTags.filter((t) =>
+                {/* Blocos Separados: Tags da API (Temáticas) vs Tags Pessoais */}
+                {(() => {
+                  const cleanTagSearch = tagSearchQuery.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+                  const filterList = (list) =>
+                    cleanTagSearch
+                      ? list.filter((t) =>
                           t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(cleanTagSearch)
                         )
-                      : allUniqueTags;
+                      : list;
 
-                    if (filteredTags.length === 0) {
-                      return (
-                        <div className="w-full flex items-center justify-between text-[11px] text-zinc-500 py-1">
-                          <span>Nenhuma tag encontrada para &quot;{tagSearchQuery}&quot;</span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const tagToAdd = tagSearchQuery.trim();
-                              if (tagToAdd && !formData.tags.includes(tagToAdd)) {
-                                setFormData((prev) => ({ ...prev, tags: [...prev.tags, tagToAdd] }));
-                              }
-                              setTagSearchQuery('');
-                            }}
-                            className="text-[10px] font-bold text-amber-400 hover:text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 px-2 py-0.5 rounded border border-amber-500/30 transition-colors cursor-pointer"
-                          >
-                            + Adicionar &quot;{tagSearchQuery}&quot;
-                          </button>
-                        </div>
-                      );
-                    }
+                  const filteredApiTags = filterList(apiTagOptions);
+                  const filteredPersonalTags = filterList(personalTagOptions);
+                  const selectedKeySet = new Set((formData.tags || []).map(normalizeTagKey));
+                  const apiSuggestedKeySet = new Set((apiSuggestedTags || []).map(normalizeTagKey));
 
-                    return filteredTags.map((tag) => {
-                      const isSelected = formData.tags.includes(tag);
-                      return (
-                        <button
-                          key={tag}
-                          type="button"
-                          onClick={() => toggleTag(tag)}
-                          className={`text-[10px] font-bold px-2.5 py-1 rounded border uppercase tracking-wider transition-all duration-200 flex items-center gap-1.5 cursor-pointer ${
-                            isSelected
-                              ? 'bg-amber-500/10 text-amber-400 border-amber-500/30 ring-1 ring-amber-500/20'
+                  if (filteredApiTags.length === 0 && filteredPersonalTags.length === 0) {
+                    return (
+                      <div className="border border-zinc-800/40 p-3 rounded-xl bg-zinc-950/20">
+                        {tagSearchQuery.trim() ? (
+                          <div className="w-full flex items-center justify-between text-[11px] text-zinc-500 py-1">
+                            <span>Nenhuma tag encontrada para &quot;{tagSearchQuery}&quot;</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const tagToAdd = tagSearchQuery.trim();
+                                if (tagToAdd && !selectedKeySet.has(normalizeTagKey(tagToAdd))) {
+                                  setFormData((prev) => ({ ...prev, tags: [...prev.tags, tagToAdd] }));
+                                }
+                                setTagSearchQuery('');
+                              }}
+                              className="text-[10px] font-bold text-amber-400 hover:text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 px-2 py-0.5 rounded border border-amber-500/30 transition-colors cursor-pointer"
+                            >
+                              + Adicionar &quot;{tagSearchQuery}&quot;
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-[10px] text-zinc-600 italic">Digite e adicione tags customizadas acima...</span>
+                        )}
+                      </div>
+                    );
+                  }
+
+                  const renderTagChip = (tag) => {
+                    const tagKey = normalizeTagKey(tag);
+                    const isSelected = selectedKeySet.has(tagKey);
+                    const isApiSuggested = apiSuggestedKeySet.has(tagKey);
+                    return (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => toggleTag(tag)}
+                        title={
+                          isApiSuggested
+                            ? 'Identificada pela API TMDB — clique para marcar ou desmarcar'
+                            : undefined
+                        }
+                        className={`text-[10px] font-bold px-2.5 py-1 rounded border uppercase tracking-wider transition-all duration-200 flex items-center gap-1.5 cursor-pointer ${
+                          isSelected
+                            ? isApiSuggested
+                              ? 'bg-sky-500/15 text-sky-300 border-sky-400/50 ring-1 ring-sky-400/25'
+                              : 'bg-amber-500/10 text-amber-400 border-amber-500/30 ring-1 ring-amber-500/20'
+                            : isApiSuggested
+                              ? 'bg-sky-950/30 text-sky-400/80 border-sky-500/30 hover:border-sky-400/60 hover:text-sky-200'
                               : 'bg-zinc-900/40 text-zinc-500 border-zinc-800 hover:border-zinc-700 hover:text-zinc-300'
-                          }`}
-                        >
-                          {isSelected && <Check className="w-3 h-3 text-amber-400 shrink-0" />}
-                          {tag}
-                        </button>
-                      );
-                    });
-                  })()}
-                </div>
+                        }`}
+                      >
+                        {isSelected && (
+                          <Check className={`w-3 h-3 shrink-0 ${isApiSuggested ? 'text-sky-300' : 'text-amber-400'}`} />
+                        )}
+                        <span>{tag}</span>
+                        {isApiSuggested && (
+                          <span className="text-[8px] font-black px-1 py-0.2 rounded bg-sky-500/20 text-sky-300 border border-sky-400/30">
+                            API
+                          </span>
+                        )}
+                      </button>
+                    );
+                  };
+
+                  return (
+                    <div className="flex flex-col gap-3">
+                      {filteredApiTags.length > 0 && (
+                        <div className="flex flex-col gap-2 border border-sky-500/20 p-3 rounded-xl bg-sky-950/10">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <span className="text-[10px] font-black uppercase tracking-wider text-sky-300 flex items-center gap-1.5">
+                              <span>🤖 Tags Temáticas (API)</span>
+                            </span>
+                            <span className="text-[9px] text-zinc-400 font-medium">
+                              {apiSuggestedTags.length > 0
+                                ? `${apiSuggestedTags.length} detectada${apiSuggestedTags.length === 1 ? '' : 's'} — revise e ajuste se precisar`
+                                : 'Puxadas automaticamente ao selecionar um filme na busca'}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {filteredApiTags.map(renderTagChip)}
+                          </div>
+                        </div>
+                      )}
+
+                      {filteredPersonalTags.length > 0 && (
+                        <div className="flex flex-col gap-2 border border-zinc-800/60 p-3 rounded-xl bg-zinc-950/25">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <span className="text-[10px] font-black uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                              <span>👤 Tags Pessoais (Critério Próprio)</span>
+                            </span>
+                            <span className="text-[9px] text-zinc-500 font-medium">
+                              Marcação 100% manual
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {filteredPersonalTags.map(renderTagChip)}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
 
             </div>

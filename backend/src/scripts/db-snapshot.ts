@@ -305,7 +305,6 @@ function summarizeSnapshot(snap: SnapshotPayload): {
     totalSequences: snap.sequences.length,
     highlights: [
       `Filmes (movies/views): ${count('public.movies')} / ${count('public.movie_views')}`,
-      `Séries TV (shows/watch_log): ${count('tv.shows')} / ${count('tv.watch_log')}`,
       `Sessão Secreta (rounds/picks/pool): ${count('public.secret_draw_rounds')} / ${count('public.secret_draw_picks')} / ${count('public.secret_draw_pool')}`,
       `Quimeras: ${count('public.chimera_contracts')} | Bingo boards: ${count('public.bingo_boards')}`,
       `Bazar -> coinsBalance: ${Math.max(0, bonusCoins - spentCoins)} | labInfinite: ${labInfinite} | xpBar: ${xpSkin}`,

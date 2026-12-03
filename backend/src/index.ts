@@ -5,6 +5,11 @@ import axios from 'axios';
 import pool, { query, runWithTransactionClient, testConnection } from './config/database';
 import { fetchMovieDetailsByTitle, fetchMoviePosters, normalizeGenre } from './services/movieIntegration';
 import {
+  API_THEMATIC_TAG_NAMES,
+  PERSONAL_TAG_NAMES,
+  getTagGroup,
+} from './services/tagMappingService';
+import {
   refreshSingleMovieExternalMetrics,
   startCatalogApiRefreshJob,
   getCatalogApiRefreshJob,
@@ -541,7 +546,18 @@ ${SECRET_DRAW_MOVIE_SELECT_FIELDS}
 app.get('/api/tags/all', async (req: Request, res: Response) => {
   try {
     const result = await query('SELECT id, name, slug FROM user_tags ORDER BY name ASC');
-    return res.json({ success: true, data: result.rows });
+    const enriched = result.rows.map((r: any) => ({
+      ...r,
+      group: getTagGroup(r.name),
+    }));
+    return res.json({
+      success: true,
+      data: enriched,
+      taxonomy: {
+        api: API_THEMATIC_TAG_NAMES,
+        personal: PERSONAL_TAG_NAMES,
+      },
+    });
   } catch (err: any) {
     console.error('[Express] Erro ao buscar tags:', err.message);
     return res.status(500).json({ success: false, error: err.message });
@@ -3071,30 +3087,6 @@ app.post('/api/guild-bazaar/lab/reset', async (_req: Request, res: Response) => 
     return res.status(500).json({ success: false, error: err.message });
   }
 });
-
-// Ponto único de entrada do módulo isolado de Animes, Séries & Doramas
-const tvMountRouter = express.Router();
-if (process.env.ENABLE_ANIME_MODULE === 'true') {
-  const tvModuleReady = import('./modules/tv')
-    .then(({ registerTvModule }) =>
-      registerTvModule(
-        {
-          use: (_prefix: string, r: express.RequestHandler) => {
-            tvMountRouter.use(r);
-          },
-        } as any,
-        upload
-      )
-    )
-    .catch((err) => {
-      console.error('[TV Module] Erro ao inicializar módulo de Animes & Séries:', err.message);
-    });
-
-  app.use('/api/tv', async (req, res, next) => {
-    await tvModuleReady;
-    return tvMountRouter(req, res, next);
-  });
-}
 
 // Servir o build estático do front-end em produção (Render / Web Service único)
 const frontendDistCandidates = [

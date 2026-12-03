@@ -11,6 +11,7 @@ const TrophiesPage = React.lazy(() => import('./TrophiesPage'));
 const UniverseCodexPage = React.lazy(() => import('./UniverseCodexPage'));
 const WalkOfFamePage = React.lazy(() => import('./WalkOfFamePage'));
 const GuildaDestinoPage = React.lazy(() => import('./GuildaDestinoPage'));
+const RetrospectivePage = React.lazy(() => import('./RetrospectivePage'));
 import WalkOfFamePackToast from '../components/WalkOfFamePackToast';
 import PS5TrophyToastContainer, { triggerTrophyBatch } from '../components/PS5TrophyToastContainer';
 import TimeMachineToastContainer from '../components/TimeMachineToastContainer';
@@ -236,7 +237,7 @@ const MOCK_MOVIES = [
   }
 ];
 
-export default function Dashboard({ modeSwitcher = null, onLockApp = null }) {
+export default function Dashboard({ onLockApp = null }) {
   const [allMovies, setAllMovies] = useState([]);
   const [filteredMovies, setFilteredMovies] = useState([]);
   const [activeTab, setActiveTab] = useState('catalog');
@@ -480,6 +481,7 @@ export default function Dashboard({ modeSwitcher = null, onLockApp = null }) {
 
   const [allTags, setAllTags] = useState([]);
   const [systemTags, setSystemTags] = useState([]);
+  const [tagTaxonomy, setTagTaxonomy] = useState(null);
   const [allGenres, setAllGenres] = useState([]);
   const [allCountries, setAllCountries] = useState([]);
   const [allAudios, setAllAudios] = useState([]);
@@ -727,6 +729,9 @@ export default function Dashboard({ modeSwitcher = null, onLockApp = null }) {
       const loadedMovies = allRes.data.data || [];
       const loadedSystemTags = (tagsRes?.data?.data || []).map((t) => t.name).filter(Boolean);
       setSystemTags(loadedSystemTags);
+      if (tagsRes?.data?.taxonomy) {
+        setTagTaxonomy(tagsRes.data.taxonomy);
+      }
       syncRpgProgressBaseline({ movies: loadedMovies });
       setAllMovies(loadedMovies);
       setAllPlatforms((platformsRes.data.data || []).map(p => p.platform));
@@ -1397,7 +1402,6 @@ export default function Dashboard({ modeSwitcher = null, onLockApp = null }) {
         walkOfFamePackCount={walkOfFamePacks.length}
         chimeraReadyCount={chimeraReadyCount}
         guildReadyCount={secretReadyCount + chimeraReadyCount + bingoReadyCount}
-        modeSwitcher={modeSwitcher}
         onLockApp={onLockApp}
       />
 
@@ -1420,6 +1424,7 @@ export default function Dashboard({ modeSwitcher = null, onLockApp = null }) {
             <span className="text-zinc-500 text-sm font-semibold tracking-wider uppercase">Carregando Catálogo...</span>
           </div>
         ) : activeTab === 'analytics' ||
+          activeTab === 'retrospective' ||
           activeTab === 'challenge' ||
           activeTab === 'trophies' ||
           activeTab === 'walk_of_fame' ||
@@ -1442,6 +1447,8 @@ export default function Dashboard({ modeSwitcher = null, onLockApp = null }) {
                 xpStatus={xpStatus}
                 onNavigateTab={handleNavigateTab}
               />
+            ) : activeTab === 'retrospective' ? (
+              <RetrospectivePage movies={allMovies} />
             ) : activeTab === 'challenge' ? (
               <WorldChallengePage
                 movies={allMovies}
@@ -1839,6 +1846,7 @@ export default function Dashboard({ modeSwitcher = null, onLockApp = null }) {
         initialTmdbId={initialTmdbId}
         secretDrawCard={activeSecretDrawCard}
         allTags={allTags}
+        tagTaxonomy={tagTaxonomy}
         allPlatforms={allPlatforms}
         existingMovies={allMovies}
         prevXpStatus={xpStatus}

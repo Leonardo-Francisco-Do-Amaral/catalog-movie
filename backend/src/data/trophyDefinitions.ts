@@ -2475,13 +2475,13 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
     ],
     "tier": "mythic",
     "title": "Biógrafo Oficial do Stephen King",
-    "description": "Assistir filmes com a tag SK (Stephen King).",
+    "description": "Assistir filmes com a tag Stephen King.",
     "icon": "🎈",
     "target_type": "tag_movie_count",
     "target_value": 25,
     "target_metadata": {
       "tags": [
-        "SK"
+        "Stephen King"
       ]
     },
     "ranks": [
@@ -2490,7 +2490,7 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
         "tier": "bronze",
         "target_value": 1,
         "title": "Bem-vindo ao Maine!",
-        "description": "Assistir filmes com a tag SK (Stephen King). (Rank Bronze: meta 1).",
+        "description": "Assistir filmes com a tag Stephen King. (Rank Bronze: meta 1).",
         "legacy_id": "dna_sk_1"
       },
       {
@@ -2498,7 +2498,7 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
         "tier": "silver",
         "target_value": 5,
         "title": "Turista de Derry e Castle Rock",
-        "description": "Assistir filmes com a tag SK (Stephen King). (Rank Prata: meta 5).",
+        "description": "Assistir filmes com a tag Stephen King. (Rank Prata: meta 5).",
         "legacy_id": "dna_sk_5"
       },
       {
@@ -2506,7 +2506,7 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
         "tier": "epic",
         "target_value": 10,
         "title": "O Iluminado do Stephen King",
-        "description": "Assistir filmes com a tag SK (Stephen King). (Rank Épico: meta 10).",
+        "description": "Assistir filmes com a tag Stephen King. (Rank Épico: meta 10).",
         "legacy_id": "dna_sk_10"
       },
       {
@@ -2514,7 +2514,7 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
         "tier": "gold",
         "target_value": 18,
         "title": "A Torre Negra de Stephen King",
-        "description": "Assistir filmes com a tag SK (Stephen King). (Rank Ouro: meta 18).",
+        "description": "Assistir filmes com a tag Stephen King. (Rank Ouro: meta 18).",
         "legacy_id": "dna_sk_18"
       },
       {
@@ -2522,7 +2522,7 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
         "tier": "mythic",
         "target_value": 25,
         "title": "Biógrafo Oficial do Stephen King",
-        "description": "Assistir filmes com a tag SK (Stephen King). (Rank Mítico: meta 25).",
+        "description": "Assistir filmes com a tag Stephen King. (Rank Mítico: meta 25).",
         "legacy_id": "dna_sk_25"
       }
     ],
@@ -2678,13 +2678,13 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
     ],
     "tier": "mythic",
     "title": "Do Controle do PS5 Direto pra Pipoca",
-    "description": "Assistir filmes com a tag Baseado em jogo.",
+    "description": "Assistir filmes com a tag Baseado em Jogo.",
     "icon": "🎮",
     "target_type": "tag_movie_count",
     "target_value": 25,
     "target_metadata": {
       "tags": [
-        "Baseado em jogo"
+        "Baseado em Jogo"
       ]
     },
     "ranks": [
@@ -2693,7 +2693,7 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
         "tier": "bronze",
         "target_value": 1,
         "title": "Finalmente Uma Adaptação Que Presta? (Ou Não)",
-        "description": "Assistir filmes com a tag Baseado em jogo. (Rank Bronze: meta 1).",
+        "description": "Assistir filmes com a tag Baseado em Jogo. (Rank Bronze: meta 1).",
         "legacy_id": "dna_game_1"
       },
       {
@@ -2701,7 +2701,7 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
         "tier": "silver",
         "target_value": 5,
         "title": "Player 2 Conectado",
-        "description": "Assistir filmes com a tag Baseado em jogo. (Rank Prata: meta 5).",
+        "description": "Assistir filmes com a tag Baseado em Jogo. (Rank Prata: meta 5).",
         "legacy_id": "dna_game_10"
       },
       {
@@ -2709,21 +2709,21 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
         "tier": "epic",
         "target_value": 10,
         "title": "Do Controle do PS5 Direto pra Pipoca",
-        "description": "Assistir filmes com a tag Baseado em jogo. (Rank Épico: meta 10)."
+        "description": "Assistir filmes com a tag Baseado em Jogo. (Rank Épico: meta 10)."
       },
       {
         "id": "dna_rank_game__gold",
         "tier": "gold",
         "target_value": 18,
         "title": "Platina na Tela Grande",
-        "description": "Assistir filmes com a tag Baseado em jogo. (Rank Ouro: meta 18)."
+        "description": "Assistir filmes com a tag Baseado em Jogo. (Rank Ouro: meta 18)."
       },
       {
         "id": "dna_rank_game__mythic",
         "tier": "mythic",
         "target_value": 25,
         "title": "Fliperama Cinematográfico",
-        "description": "Assistir filmes com a tag Baseado em jogo. (Rank Mítico: meta 25)."
+        "description": "Assistir filmes com a tag Baseado em Jogo. (Rank Mítico: meta 25)."
       }
     ],
     "legacy_ids": [
@@ -2741,13 +2741,13 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
     ],
     "tier": "mythic",
     "title": "Esse Bicho Tá Falando e Usando Roupa?!",
-    "description": "Assistir filmes com a tag Animais antropomorficos.",
+    "description": "Assistir filmes com a tag Animais Antropomórficos.",
     "icon": "🦊",
     "target_type": "tag_movie_count",
     "target_value": 20,
     "target_metadata": {
       "tags": [
-        "Animais antropomorficos"
+        "Animais Antropomórficos"
       ]
     },
     "ranks": [
@@ -2756,7 +2756,7 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
         "tier": "bronze",
         "target_value": 1,
         "title": "Esse Bicho Tá Falando e Usando Roupa?!",
-        "description": "Assistir filmes com a tag Animais antropomorficos. (Rank Bronze: meta 1).",
+        "description": "Assistir filmes com a tag Animais Antropomórficos. (Rank Bronze: meta 1).",
         "legacy_id": "dna_anthro_1"
       },
       {
@@ -2764,7 +2764,7 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
         "tier": "silver",
         "target_value": 5,
         "title": "Reunião na Floresta Encantada",
-        "description": "Assistir filmes com a tag Animais antropomorficos. (Rank Prata: meta 5).",
+        "description": "Assistir filmes com a tag Animais Antropomórficos. (Rank Prata: meta 5).",
         "legacy_id": "dna_animais_antropo_10"
       },
       {
@@ -2772,21 +2772,21 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
         "tier": "epic",
         "target_value": 10,
         "title": "É um Digimon ou Pokémon?",
-        "description": "Assistir filmes com a tag Animais antropomorficos. (Rank Épico: meta 10)."
+        "description": "Assistir filmes com a tag Animais Antropomórficos. (Rank Épico: meta 10)."
       },
       {
         "id": "dna_rank_anthro__gold",
         "tier": "gold",
         "target_value": 15,
         "title": "Zoológico de Terno e Gravata",
-        "description": "Assistir filmes com a tag Animais antropomorficos. (Rank Ouro: meta 15)."
+        "description": "Assistir filmes com a tag Animais Antropomórficos. (Rank Ouro: meta 15)."
       },
       {
         "id": "dna_rank_anthro__mythic",
         "tier": "mythic",
         "target_value": 20,
         "title": "Fábula Suprema dos Bichos",
-        "description": "Assistir filmes com a tag Animais antropomorficos. (Rank Mítico: meta 20)."
+        "description": "Assistir filmes com a tag Animais Antropomórficos. (Rank Mítico: meta 20)."
       }
     ],
     "legacy_ids": [
@@ -2867,13 +2867,13 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
     ],
     "tier": "mythic",
     "title": "De Pé no Sofá Aplaudindo os Créditos!",
-    "description": "Assistir filmes com a tag Final Epico.",
+    "description": "Assistir filmes com a tag Final Épico.",
     "icon": "🍿",
     "target_type": "tag_movie_count",
     "target_value": 100,
     "target_metadata": {
       "tags": [
-        "Final Epico"
+        "Final Épico"
       ]
     },
     "ranks": [
@@ -2882,7 +2882,7 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
         "tier": "bronze",
         "target_value": 1,
         "title": "Absolute Cinema!",
-        "description": "Assistir filmes com a tag Final Epico. (Rank Bronze: meta 1).",
+        "description": "Assistir filmes com a tag Final Épico. (Rank Bronze: meta 1).",
         "legacy_id": "dna_epic_final_1"
       },
       {
@@ -2890,7 +2890,7 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
         "tier": "silver",
         "target_value": 15,
         "title": "Queixo Caído nos Créditos",
-        "description": "Assistir filmes com a tag Final Epico. (Rank Prata: meta 15).",
+        "description": "Assistir filmes com a tag Final Épico. (Rank Prata: meta 15).",
         "legacy_id": "dna_epic_final_25"
       },
       {
@@ -2898,7 +2898,7 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
         "tier": "epic",
         "target_value": 35,
         "title": "De Pé no Sofá Aplaudindo!",
-        "description": "Assistir filmes com a tag Final Epico. (Rank Épico: meta 35).",
+        "description": "Assistir filmes com a tag Final Épico. (Rank Épico: meta 35).",
         "legacy_id": "dna_epic_final_25"
       },
       {
@@ -2906,7 +2906,7 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
         "tier": "gold",
         "target_value": 65,
         "title": "Apoteose Cinematográfica",
-        "description": "Assistir filmes com a tag Final Epico. (Rank Ouro: meta 65).",
+        "description": "Assistir filmes com a tag Final Épico. (Rank Ouro: meta 65).",
         "legacy_id": "dna_epic_final_75"
       },
       {
@@ -2914,7 +2914,7 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
         "tier": "mythic",
         "target_value": 100,
         "title": "Só Assisto Obras-Primas! (100 Finais Épicos)",
-        "description": "Assistir filmes com a tag Final Epico. (Rank Mítico: meta 100).",
+        "description": "Assistir filmes com a tag Final Épico. (Rank Mítico: meta 100).",
         "legacy_id": "dna_epic_final_75"
       }
     ],
@@ -3395,13 +3395,13 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
     ],
     "tier": "mythic",
     "title": "Será Que o Mundo Acaba Assim?",
-    "description": "Filmes com a tag Dystopia.",
+    "description": "Filmes com a tag Dystopia/Apocalipse.",
     "icon": "☣️",
     "target_type": "tag_movie_count",
-    "target_value": 20,
+    "target_value": 40,
     "target_metadata": {
       "tags": [
-        "Dystopia"
+        "Dystopia/Apocalipse"
       ]
     },
     "ranks": [
@@ -3410,7 +3410,7 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
         "tier": "bronze",
         "target_value": 2,
         "title": "Será Que o Mundo Acaba Assim? • Rank Bronze",
-        "description": "Filmes com a tag Dystopia. (Rank Bronze: meta 2).",
+        "description": "Filmes com a tag Dystopia/Apocalipse. (Rank Bronze: meta 2).",
         "legacy_id": "dna_dystopia_20"
       },
       {
@@ -3418,28 +3418,28 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
         "tier": "silver",
         "target_value": 5,
         "title": "Será Que o Mundo Acaba Assim? • Rank Prata",
-        "description": "Filmes com a tag Dystopia. (Rank Prata: meta 5)."
+        "description": "Filmes com a tag Dystopia/Apocalipse. (Rank Prata: meta 5)."
       },
       {
         "id": "dna_rank_dystopia__epic",
         "tier": "epic",
-        "target_value": 10,
+        "target_value": 12,
         "title": "Será Que o Mundo Acaba Assim? • Rank Épico",
-        "description": "Filmes com a tag Dystopia. (Rank Épico: meta 10)."
+        "description": "Filmes com a tag Dystopia/Apocalipse. (Rank Épico: meta 12)."
       },
       {
         "id": "dna_rank_dystopia__gold",
         "tier": "gold",
-        "target_value": 15,
+        "target_value": 25,
         "title": "Será Que o Mundo Acaba Assim? • Rank Ouro",
-        "description": "Filmes com a tag Dystopia. (Rank Ouro: meta 15)."
+        "description": "Filmes com a tag Dystopia/Apocalipse. (Rank Ouro: meta 25)."
       },
       {
         "id": "dna_rank_dystopia__mythic",
         "tier": "mythic",
-        "target_value": 20,
+        "target_value": 40,
         "title": "Será Que o Mundo Acaba Assim? • Rank Mítico",
-        "description": "Filmes com a tag Dystopia. (Rank Mítico: meta 20)."
+        "description": "Filmes com a tag Dystopia/Apocalipse. (Rank Mítico: meta 40)."
       }
     ],
     "legacy_ids": [
@@ -4093,14 +4093,14 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
     ],
     "tier": "mythic",
     "title": "Ainda Bem que Não Sou Professor Deles!",
-    "description": "Filmes com as tags Criança Malvada e Colegio/Escola ao mesmo tempo.",
+    "description": "Filmes com as tags Criança Malvada e Colégio/Escola ao mesmo tempo.",
     "icon": "🎒",
     "target_type": "tag_double_and",
     "target_value": 20,
     "target_metadata": {
       "tags": [
         "Criança Malvada",
-        "Colegio/Escola"
+        "Colégio/Escola"
       ],
       "tagMode": "double_and"
     },
@@ -4110,7 +4110,7 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
         "tier": "bronze",
         "target_value": 2,
         "title": "Ainda Bem que Não Sou Professor Deles! • Rank Bronze",
-        "description": "Filmes com as tags Criança Malvada e Colegio/Escola ao mesmo tempo. (Rank Bronze: meta 2).",
+        "description": "Filmes com as tags Criança Malvada e Colégio/Escola ao mesmo tempo. (Rank Bronze: meta 2).",
         "legacy_id": "dna_kid_school_30"
       },
       {
@@ -4118,28 +4118,28 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
         "tier": "silver",
         "target_value": 5,
         "title": "Ainda Bem que Não Sou Professor Deles! • Rank Prata",
-        "description": "Filmes com as tags Criança Malvada e Colegio/Escola ao mesmo tempo. (Rank Prata: meta 5)."
+        "description": "Filmes com as tags Criança Malvada e Colégio/Escola ao mesmo tempo. (Rank Prata: meta 5)."
       },
       {
         "id": "dna_rank_kid_school__epic",
         "tier": "epic",
         "target_value": 10,
         "title": "Ainda Bem que Não Sou Professor Deles! • Rank Épico",
-        "description": "Filmes com as tags Criança Malvada e Colegio/Escola ao mesmo tempo. (Rank Épico: meta 10)."
+        "description": "Filmes com as tags Criança Malvada e Colégio/Escola ao mesmo tempo. (Rank Épico: meta 10)."
       },
       {
         "id": "dna_rank_kid_school__gold",
         "tier": "gold",
         "target_value": 15,
         "title": "Ainda Bem que Não Sou Professor Deles! • Rank Ouro",
-        "description": "Filmes com as tags Criança Malvada e Colegio/Escola ao mesmo tempo. (Rank Ouro: meta 15)."
+        "description": "Filmes com as tags Criança Malvada e Colégio/Escola ao mesmo tempo. (Rank Ouro: meta 15)."
       },
       {
         "id": "dna_rank_kid_school__mythic",
         "tier": "mythic",
         "target_value": 20,
         "title": "Ainda Bem que Não Sou Professor Deles! • Rank Mítico",
-        "description": "Filmes com as tags Criança Malvada e Colegio/Escola ao mesmo tempo. (Rank Mítico: meta 20)."
+        "description": "Filmes com as tags Criança Malvada e Colégio/Escola ao mesmo tempo. (Rank Mítico: meta 20)."
       }
     ],
     "legacy_ids": [
@@ -4464,12 +4464,12 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
     ],
     "tier": "mythic",
     "title": "Milagre na Indústria: Essa Adaptação Ficou Boa?!",
-    "description": "Filmes com tag Baseado em jogo e Minha Nota >= 8.000.",
+    "description": "Filmes com tag Baseado em Jogo e Minha Nota >= 8.000.",
     "icon": "👾",
     "target_type": "tag_min_rating_count",
     "target_value": 10,
     "target_metadata": {
-      "tag": "Baseado em jogo",
+      "tag": "Baseado em Jogo",
       "minRating": 8000
     },
     "ranks": [
@@ -4478,7 +4478,7 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
         "tier": "bronze",
         "target_value": 1,
         "title": "Milagre na Indústria: Essa Adaptação Ficou Boa?! • Rank Bronze",
-        "description": "Filmes com tag Baseado em jogo e Minha Nota >= 8.000. (Rank Bronze: meta 1).",
+        "description": "Filmes com tag Baseado em Jogo e Minha Nota >= 8.000. (Rank Bronze: meta 1).",
         "legacy_id": "tc_milagre_industria_baseado_jogo_nota_8"
       },
       {
@@ -4486,28 +4486,28 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
         "tier": "silver",
         "target_value": 3,
         "title": "Milagre na Indústria: Essa Adaptação Ficou Boa?! • Rank Prata",
-        "description": "Filmes com tag Baseado em jogo e Minha Nota >= 8.000. (Rank Prata: meta 3)."
+        "description": "Filmes com tag Baseado em Jogo e Minha Nota >= 8.000. (Rank Prata: meta 3)."
       },
       {
         "id": "dna_rank_milagre_jogo__epic",
         "tier": "epic",
         "target_value": 5,
         "title": "Milagre na Indústria: Essa Adaptação Ficou Boa?! • Rank Épico",
-        "description": "Filmes com tag Baseado em jogo e Minha Nota >= 8.000. (Rank Épico: meta 5)."
+        "description": "Filmes com tag Baseado em Jogo e Minha Nota >= 8.000. (Rank Épico: meta 5)."
       },
       {
         "id": "dna_rank_milagre_jogo__gold",
         "tier": "gold",
         "target_value": 8,
         "title": "Milagre na Indústria: Essa Adaptação Ficou Boa?! • Rank Ouro",
-        "description": "Filmes com tag Baseado em jogo e Minha Nota >= 8.000. (Rank Ouro: meta 8)."
+        "description": "Filmes com tag Baseado em Jogo e Minha Nota >= 8.000. (Rank Ouro: meta 8)."
       },
       {
         "id": "dna_rank_milagre_jogo__mythic",
         "tier": "mythic",
         "target_value": 10,
         "title": "Milagre na Indústria: Essa Adaptação Ficou Boa?! • Rank Mítico",
-        "description": "Filmes com tag Baseado em jogo e Minha Nota >= 8.000. (Rank Mítico: meta 10)."
+        "description": "Filmes com tag Baseado em Jogo e Minha Nota >= 8.000. (Rank Mítico: meta 10)."
       }
     ],
     "legacy_ids": [
@@ -4547,13 +4547,13 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
     ],
     "tier": "bronze",
     "title": "Nem nas Férias Eu Escapo da Escola?!",
-    "description": "Conquistar 1 filme com a tag Colegio/Escola (1 filme).",
+    "description": "Conquistar 1 filme com a tag Colégio/Escola (1 filme).",
     "icon": "🏫",
     "target_type": "tag_movie_count",
     "target_value": 1,
     "target_metadata": {
       "tags": [
-        "Colegio/Escola"
+        "Colégio/Escola"
       ]
     },
     "legacy_ids": [
@@ -4616,13 +4616,13 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
     ],
     "tier": "bronze",
     "title": "Acabou a Tinta da Televisão!",
-    "description": "Conquistar 1 filme com a tag Preto e branco (1 filme).",
+    "description": "Conquistar 1 filme com a tag Preto e Branco (1 filme).",
     "icon": "🎞️",
     "target_type": "tag_movie_count",
     "target_value": 1,
     "target_metadata": {
       "tags": [
-        "Preto e branco"
+        "Preto e Branco"
       ]
     },
     "legacy_ids": [
@@ -4782,14 +4782,14 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
     ],
     "tier": "silver",
     "title": "Ouvinte de Podcast de True Crime às 3h da Manhã",
-    "description": "Conquistar 5 filmes com a tag Crime real e 5 filmes com a tag Fatos Reais (10 filmes).",
+    "description": "Conquistar 5 filmes com a tag Crime Real e 5 filmes com a tag Fatos Reais (10 filmes).",
     "icon": "🎙️",
     "target_type": "tag_checklist_quota",
     "target_value": 10,
     "target_metadata": {
       "quotas": [
         {
-          "tag": "Crime real",
+          "tag": "Crime Real",
           "count": 5
         },
         {
@@ -4842,14 +4842,14 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
     ],
     "tier": "silver",
     "title": "Manual de Sobrevivência do Fim do Mundo",
-    "description": "Conquistar 5 filmes com as tags Zumbi e Dystopia ao mesmo tempo (5 filmes).",
+    "description": "Conquistar 5 filmes com as tags Zumbi e Dystopia/Apocalipse ao mesmo tempo (5 filmes).",
     "icon": "🧟",
     "target_type": "tag_double_and",
     "target_value": 5,
     "target_metadata": {
       "tags": [
         "Zumbi",
-        "Dystopia"
+        "Dystopia/Apocalipse"
       ],
       "tagMode": "double_and"
     },
@@ -4913,14 +4913,14 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
     ],
     "tier": "silver",
     "title": "Plot Twist que Explodiu Minha Cabeça!",
-    "description": "Conquistar 5 filmes com as tags Viagem no Tempo e Final Epico ao mesmo tempo (5 filmes).",
+    "description": "Conquistar 5 filmes com as tags Viagem no Tempo e Final Épico ao mesmo tempo (5 filmes).",
     "icon": "🤯",
     "target_type": "tag_double_and",
     "target_value": 5,
     "target_metadata": {
       "tags": [
         "Viagem no Tempo",
-        "Final Epico"
+        "Final Épico"
       ],
       "tagMode": "double_and"
     },
@@ -4969,13 +4969,13 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
     ],
     "tier": "epic",
     "title": "8 ou 80",
-    "description": "Conquistar 25 filmes somados com a tag Baseado em jogo ou Baseado em Anime (25 filmes).",
+    "description": "Conquistar 25 filmes somados com a tag Baseado em Jogo ou Baseado em Anime (25 filmes).",
     "icon": "🎲",
     "target_type": "tag_pool_sum",
     "target_value": 25,
     "target_metadata": {
       "tags": [
-        "Baseado em jogo",
+        "Baseado em Jogo",
         "Baseado em Anime"
       ],
       "tagMode": "double_or"
@@ -5048,14 +5048,14 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
     ],
     "tier": "epic",
     "title": "Cinéfilo Cult de Boina e Cachimbo",
-    "description": "Conquistar 10 filmes com a tag Preto e branco e 3 filmes com a tag Mudo (13 filmes).",
+    "description": "Conquistar 10 filmes com a tag Preto e Branco e 3 filmes com a tag Mudo (13 filmes).",
     "icon": "🎩",
     "target_type": "tag_checklist_quota",
     "target_value": 13,
     "target_metadata": {
       "quotas": [
         {
-          "tag": "Preto e branco",
+          "tag": "Preto e Branco",
           "count": 10
         },
         {
@@ -5064,7 +5064,7 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
         }
       ],
       "tags": [
-        "Preto e branco",
+        "Preto e Branco",
         "Mudo"
       ]
     },
@@ -5112,19 +5112,19 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
     ],
     "tier": "epic",
     "title": "Chorei Horrores, Mas Valeu Cada Segundo!",
-    "description": "Conquistar 10 filmes que tenham Emocionante ou Trágico combinado com Final Epico no mesmo filme (10 filmes).",
+    "description": "Conquistar 10 filmes que tenham Emocionante ou Trágico combinado com Final Épico no mesmo filme (10 filmes).",
     "icon": "🥺",
     "target_type": "tag_multi_or_and",
     "target_value": 10,
     "target_metadata": {
-      "mainTag": "Final Epico",
+      "mainTag": "Final Épico",
       "anyOfTags": [
         "Emocionante",
         "Trágico"
       ],
       "tags": [
         "Emocionante/Trágico",
-        "Final Epico"
+        "Final Épico"
       ]
     },
     "legacy_ids": [
@@ -5142,13 +5142,13 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
     ],
     "tier": "epic",
     "title": "Retrato da Realidade Brasileira",
-    "description": "Conquistar 10 filmes do Brasil com a tag Crime real (10 filmes).",
+    "description": "Conquistar 10 filmes do Brasil com a tag Crime Real (10 filmes).",
     "icon": "🚓",
     "target_type": "tag_hybrid_country",
     "target_value": 10,
     "target_metadata": {
       "tags": [
-        "Crime real"
+        "Crime Real"
       ],
       "countryCode": "br",
       "countryName": "Brasil",
@@ -5293,7 +5293,7 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
     ],
     "tier": "silver",
     "title": "Essa Caveira Significa Perigo! PE-RI-GO! Ouviram Bem?! PE-RI-GO!",
-    "description": "Conquistar 15 filmes com a tag Crime real assistidos em My Family Cine, Internet ou YouTube somados (15 filmes).",
+    "description": "Conquistar 15 filmes com a tag Crime Real assistidos em My Family Cine, Internet ou YouTube somados (15 filmes).",
     "icon": "☠️",
     "target_type": "multi_ritual_rule",
     "target_value": 15,
@@ -5315,7 +5315,7 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
     ],
     "tier": "silver",
     "title": "Mudo e em Preto e Branco como nos Anos 20!",
-    "description": "Conquistar 3 filmes lançados antes de 1960 que possuam as tags Preto e branco ou Mudo (3 filmes).",
+    "description": "Conquistar 3 filmes lançados antes de 1960 que possuam as tags Preto e Branco ou Mudo (3 filmes).",
     "icon": "🎬",
     "target_type": "multi_ritual_rule",
     "target_value": 3,
@@ -5359,7 +5359,7 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
     ],
     "tier": "epic",
     "title": "Um Stack Completo de 64 Blocos! (Crafting Table do Minecraft)",
-    "description": "Juntar um Stack completo de 64 filmes somando elementos do Minecraft: tags Baseado em jogo, Zumbi, Bruxo ou Animais antropomorficos combinadas com gênero Aventura ou Fantasia (64 filmes).",
+    "description": "Juntar um Stack completo de 64 filmes somando elementos do Minecraft: tags Baseado em Jogo, Zumbi, Bruxo ou Animais Antropomórficos combinadas com gênero Aventura ou Fantasia (64 filmes).",
     "icon": "🧱",
     "target_type": "multi_ritual_rule",
     "target_value": 64,
@@ -5402,13 +5402,13 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
     ],
     "tier": "bronze",
     "title": "DNA Cinéfilo: Tá Pegando Fogo, Bicho! (Churrasco no Bosque)",
-    "description": "Conquistar 1 filme que possua as tags Animais antropomorficos e Gore ao mesmo tempo (1 filme).",
+    "description": "Conquistar 1 filme que possua as tags Animais Antropomórficos e Gore ao mesmo tempo (1 filme).",
     "icon": "🔥",
     "target_type": "tag_double_and",
     "target_value": 1,
     "target_metadata": {
       "tags": [
-        "Animais antropomorficos",
+        "Animais Antropomórficos",
         "Gore"
       ]
     },
@@ -5426,14 +5426,14 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
     ],
     "tier": "epic",
     "title": "DNA Cinéfilo: O Caso Evandro (Verdades e Finais Chocantes)",
-    "description": "Conquistar 7 filmes que possuam as tags Crime real e Final Epico ao mesmo tempo (7 filmes).",
+    "description": "Conquistar 7 filmes que possuam as tags Crime Real e Final Épico ao mesmo tempo (7 filmes).",
     "icon": "🔍",
     "target_type": "tag_double_and",
     "target_value": 7,
     "target_metadata": {
       "tags": [
-        "Crime real",
-        "Final Epico"
+        "Crime Real",
+        "Final Épico"
       ]
     },
     "legacy_ids": [
@@ -5751,14 +5751,14 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
     ],
     "tier": "silver",
     "title": "O Bolo É uma Mentira! (The Cake Is a Lie)",
-    "description": "Conquistar 3 filmes do gênero Ficção Científica com a tag Dystopia OU Viagem no tempo que tenham recebido Minha Nota abaixo de 5.000 (3 filmes).",
+    "description": "Conquistar 3 filmes do gênero Ficção Científica com a tag Dystopia/Apocalipse OU Viagem no tempo que tenham recebido Minha Nota abaixo de 5.000 (3 filmes).",
     "icon": "🎂",
     "target_type": "genre_and_tags_or_max_rating",
     "target_value": 3,
     "target_metadata": {
       "genre": "Ficção Científica",
       "orTags": [
-        "Dystopia",
+        "Dystopia/Apocalipse",
         "Viagem no Tempo"
       ],
       "maxRating": 5000
@@ -7181,13 +7181,13 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
     ],
     "tier": "epic",
     "title": "Anatomia do Cinema: Furry Oficial da Animação!",
-    "description": "Conquistar 10 filmes que tenham o gênero Animação e a tag Animais antropomorficos ao mesmo tempo (10 filmes).",
+    "description": "Conquistar 10 filmes que tenham o gênero Animação e a tag Animais Antropomórficos ao mesmo tempo (10 filmes).",
     "icon": "🐾",
     "target_type": "genre_tag_and",
     "target_value": 10,
     "target_metadata": {
       "genre": "Animação",
-      "tag": "Animais antropomorficos"
+      "tag": "Animais Antropomórficos"
     },
     "legacy_ids": [
       "cross_animacao_antropo_10"
@@ -7205,7 +7205,7 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
     ],
     "tier": "epic",
     "title": "Anatomia do Cinema: Investigação Criminal Brasileira (Combo Triplo)",
-    "description": "Conquistar 5 filmes do Brasil com o gênero Crime ou Policial e a tag Crime real ou Fatos Reais (5 filmes).",
+    "description": "Conquistar 5 filmes do Brasil com o gênero Crime ou Policial e a tag Crime Real ou Fatos Reais (5 filmes).",
     "icon": "🇧🇷",
     "target_type": "triple_combo_brasil",
     "target_value": 5,
@@ -7217,7 +7217,7 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
         "Policial"
       ],
       "anyOfTags": [
-        "Crime real",
+        "Crime Real",
         "Fatos Reais"
       ]
     },
@@ -7789,12 +7789,12 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
     ],
     "tier": "bronze",
     "title": "Data Limite: Volta às Aulas!",
-    "description": "Conquistar 5 filmes com a tag Colegio/Escola assistidos no mês de Fevereiro ou Agosto (5 filmes).",
+    "description": "Conquistar 5 filmes com a tag Colégio/Escola assistidos no mês de Fevereiro ou Agosto (5 filmes).",
     "icon": "🎒",
     "target_type": "tag_months",
     "target_value": 5,
     "target_metadata": {
-      "tag": "Colegio/Escola",
+      "tag": "Colégio/Escola",
       "months": [
         2,
         8
@@ -10436,7 +10436,7 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
     ],
     "tier": "bronze",
     "title": "Tribunal da Crítica: Game Over na Crítica, Mas Eu Zerei com Orgulho!",
-    "description": "Conquistar 3 filmes com a tag Baseado em jogo que tenham Rotten Tomatoes abaixo de 50%, mas Minha Nota igual ou superior a 7.000 (3 filmes).",
+    "description": "Conquistar 3 filmes com a tag Baseado em Jogo que tenham Rotten Tomatoes abaixo de 50%, mas Minha Nota igual ou superior a 7.000 (3 filmes).",
     "icon": "🎮",
     "target_type": "critic_tribunal_rule",
     "target_value": 3,
@@ -10736,7 +10736,7 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
     ],
     "tier": "silver",
     "title": "Tribunal da Crítica: O Rei do Terror Aprovado pelo Juiz!",
-    "description": "Conquistar 5 filmes com a tag SK (Stephen King) com Minha Nota igual ou superior a 8.000 (5 filmes).",
+    "description": "Conquistar 5 filmes com a tag Stephen King com Minha Nota igual ou superior a 8.000 (5 filmes).",
     "icon": "👑",
     "target_type": "critic_tribunal_rule",
     "target_value": 5,
@@ -10875,7 +10875,7 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
     ],
     "tier": "epic",
     "title": "Tribunal da Crítica: Final Épico de Verdade (Proibido Dar Nota Baixa!)",
-    "description": "Conquistar 15 filmes com a tag Final Epico que tenham Minha Nota acima de 9.000 (15 filmes).",
+    "description": "Conquistar 15 filmes com a tag Final Épico que tenham Minha Nota acima de 9.000 (15 filmes).",
     "icon": "🔥",
     "target_type": "critic_tribunal_rule",
     "target_value": 15,
@@ -12880,13 +12880,13 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
     ],
     "tier": "mythic",
     "title": "Amor nos Corredores (Suspiros na Sala de Aula)",
-    "description": "Filmes de Romance com a tag Colegio/Escola.",
+    "description": "Filmes de Romance com a tag Colégio/Escola.",
     "icon": "🏫",
     "target_type": "hybrid_genre_tag",
     "target_value": 35,
     "target_metadata": {
       "genre": "Romance",
-      "tag": "Colegio/Escola",
+      "tag": "Colégio/Escola",
       "isHybrid": true
     },
     "ranks": [
@@ -12895,7 +12895,7 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
         "tier": "bronze",
         "target_value": 3,
         "title": "Amor nos Corredores (Suspiros na Sala de Aula) • Rank Bronze",
-        "description": "Filmes de Romance com a tag Colegio/Escola. (Rank Bronze: meta 3).",
+        "description": "Filmes de Romance com a tag Colégio/Escola. (Rank Bronze: meta 3).",
         "legacy_id": "multi_romance_school_20"
       },
       {
@@ -12903,28 +12903,28 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
         "tier": "silver",
         "target_value": 10,
         "title": "Amor nos Corredores (Suspiros na Sala de Aula) • Rank Prata",
-        "description": "Filmes de Romance com a tag Colegio/Escola. (Rank Prata: meta 10)."
+        "description": "Filmes de Romance com a tag Colégio/Escola. (Rank Prata: meta 10)."
       },
       {
         "id": "multi_rank_romance_school__epic",
         "tier": "epic",
         "target_value": 18,
         "title": "Amor nos Corredores (Suspiros na Sala de Aula) • Rank Épico",
-        "description": "Filmes de Romance com a tag Colegio/Escola. (Rank Épico: meta 18)."
+        "description": "Filmes de Romance com a tag Colégio/Escola. (Rank Épico: meta 18)."
       },
       {
         "id": "multi_rank_romance_school__gold",
         "tier": "gold",
         "target_value": 26,
         "title": "Amor nos Corredores (Suspiros na Sala de Aula) • Rank Ouro",
-        "description": "Filmes de Romance com a tag Colegio/Escola. (Rank Ouro: meta 26)."
+        "description": "Filmes de Romance com a tag Colégio/Escola. (Rank Ouro: meta 26)."
       },
       {
         "id": "multi_rank_romance_school__mythic",
         "tier": "mythic",
         "target_value": 35,
         "title": "Amor nos Corredores (Suspiros na Sala de Aula) • Rank Mítico",
-        "description": "Filmes de Romance com a tag Colegio/Escola. (Rank Mítico: meta 35)."
+        "description": "Filmes de Romance com a tag Colégio/Escola. (Rank Mítico: meta 35)."
       }
     ],
     "legacy_ids": [
@@ -13043,7 +13043,7 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
     ],
     "tier": "silver",
     "title": "Fábrica de Chorar da Pixar!",
-    "description": "Conquistar 5 filmes do gênero Animação do estúdio Disney / Pixar com a tag Emocionante ou Animais antropomorficos (5 filmes).",
+    "description": "Conquistar 5 filmes do gênero Animação do estúdio Disney / Pixar com a tag Emocionante ou Animais Antropomórficos (5 filmes).",
     "icon": "🎈",
     "target_type": "hybrid_pixar_emotional_animals",
     "target_value": 5,
@@ -13057,7 +13057,7 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
       ],
       "anyOfTags": [
         "Emocionante",
-        "Animais antropomorficos"
+        "Animais Antropomórficos"
       ],
       "isHybrid": true
     },
@@ -13198,12 +13198,12 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
     ],
     "tier": "epic",
     "title": "Stephen King no Tapete Vermelho!",
-    "description": "Conquistar 3 filmes com a tag SK (Stephen King) que foram Indicados ou Ganhadores do Oscar (3 filmes).",
+    "description": "Conquistar 3 filmes com a tag Stephen King que foram Indicados ou Ganhadores do Oscar (3 filmes).",
     "icon": "🤡",
     "target_type": "hybrid_sk_oscar",
     "target_value": 3,
     "target_metadata": {
-      "tag": "SK",
+      "tag": "Stephen King",
       "minNominationsOrWins": 1,
       "isHybrid": true
     },
@@ -13294,12 +13294,12 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
     ],
     "tier": "epic",
     "title": "E no finaaalzinhooooo",
-    "description": "Conquistar 10 filmes com a tag Final Epico e Minha Nota menor que 6.000 (10 filmes).",
+    "description": "Conquistar 10 filmes com a tag Final Épico e Minha Nota menor que 6.000 (10 filmes).",
     "icon": "🫠",
     "target_type": "tag_max_rating_count",
     "target_value": 10,
     "target_metadata": {
-      "tag": "Final Epico",
+      "tag": "Final Épico",
       "maxRating": 6000,
       "isHybrid": true
     },
@@ -13315,14 +13315,14 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
     ],
     "tier": "silver",
     "title": "Life is Strange",
-    "description": "Conquistar 1 filme com as tags Viagem no Tempo e Colegio/Escola ao mesmo tempo (1 filme).",
+    "description": "Conquistar 1 filme com as tags Viagem no Tempo e Colégio/Escola ao mesmo tempo (1 filme).",
     "icon": "🦋",
     "target_type": "tag_double_and",
     "target_value": 1,
     "target_metadata": {
       "tags": [
         "Viagem no Tempo",
-        "Colegio/Escola"
+        "Colégio/Escola"
       ],
       "tagMode": "double_and"
     },
@@ -13421,13 +13421,13 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
     ],
     "tier": "mythic",
     "title": "Young Hearts",
-    "description": "Conquistar filmes com as tags Colegio/Escola e Personagem LGBT ao mesmo tempo (teto 20 para o Mítico).",
+    "description": "Conquistar filmes com as tags Colégio/Escola e Personagem LGBT ao mesmo tempo (teto 20 para o Mítico).",
     "icon": "💗",
     "target_type": "tag_double_and",
     "target_value": 20,
     "target_metadata": {
       "tags": [
-        "Colegio/Escola",
+        "Colégio/Escola",
         "Personagem LGBT"
       ],
       "tagMode": "double_and"
@@ -13438,35 +13438,35 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
         "tier": "bronze",
         "target_value": 2,
         "title": "Primeiras Descobertas no Pátio (2 filmes)",
-        "description": "Conquistar filmes com as tags Colegio/Escola e Personagem LGBT ao mesmo tempo. (Rank Bronze: meta 2)."
+        "description": "Conquistar filmes com as tags Colégio/Escola e Personagem LGBT ao mesmo tempo. (Rank Bronze: meta 2)."
       },
       {
         "id": "dna_rank_young_hearts__silver",
         "tier": "silver",
         "target_value": 5,
         "title": "Bilhete Dobrado no Armário (5 filmes)",
-        "description": "Conquistar filmes com as tags Colegio/Escola e Personagem LGBT ao mesmo tempo. (Rank Prata: meta 5)."
+        "description": "Conquistar filmes com as tags Colégio/Escola e Personagem LGBT ao mesmo tempo. (Rank Prata: meta 5)."
       },
       {
         "id": "dna_rank_young_hearts__epic",
         "tier": "epic",
         "target_value": 10,
         "title": "Pedalando Sem Medo Depois da Aula (10 filmes)",
-        "description": "Conquistar filmes com as tags Colegio/Escola e Personagem LGBT ao mesmo tempo. (Rank Épico: meta 10)."
+        "description": "Conquistar filmes com as tags Colégio/Escola e Personagem LGBT ao mesmo tempo. (Rank Épico: meta 10)."
       },
       {
         "id": "dna_rank_young_hearts__gold",
         "tier": "gold",
         "target_value": 15,
         "title": "Formatura das Histórias Reais (15 filmes)",
-        "description": "Conquistar filmes com as tags Colegio/Escola e Personagem LGBT ao mesmo tempo. (Rank Ouro: meta 15)."
+        "description": "Conquistar filmes com as tags Colégio/Escola e Personagem LGBT ao mesmo tempo. (Rank Ouro: meta 15)."
       },
       {
         "id": "dna_rank_young_hearts__mythic",
         "tier": "mythic",
         "target_value": 20,
         "title": "Young Hearts Eternos (20 filmes)",
-        "description": "Conquistar filmes com as tags Colegio/Escola e Personagem LGBT ao mesmo tempo. (Rank Mítico: meta 20)."
+        "description": "Conquistar filmes com as tags Colégio/Escola e Personagem LGBT ao mesmo tempo. (Rank Mítico: meta 20)."
       }
     ],
     "legacy_ids": [],
@@ -13541,5 +13541,585 @@ export const TROPHY_DEFINITIONS: TrophyDefinition[] = [
     },
     "legacy_ids": [],
     "sort_order": 403
+  },
+  {
+    "id": "dna_rank_livro",
+    "kind": "rank",
+    "category": "dna_cinefilo",
+    "categories": [
+      "dna_cinefilo"
+    ],
+    "tier": "mythic",
+    "title": "Eu Li o Livro Antes de Virar Modinha (ou Não)",
+    "description": "Assistir filmes com a tag Baseado em Livro.",
+    "icon": "📖",
+    "target_type": "tag_movie_count",
+    "target_value": 100,
+    "target_metadata": {
+      "tags": [
+        "Baseado em Livro"
+      ]
+    },
+    "ranks": [
+      {
+        "id": "dna_rank_livro__bronze",
+        "tier": "bronze",
+        "target_value": 10,
+        "title": "Marcador de Página (10 Filmes)",
+        "description": "Assistir filmes com a tag Baseado em Livro. (Rank Bronze: meta 10)."
+      },
+      {
+        "id": "dna_rank_livro__silver",
+        "tier": "silver",
+        "target_value": 25,
+        "title": "Sócio da Livraria (25 Filmes)",
+        "description": "Assistir filmes com a tag Baseado em Livro. (Rank Prata: meta 25)."
+      },
+      {
+        "id": "dna_rank_livro__epic",
+        "tier": "epic",
+        "target_value": 45,
+        "title": "Traça de Biblioteca (45 Filmes)",
+        "description": "Assistir filmes com a tag Baseado em Livro. (Rank Épico: meta 45)."
+      },
+      {
+        "id": "dna_rank_livro__gold",
+        "tier": "gold",
+        "target_value": 75,
+        "title": "Clube do Livro Oficial (75 Filmes)",
+        "description": "Assistir filmes com a tag Baseado em Livro. (Rank Ouro: meta 75)."
+      },
+      {
+        "id": "dna_rank_livro__mythic",
+        "tier": "mythic",
+        "target_value": 100,
+        "title": "Biblioteca Ambulante do Cinema (100 Filmes)",
+        "description": "Assistir filmes com a tag Baseado em Livro. (Rank Mítico: meta 100)."
+      }
+    ],
+    "legacy_ids": [],
+    "sort_order": 404
+  },
+  {
+    "id": "dna_rank_robo",
+    "kind": "rank",
+    "category": "dna_cinefilo",
+    "categories": [
+      "dna_cinefilo"
+    ],
+    "tier": "mythic",
+    "title": "A Revolução das Máquinas (Sem IA Pura!)",
+    "description": "Assistir filmes com a tag Robô (robôs, ciborgues, androides e sintozoides).",
+    "icon": "🤖",
+    "target_type": "tag_movie_count",
+    "target_value": 50,
+    "target_metadata": {
+      "tags": [
+        "Robô"
+      ]
+    },
+    "ranks": [
+      {
+        "id": "dna_rank_robo__bronze",
+        "tier": "bronze",
+        "target_value": 1,
+        "title": "Bip-Bop! Ligou o Circuito (1 Filme)",
+        "description": "Assistir filmes com a tag Robô. (Rank Bronze: meta 1)."
+      },
+      {
+        "id": "dna_rank_robo__silver",
+        "tier": "silver",
+        "target_value": 5,
+        "title": "Oficina de Androides (5 Filmes)",
+        "description": "Assistir filmes com a tag Robô. (Rank Prata: meta 5)."
+      },
+      {
+        "id": "dna_rank_robo__epic",
+        "tier": "epic",
+        "target_value": 15,
+        "title": "Exército de Ciborgues (15 Filmes)",
+        "description": "Assistir filmes com a tag Robô. (Rank Épico: meta 15)."
+      },
+      {
+        "id": "dna_rank_robo__gold",
+        "tier": "gold",
+        "target_value": 30,
+        "title": "Eu, Robô do Sofá (30 Filmes)",
+        "description": "Assistir filmes com a tag Robô. (Rank Ouro: meta 30)."
+      },
+      {
+        "id": "dna_rank_robo__mythic",
+        "tier": "mythic",
+        "target_value": 50,
+        "title": "O Exterminador do Futuro (50 Filmes)",
+        "description": "Assistir filmes com a tag Robô. (Rank Mítico: meta 50)."
+      }
+    ],
+    "legacy_ids": [],
+    "sort_order": 405
+  },
+  {
+    "id": "dna_rank_espaco",
+    "kind": "rank",
+    "category": "dna_cinefilo",
+    "categories": [
+      "dna_cinefilo"
+    ],
+    "tier": "mythic",
+    "title": "Ao Infinito e Além!",
+    "description": "Assistir filmes com a tag Espaço.",
+    "icon": "🚀",
+    "target_type": "tag_movie_count",
+    "target_value": 40,
+    "target_metadata": {
+      "tags": [
+        "Espaço"
+      ]
+    },
+    "ranks": [
+      {
+        "id": "dna_rank_espaco__bronze",
+        "tier": "bronze",
+        "target_value": 1,
+        "title": "Lançamento em Órbita (1 Filme)",
+        "description": "Assistir filmes com a tag Espaço. (Rank Bronze: meta 1)."
+      },
+      {
+        "id": "dna_rank_espaco__silver",
+        "tier": "silver",
+        "target_value": 5,
+        "title": "Piloto de Nave Espacial (5 Filmes)",
+        "description": "Assistir filmes com a tag Espaço. (Rank Prata: meta 5)."
+      },
+      {
+        "id": "dna_rank_espaco__epic",
+        "tier": "epic",
+        "target_value": 12,
+        "title": "Viagem na Hipervelocidade (12 Filmes)",
+        "description": "Assistir filmes com a tag Espaço. (Rank Épico: meta 12)."
+      },
+      {
+        "id": "dna_rank_espaco__gold",
+        "tier": "gold",
+        "target_value": 25,
+        "title": "Comandante Intergaláctico (25 Filmes)",
+        "description": "Assistir filmes com a tag Espaço. (Rank Ouro: meta 25)."
+      },
+      {
+        "id": "dna_rank_espaco__mythic",
+        "tier": "mythic",
+        "target_value": 40,
+        "title": "Imperador da Galáxia (40 Filmes)",
+        "description": "Assistir filmes com a tag Espaço. (Rank Mítico: meta 40)."
+      }
+    ],
+    "legacy_ids": [],
+    "sort_order": 406
+  },
+  {
+    "id": "dna_rank_halloween",
+    "kind": "rank",
+    "category": "dna_cinefilo",
+    "categories": [
+      "dna_cinefilo"
+    ],
+    "tier": "mythic",
+    "title": "Doces ou Travessuras!",
+    "description": "Assistir filmes com a tag Halloween.",
+    "icon": "🎃",
+    "target_type": "tag_movie_count",
+    "target_value": 25,
+    "target_metadata": {
+      "tags": [
+        "Halloween"
+      ]
+    },
+    "ranks": [
+      {
+        "id": "dna_rank_halloween__bronze",
+        "tier": "bronze",
+        "target_value": 1,
+        "title": "Primeira Fantasia do Baile (1 Filme)",
+        "description": "Assistir filmes com a tag Halloween. (Rank Bronze: meta 1)."
+      },
+      {
+        "id": "dna_rank_halloween__silver",
+        "tier": "silver",
+        "target_value": 5,
+        "title": "Abóbora Acesa na Varanda (5 Filmes)",
+        "description": "Assistir filmes com a tag Halloween. (Rank Prata: meta 5)."
+      },
+      {
+        "id": "dna_rank_halloween__epic",
+        "tier": "epic",
+        "target_value": 10,
+        "title": "Maratona do Dia das Bruxas (10 Filmes)",
+        "description": "Assistir filmes com a tag Halloween. (Rank Épico: meta 10)."
+      },
+      {
+        "id": "dna_rank_halloween__gold",
+        "tier": "gold",
+        "target_value": 18,
+        "title": "Mestre das Travessuras (18 Filmes)",
+        "description": "Assistir filmes com a tag Halloween. (Rank Ouro: meta 18)."
+      },
+      {
+        "id": "dna_rank_halloween__mythic",
+        "tier": "mythic",
+        "target_value": 25,
+        "title": "Rei da Noite de Halloween (25 Filmes)",
+        "description": "Assistir filmes com a tag Halloween. (Rank Mítico: meta 25)."
+      }
+    ],
+    "legacy_ids": [],
+    "sort_order": 407
+  },
+  {
+    "id": "dna_rank_dragao",
+    "kind": "rank",
+    "category": "dna_cinefilo",
+    "categories": [
+      "dna_cinefilo"
+    ],
+    "tier": "mythic",
+    "title": "Dracarys! (Domador de Dragões)",
+    "description": "Assistir filmes com a tag Dragão.",
+    "icon": "🐉",
+    "target_type": "tag_movie_count",
+    "target_value": 35,
+    "target_metadata": {
+      "tags": [
+        "Dragão"
+      ]
+    },
+    "ranks": [
+      {
+        "id": "dna_rank_dragao__bronze",
+        "tier": "bronze",
+        "target_value": 1,
+        "title": "Ovo de Dragão Chocando (1 Filme)",
+        "description": "Assistir filmes com a tag Dragão. (Rank Bronze: meta 1)."
+      },
+      {
+        "id": "dna_rank_dragao__silver",
+        "tier": "silver",
+        "target_value": 4,
+        "title": "Voo Sobre Nuvens de Fogo (4 Filmes)",
+        "description": "Assistir filmes com a tag Dragão. (Rank Prata: meta 4)."
+      },
+      {
+        "id": "dna_rank_dragao__epic",
+        "tier": "epic",
+        "target_value": 10,
+        "title": "Treinador de Dragões (10 Filmes)",
+        "description": "Assistir filmes com a tag Dragão. (Rank Épico: meta 10)."
+      },
+      {
+        "id": "dna_rank_dragao__gold",
+        "tier": "gold",
+        "target_value": 20,
+        "title": "Senhor das Asas e Chamas (20 Filmes)",
+        "description": "Assistir filmes com a tag Dragão. (Rank Ouro: meta 20)."
+      },
+      {
+        "id": "dna_rank_dragao__mythic",
+        "tier": "mythic",
+        "target_value": 35,
+        "title": "Targaryen Oficial do Sofá (35 Filmes)",
+        "description": "Assistir filmes com a tag Dragão. (Rank Mítico: meta 35)."
+      }
+    ],
+    "legacy_ids": [],
+    "sort_order": 408
+  },
+  {
+    "id": "vm_livro_brasil_10",
+    "kind": "unique",
+    "category": "volta_ao_mundo",
+    "categories": [
+      "volta_ao_mundo",
+      "dna_cinefilo"
+    ],
+    "tier": "gold",
+    "title": "Machado de Assis Aprovou: Literatura Nacional na Tela!",
+    "description": "Conquistar 10 filmes produzidos no Brasil (inclui coproduções) com a tag Baseado em Livro (10 filmes).",
+    "icon": "📚",
+    "target_type": "tag_hybrid_country",
+    "target_value": 10,
+    "target_metadata": {
+      "tags": [
+        "Baseado em Livro"
+      ],
+      "countryCode": "br",
+      "countryName": "Brasil",
+      "countryFlag": "🇧🇷",
+      "isHybrid": true
+    },
+    "legacy_ids": [],
+    "sort_order": 409
+  },
+  {
+    "id": "vm_serial_killer_estrangeiro_10",
+    "kind": "unique",
+    "category": "volta_ao_mundo",
+    "categories": [
+      "volta_ao_mundo",
+      "dna_cinefilo"
+    ],
+    "tier": "gold",
+    "title": "Psicopata Bilíngue (O Mal Não Tem Visto Americano)",
+    "description": "Conquistar 10 filmes produzidos fora dos Estados Unidos com a tag Serial Killer (10 filmes).",
+    "icon": "🔪",
+    "target_type": "tag_hybrid_exclude_country",
+    "target_value": 10,
+    "target_metadata": {
+      "tags": [
+        "Serial Killer"
+      ],
+      "excludeCountryCode": "us",
+      "countryName": "Fora dos EUA",
+      "countryFlag": "🌐",
+      "isHybrid": true
+    },
+    "legacy_ids": [],
+    "sort_order": 410
+  },
+  {
+    "id": "dna_robo_espaco_10",
+    "kind": "unique",
+    "category": "dna_cinefilo",
+    "categories": [
+      "dna_cinefilo"
+    ],
+    "tier": "gold",
+    "title": "R2-D2, Põe na Hipervelocidade!",
+    "description": "Conquistar 10 filmes que tenham as tags Robô e Espaço ao mesmo tempo (10 filmes).",
+    "icon": "🛸",
+    "target_type": "tag_double_and",
+    "target_value": 10,
+    "target_metadata": {
+      "tags": [
+        "Robô",
+        "Espaço"
+      ],
+      "tagMode": "double_and"
+    },
+    "legacy_ids": [],
+    "sort_order": 411
+  },
+  {
+    "id": "dna_livro_remake_10",
+    "kind": "unique",
+    "category": "dna_cinefilo",
+    "categories": [
+      "dna_cinefilo"
+    ],
+    "tier": "gold",
+    "title": "Do Livro pro Filme... e pro Filme de Novo! (Reciclagem Dupla)",
+    "description": "Conquistar 10 filmes que tenham as tags Baseado em Livro e Remake ao mesmo tempo (10 filmes).",
+    "icon": "🔁",
+    "target_type": "tag_double_and",
+    "target_value": 10,
+    "target_metadata": {
+      "tags": [
+        "Baseado em Livro",
+        "Remake"
+      ],
+      "tagMode": "double_and"
+    },
+    "legacy_ids": [],
+    "sort_order": 412
+  },
+  {
+    "id": "dna_virus_apocalipse_zumbi_10",
+    "kind": "unique",
+    "category": "dna_cinefilo",
+    "categories": [
+      "dna_cinefilo"
+    ],
+    "tier": "gold",
+    "title": "O Vírus Ganhou da Humanidade",
+    "description": "Conquistar 10 filmes com a tag Vírus / Epidemia combinada com Dystopia/Apocalipse ou Zumbi (10 filmes).",
+    "icon": "☣️",
+    "target_type": "tag_multi_or_and",
+    "target_value": 10,
+    "target_metadata": {
+      "mainTag": "Vírus / Epidemia",
+      "anyOfTags": [
+        "Dystopia/Apocalipse",
+        "Zumbi"
+      ],
+      "tags": [
+        "Vírus / Epidemia",
+        "Dystopia/Apocalipse/Zumbi"
+      ]
+    },
+    "legacy_ids": [],
+    "sort_order": 413
+  },
+  {
+    "id": "ac_halloween_drama_sem_terror_10",
+    "kind": "unique",
+    "category": "anatomia_cinema",
+    "categories": [
+      "anatomia_cinema",
+      "dna_cinefilo"
+    ],
+    "tier": "gold",
+    "title": "Anatomia do Cinema: Festa à Fantasia Sem Susto, Só Drama e Coração!",
+    "description": "Conquistar 10 filmes com a tag Halloween que tenham o gênero Drama e NÃO tenham o gênero Terror (10 filmes).",
+    "icon": "🎭",
+    "target_type": "multi_ritual_rule",
+    "target_value": 10,
+    "target_metadata": {
+      "ruleKey": "halloween_drama_sem_terror_10",
+      "isHybrid": true
+    },
+    "legacy_ids": [],
+    "sort_order": 414
+  },
+  {
+    "id": "dna_bestiario_moderno_90",
+    "kind": "unique",
+    "category": "dna_cinefilo",
+    "categories": [
+      "dna_cinefilo"
+    ],
+    "tier": "mythic",
+    "title": "Bestiário Moderno (Zoológico do Caos: Tem Que Ter de Tudo!)",
+    "description": "Conquistar 15 filmes de cada uma das 6 tags: Robô, Animais Antropomórficos, Aliens, Lobisomem, Fantasma e Zumbi (15 de cada = 90 no total).",
+    "icon": "🐾",
+    "target_type": "tag_checklist_quota",
+    "target_value": 90,
+    "target_metadata": {
+      "quotas": [
+        {
+          "tag": "Robô",
+          "count": 15
+        },
+        {
+          "tag": "Animais Antropomórficos",
+          "count": 15
+        },
+        {
+          "tag": "Aliens",
+          "count": 15
+        },
+        {
+          "tag": "Lobisomem",
+          "count": 15
+        },
+        {
+          "tag": "Fantasma",
+          "count": 15
+        },
+        {
+          "tag": "Zumbi",
+          "count": 15
+        }
+      ],
+      "tags": [
+        "Robô",
+        "Animais Antropomórficos",
+        "Aliens",
+        "Lobisomem",
+        "Fantasma",
+        "Zumbi"
+      ]
+    },
+    "legacy_ids": [],
+    "sort_order": 415
+  },
+  {
+    "id": "tc_hybrid_remake_rt_80_10",
+    "kind": "unique",
+    "category": "tribunal_critica",
+    "categories": [
+      "tribunal_critica",
+      "dna_cinefilo"
+    ],
+    "tier": "gold",
+    "title": "Tribunal da Crítica: Cópia Autenticada em Cartório! (Esse Remake Salvou)",
+    "description": "Conquistar 10 filmes com a tag Remake que tenham Rotten Tomatoes >= 80% (10 filmes).",
+    "icon": "🍅",
+    "target_type": "critic_tribunal_rule",
+    "target_value": 10,
+    "target_metadata": {
+      "ruleKey": "remake_rt_gte_80",
+      "isHybrid": true
+    },
+    "legacy_ids": [],
+    "sort_order": 416
+  },
+  {
+    "id": "mafia_livro_oscar_15",
+    "kind": "unique",
+    "category": "mafia_hollywood",
+    "categories": [
+      "mafia_hollywood",
+      "dna_cinefilo"
+    ],
+    "tier": "gold",
+    "title": "A Máfia de Hollywood: Da Livraria Direto pro Tapete Vermelho!",
+    "description": "Conquistar 15 filmes com a tag Baseado em Livro vencedores de pelo menos 1 Oscar (15 filmes).",
+    "icon": "🏆",
+    "target_type": "multi_ritual_rule",
+    "target_value": 15,
+    "target_metadata": {
+      "ruleKey": "livro_oscar_winner_15",
+      "isHybrid": true
+    },
+    "legacy_ids": [],
+    "sort_order": 417
+  },
+  {
+    "id": "rc_livro_midia_fisica_15",
+    "kind": "unique",
+    "category": "ritual_cinefilo",
+    "categories": [
+      "ritual_cinefilo",
+      "dna_cinefilo"
+    ],
+    "tier": "gold",
+    "title": "O Ritual do Cinéfilo: Do Papel pro Disco da Estante!",
+    "description": "Conquistar 15 filmes com a tag Baseado em Livro assistidos em Mídia Física (Blu-ray ou DVD) (15 filmes).",
+    "icon": "💿",
+    "target_type": "tags_or_physical_media_count",
+    "target_value": 15,
+    "target_metadata": {
+      "orTags": [
+        "Baseado em Livro"
+      ],
+      "tags": [
+        "Baseado em Livro"
+      ],
+      "isHybrid": true
+    },
+    "legacy_ids": [],
+    "sort_order": 418
+  },
+  {
+    "id": "dl_halloween_natal_5",
+    "kind": "unique",
+    "category": "data_limite",
+    "categories": [
+      "data_limite",
+      "dna_cinefilo"
+    ],
+    "tier": "gold",
+    "title": "Data Limite: O Estranho Mundo de Jack (Fantasia embaixo da Árvore!)",
+    "description": "Conquistar 5 filmes que tenham as tags Halloween e Natal ao mesmo tempo (5 filmes).",
+    "icon": "🎄",
+    "target_type": "tag_double_and",
+    "target_value": 5,
+    "target_metadata": {
+      "tags": [
+        "Halloween",
+        "Natal"
+      ],
+      "tagMode": "double_and"
+    },
+    "legacy_ids": [],
+    "sort_order": 419
   }
 ];
