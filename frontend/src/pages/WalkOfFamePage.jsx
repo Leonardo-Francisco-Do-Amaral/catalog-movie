@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useDeferredValue } from 'react';
 import axios from 'axios';
 import {
   Search,
@@ -18,6 +18,8 @@ import {
   Link2,
   Info,
   X,
+  BarChart3,
+  ChevronDown,
 } from 'lucide-react';
 import WalkOfFameDossierModal from '../components/WalkOfFameDossierModal';
 import WalkOfFameStickerCard from '../components/WalkOfFameStickerCard';
@@ -29,6 +31,7 @@ import {
   STICKER_TIER_THEMES,
   DIRECTOR_TIER_THEMES,
   RISING_STAR_THEME,
+  WALK_RANK_DISPLAY_META,
   getThemeForTier,
   WALK_UNLOCK_ROADMAP,
   DUBLADOR_UNLOCK_ROADMAP,
@@ -40,6 +43,7 @@ import {
   resolveEffectiveImmortalAura,
   applySimulatedMilestoneToStar,
   resolveWalkMediaUrl,
+  resolveWalkRpgRank,
   computeWalkXpClient,
 } from '../utils/walkOfFameStickers';
 import { triggerXPGainToast, dispatchXpStatusUpdate } from '../utils/xpSystem';
@@ -199,6 +203,171 @@ const DIRECTOR_FILTER_TABS = [
   },
 ];
 
+const JOURNEY_BUCKET_CONFIG = {
+  zero: {
+    key: 'zero',
+    badge: 'E',
+    shortLabel: '0% Zeradas',
+    tooltip: 'Rank E • 0% (nenhum filme assistido da lista ainda)',
+    icon: '🔒',
+    barClass: 'bg-zinc-800',
+    badgeClass: 'bg-zinc-900 text-zinc-400 border-zinc-700',
+  },
+  progress_locked: {
+    key: 'progress_locked',
+    badge: '⏳',
+    shortLabel: 'Iniciadas',
+    tooltip: 'Rank E • Já possui filmes assistidos, mas ainda não atingiu o corte mínimo',
+    icon: '⏳',
+    barClass: 'bg-amber-900/80',
+    badgeClass: 'bg-amber-950/75 text-amber-200 border-amber-500/50',
+  },
+  D: {
+    key: 'D',
+    badge: 'D',
+    shortLabel: '15% Bronze',
+    tooltip: 'Rank D • 15%–29% Teste de Elenco (Bronze Forjado)',
+    icon: '🎟️',
+    barClass: 'bg-[#cd7f32]',
+    badgeClass: WALK_RANK_DISPLAY_META.D.badgeClass,
+  },
+  C: {
+    key: 'C',
+    badge: 'C',
+    shortLabel: '30% Platina',
+    directorShortLabel: '20% Take 1',
+    tooltip: 'Rank C • Etapa Platina / Take 1',
+    icon: '🎬',
+    barClass: 'bg-slate-300',
+    badgeClass: WALK_RANK_DISPLAY_META.C.badgeClass,
+  },
+  B: {
+    key: 'B',
+    badge: 'B',
+    shortLabel: '45% Aurora',
+    directorShortLabel: '40% Take 2',
+    tooltip: 'Rank B • Etapa Aurora / Take 2',
+    icon: '🌌',
+    barClass: 'bg-purple-500',
+    badgeClass: WALK_RANK_DISPLAY_META.B.badgeClass,
+  },
+  A: {
+    key: 'A',
+    badge: 'A',
+    shortLabel: '60% Ouro',
+    directorShortLabel: '60% Take 3',
+    tooltip: 'Rank A • Etapa Calçada Ouro / Take 3',
+    icon: '🏆',
+    barClass: 'bg-amber-400',
+    badgeClass: WALK_RANK_DISPLAY_META.A.badgeClass,
+  },
+  'A+': {
+    key: 'A+',
+    badge: 'A+',
+    shortLabel: '75% Lenda',
+    directorShortLabel: '80% Take 4',
+    tooltip: 'Rank A+ • Etapa Lenda / Take 4',
+    icon: '📟',
+    barClass: 'bg-rose-500',
+    badgeClass: WALK_RANK_DISPLAY_META['A+'].badgeClass,
+  },
+  S: {
+    key: 'S',
+    badge: 'S',
+    shortLabel: '90% Imortal',
+    directorShortLabel: '90% Take 5',
+    tooltip: 'Rank S • 90%+ Cracked Ice / Take 5 Cânone',
+    icon: '💎',
+    barClass: 'bg-sky-400',
+    badgeClass: WALK_RANK_DISPLAY_META.S.badgeClass,
+  },
+  SS: {
+    key: 'SS',
+    badge: 'SS',
+    shortLabel: '90%+ ★ Aura',
+    tooltip: 'Rank SS • 90%+ com Estrela Bônus / Aura Imortal',
+    icon: '✨',
+    barClass: 'bg-gradient-to-r from-amber-300 to-sky-300',
+    badgeClass: WALK_RANK_DISPLAY_META.SS.badgeClass,
+  },
+  X: {
+    key: 'X',
+    badge: 'X',
+    shortLabel: '40% Ascensão',
+    tooltip: 'Estrela em Ascensão (≤7 filmes) • Rank X (40%–79%)',
+    icon: '🌟',
+    barClass: 'bg-cyan-400',
+    badgeClass: WALK_RANK_DISPLAY_META.X.badgeClass,
+  },
+  'X+': {
+    key: 'X+',
+    badge: 'X+',
+    shortLabel: '80% Ascensão',
+    tooltip: 'Estrela em Ascensão (≤7 filmes) • Rank X+ (80%–99%)',
+    icon: '⚡',
+    barClass: 'bg-indigo-400',
+    badgeClass: WALK_RANK_DISPLAY_META['X+'].badgeClass,
+  },
+  'X++': {
+    key: 'X++',
+    badge: 'X++',
+    shortLabel: '100% Cânone',
+    tooltip: 'Estrela em Ascensão (≤7 filmes) • Rank X++ (100%)',
+    icon: '👑',
+    barClass: 'bg-fuchsia-400',
+    badgeClass: WALK_RANK_DISPLAY_META['X++'].badgeClass,
+  },
+};
+
+const ACTOR_JOURNEY_KEYS = ['zero', 'progress_locked', 'D', 'C', 'B', 'A', 'A+', 'S', 'SS'];
+const DIRECTOR_JOURNEY_KEYS = ['zero', 'progress_locked', 'C', 'B', 'A', 'A+', 'S', 'SS', 'X', 'X+', 'X++'];
+const BAR_PRIORITY_ORDER = ['SS', 'X++', 'S', 'X+', 'A+', 'A', 'X', 'B', 'C', 'D', 'progress_locked', 'zero'];
+
+function resolveStarEffectiveRank(star) {
+  if (!star) return 'E';
+  const isDir = isDirectorStar(star);
+  const isRising = isDir && Boolean(star.isNewEraVisionary);
+  return (
+    star.rpgRank ||
+    resolveWalkRpgRank(Number(star.percentage || 0), Number(star.extraStars || 0), isDir, isRising)
+  );
+}
+
+function getStarJourneyBucketKey(star) {
+  if (!star) return 'zero';
+  if (!star.isStickerUnlocked) {
+    return Number(star.watchedCount || 0) > 0 ? 'progress_locked' : 'zero';
+  }
+  const rank = resolveStarEffectiveRank(star);
+  return JOURNEY_BUCKET_CONFIG[rank] ? rank : 'progress_locked';
+}
+
+function matchesWalkStatusOrRankFilter(star, statusFilter) {
+  if (!statusFilter || statusFilter === 'all') return true;
+  if (statusFilter === 'unlocked') return Boolean(star.isStickerUnlocked);
+  if (statusFilter === 'diamond') return Boolean(star.isDiamond);
+  if (statusFilter === 'progress_locked') {
+    return Number(star.watchedCount || 0) > 0 && !star.isStickerUnlocked;
+  }
+  if (statusFilter === 'zero') return Number(star.watchedCount || 0) === 0;
+  return resolveStarEffectiveRank(star) === statusFilter;
+}
+
+function summarizeStarsByJourney(list, isDirector = false) {
+  const keys = isDirector ? DIRECTOR_JOURNEY_KEYS : ACTOR_JOURNEY_KEYS;
+  const counts = {};
+  for (const k of keys) counts[k] = 0;
+  let unlocked = 0;
+  let locked = 0;
+  for (const s of list) {
+    if (s.isStickerUnlocked) unlocked += 1;
+    else locked += 1;
+    const key = getStarJourneyBucketKey(s);
+    counts[key] = (counts[key] || 0) + 1;
+  }
+  return { keys, counts, total: list.length, unlocked, locked };
+}
+
 function isBrazilianWalkStar(s) {
   if (!s) return false;
   if (s.alameda === 'brasil') return true;
@@ -238,6 +407,7 @@ const VINGADORES_MCU_IDS = new Set([
   'cf_samuel_l_jackson',
   'cf_natalie_portman',
   'cf_dave_bautista',
+  'cf_bradley_cooper',
   'cf_zendaya_holland',
   'cf_michael_keaton',
   'cf_idris_elba',
@@ -254,6 +424,32 @@ const VINGADORES_MCU_IDS = new Set([
   'cf_tobey_maguire',
   'cf_andrew_garfield',
   'cf_willem_dafoe',
+  'cf_tilda_swinton',
+  'cf_benedict_wong',
+  'cf_anthony_hopkins',
+  'cf_jake_gyllenhaal',
+  'cf_julia_louis_dreyfus',
+  'cf_charlize_theron',
+  'cf_florence_pugh',
+  'cf_casal_warren',
+  'cf_stranger_things_kids',
+  'cf_ethan_hawke',
+  'cf_lupita_nyongo',
+  'cf_mads_mikkelsen',
+  'cf_daniel_kaluuya',
+  'cf_cla_skarsgard',
+  'cf_gael_diego',
+  'cf_watanabe_sanada',
+  'cf_grande_volta_por_cima',
+  'cf_emily_blunt_krasinski',
+  'cf_stewart_mckellen',
+  'cf_angelina_jolie',
+  'cf_matt_damon',
+  'cf_sigourney_weaver',
+  'cf_denzel_washington',
+  'cf_futuro_fora_eua',
+  'cf_trio_prisma_lgbt',
+  'cf_aliados_autobots',
 ]);
 
 const XMEN_MUTANTES_IDS = new Set([
@@ -267,6 +463,13 @@ const XMEN_MUTANTES_IDS = new Set([
   'cf_futuro_fora_eua',
   'cf_stranger_things_kids',
   'cf_heartstopper_nelson_truham',
+  'cf_trio_prisma_lgbt',
+  'cf_cla_skarsgard',
+  'cf_watanabe_sanada',
+  'cf_matt_damon',
+  'cf_alice_sonia_braga',
+  'cf_greys_anatomy',
+  'cf_tubaroes_espioes_videntes',
 ]);
 
 const SUPER_HEROIS_HQ_IDS = new Set([
@@ -278,28 +481,63 @@ const SUPER_HEROIS_HQ_IDS = new Set([
   'cf_robert_pattinson',
   'cf_colin_farrell',
   'cf_margot_robbie',
-  'cf_jared_leto',
+  'cf_gosling_mendes',
   'cf_dwayne_johnson',
   'cf_will_smith',
   'cf_supernatural_trio',
   'cf_infancia_ouro_br',
   'cf_jack_dylan_grazer',
+  'cf_ben_affleck',
+  'cf_matt_damon',
+  'cf_anne_hathaway',
+  'cf_milla_jovovich',
+  'cf_rodrigo_santoro',
+  'cf_keanu_reeves',
+  'cf_lendas_femininas_ouro',
+  'cf_quarteto_irlanda',
+  'cf_harris_burtka',
+  'cf_paulson_taylor',
+  'cf_marco_pigossi_calvani',
+  'cf_kirsten_dunst_plemons',
+  'cf_matt_bomer_simon_halls',
+  'cf_jim_carrey',
+  'cf_irmaos_phoenix',
+  'cf_elizabeth_banks',
+  'cf_jamie_bell',
+  'cf_chloe_grace_moretz',
+  'cf_familia_adams_foster',
+  'cf_culkin_wood',
+  'cf_kevin_costner',
+  'cf_danny_trejo',
+  'cf_irmandade_ninja',
 ]);
 
 const LGBTQ_PRIDE_IDS = new Set([
   'cf_paulo_gustavo',
   'cf_jim_parsons',
+  'cf_angelina_jolie',
   'cf_chloe_grace_moretz',
+  'cf_jack_dylan_grazer',
   'cf_harris_burtka',
   'cf_paulson_taylor',
   'cf_marco_pigossi_calvani',
   'cf_matt_bomer_simon_halls',
-  'cf_stewart_mckellen',
-  'cf_heartstopper_nelson_truham',
   'cf_stranger_things_kids',
   'cf_quarteto_irlanda',
-  'cf_lendas_mansao_x_2000',
+  'cf_stewart_mckellen',
   'cf_familia_adams_foster',
+  'cf_alice_sonia_braga',
+  'cf_heartstopper_nelson_truham',
+  'cf_pilares_tela_verde_amarela',
+  'cf_lendas_mansao_x_2000',
+  'cf_trio_prisma_lgbt',
+  'cf_jodie_foster',
+  'cf_jaboukie_young_white',
+  'cf_tilda_swinton',
+  'cf_nova_era_mutante_2028',
+  'cf_triade_hitchcock',
+  'cf_aliados_autobots',
+  'cf_raizes_cinema_br',
 ]);
 
 const TERROR_SUSPENSE_IDS = new Set([
@@ -319,7 +557,6 @@ const TERROR_SUSPENSE_IDS = new Set([
   'cf_christian_bale',
   'cf_willem_dafoe',
   'cf_james_mcavoy',
-  'cf_haley_joel_osment',
   'cf_chloe_grace_moretz',
   'cf_stranger_things_kids',
   'cf_robert_pattinson',
@@ -328,6 +565,68 @@ const TERROR_SUSPENSE_IDS = new Set([
   'cf_keanu_reeves',
   'cf_irmas_fanning',
   'cf_brad_renfro',
+  'cf_trio_prisma_lgbt',
+  'cf_ben_affleck',
+  'cf_matt_damon',
+  'cf_tilda_swinton',
+  'cf_benedict_wong',
+  'cf_jodie_foster',
+  'cf_anthony_hopkins',
+  'cf_jake_gyllenhaal',
+  'cf_charlize_theron',
+  'cf_sigourney_weaver',
+  'cf_jamie_lee_curtis',
+  'cf_florence_pugh',
+  'cf_denzel_washington',
+  'cf_trio_hogwarts',
+  'cf_will_smith',
+  'cf_jacob_tremblay',
+  'cf_nicolas_cage',
+  'cf_samuel_l_jackson',
+  'cf_pedro_pascal',
+  'cf_timothee_chalamet',
+  'cf_emma_stone',
+  'cf_leonardo_dicaprio',
+  'cf_lendas_femininas_ouro',
+  'cf_song_kang_ho',
+  'cf_gael_diego',
+  'cf_watanabe_sanada',
+  'cf_quarteto_irlanda',
+  'cf_paulson_taylor',
+  'cf_tais_lazaro',
+  'cf_matt_bomer_simon_halls',
+  'cf_elizabeth_olsen',
+  'cf_irmaos_phoenix',
+  'cf_stewart_mckellen',
+  'cf_elizabeth_banks',
+  'cf_hugh_jackman',
+  'cf_idris_elba',
+  'cf_colin_farrell',
+  'cf_octavia_spencer',
+  'cf_tom_hiddleston',
+  'cf_mark_ruffalo',
+  'cf_jack_black',
+  'cf_robin_williams',
+  'cf_dave_bautista',
+  'cf_michael_keaton',
+  'cf_bradley_cooper',
+  'cf_gabriel_leone',
+  'cf_futuro_fora_eua',
+  'cf_alice_sonia_braga',
+  'cf_culkin_wood',
+  'cf_familia_russell_hawn',
+  'cf_pilares_tela_verde_amarela',
+  'cf_lendas_mansao_x_2000',
+  'cf_greys_anatomy',
+  'cf_kevin_costner',
+  'cf_laura_dern',
+  'cf_danny_trejo',
+  'cf_tubaroes_espioes_videntes',
+  'cf_golpe_da_garca',
+  'cf_irmandade_ninja',
+  'cf_triade_hitchcock',
+  'cf_aliados_autobots',
+  'cf_raizes_cinema_br',
 ]);
 
 const COMEDIA_ANIMACAO_IDS = new Set([
@@ -344,16 +643,95 @@ const COMEDIA_ANIMACAO_IDS = new Set([
   'cf_elizabeth_banks',
   'cf_jim_parsons',
   'cf_reynolds_lively',
+  'cf_gosling_mendes',
   'cf_tais_lazaro',
   'cf_realeza_novelas_br',
   'cf_pilares_tela_verde_amarela',
   'cf_infancia_ouro_br',
   'cf_familia_russell_hawn',
   'cf_michael_keaton',
+  'cf_tom_hanks',
+  'cf_bradley_cooper',
   'cf_jacob_tremblay',
   'cf_emma_stone',
   'cf_margot_robbie',
   'cf_dragoes_sem_fronteiras',
+  'cf_ben_stiller',
+  'cf_adam_sandler',
+  'cf_jaboukie_young_white',
+  'cf_julia_louis_dreyfus',
+  'cf_anne_hathaway',
+  'cf_sigourney_weaver',
+  'cf_jamie_lee_curtis',
+  'cf_florence_pugh',
+  'cf_trio_hogwarts',
+  'cf_fernanda_torres',
+  'cf_fernanda_montenegro',
+  'cf_wagner_moura',
+  'cf_robert_downey_jr',
+  'cf_benedict_cumberbatch',
+  'cf_nicolas_cage',
+  'cf_samuel_l_jackson',
+  'cf_anya_taylor_joy',
+  'cf_pedro_pascal',
+  'cf_stranger_things_kids',
+  'cf_selton_mello',
+  'cf_timothee_chalamet',
+  'cf_scarlett_johansson',
+  'cf_toni_collette',
+  'cf_zendaya_holland',
+  'cf_leonardo_dicaprio',
+  'cf_lupita_nyongo',
+  'cf_chris_hemsworth',
+  'cf_mads_mikkelsen',
+  'cf_daniel_kaluuya',
+  'cf_rodrigo_santoro',
+  'cf_keanu_reeves',
+  'cf_tobey_maguire',
+  'cf_kate_winslet',
+  'cf_lendas_femininas_ouro',
+  'cf_song_kang_ho',
+  'cf_gael_diego',
+  'cf_watanabe_sanada',
+  'cf_quarteto_irlanda',
+  'cf_grande_volta_por_cima',
+  'cf_harris_burtka',
+  'cf_emily_blunt_krasinski',
+  'cf_kirsten_dunst_plemons',
+  'cf_matt_bomer_simon_halls',
+  'cf_irmaos_phoenix',
+  'cf_hugh_jackman',
+  'cf_chloe_grace_moretz',
+  'cf_idris_elba',
+  'cf_colin_farrell',
+  'cf_irmas_fanning',
+  'cf_jack_dylan_grazer',
+  'cf_octavia_spencer',
+  'cf_chris_evans',
+  'cf_dave_bautista',
+  'cf_matt_damon',
+  'cf_tilda_swinton',
+  'cf_benedict_wong',
+  'cf_charlize_theron',
+  'cf_futuro_fora_eua',
+  'cf_culkin_wood',
+  'cf_heartstopper_nelson_truham',
+  'cf_lendas_mansao_x_2000',
+  'cf_nova_era_mutante_2028',
+  'cf_greys_anatomy',
+  'cf_trio_prisma_lgbt',
+  'cf_kevin_costner',
+  'cf_laura_dern',
+  'cf_charlie_day',
+  'cf_jason_sudeikis',
+  'cf_danny_trejo',
+  'cf_tubaroes_espioes_videntes',
+  'cf_golpe_da_garca',
+  'cf_irmandade_ninja',
+  'cf_triade_hitchcock',
+  'cf_tucker_lawrence',
+  'cf_aliados_autobots',
+  'cf_raizes_cinema_br',
 ]);
 
 const ACTOR_THEME_TABS = [
@@ -369,6 +747,7 @@ const ACTOR_THEME_TABS = [
   {
     id: 'vingadores',
     label: 'Vingadores & MCU',
+    shortLabel: 'MCU & Vingadores',
     icon: '⚡',
     desc: 'Heróis, vilões e aliados ligados aos Vingadores e ao MCU',
     activeClass:
@@ -378,6 +757,7 @@ const ACTOR_THEME_TABS = [
   {
     id: 'xmen',
     label: 'X-Men & Mutantes',
+    shortLabel: 'X-Men',
     icon: '🧬',
     desc: 'Da Mansão X clássica de 2000 a Deadpool, Novos Mutantes e X-Men 2028',
     activeClass:
@@ -387,6 +767,7 @@ const ACTOR_THEME_TABS = [
   {
     id: 'super_herois',
     label: 'Super-Heróis & HQs',
+    shortLabel: 'HQs & Heróis',
     icon: '🦸',
     desc: 'Universos Marvel, DC, Gotham, Aranhaverso e adaptações de quadrinhos',
     activeClass:
@@ -396,6 +777,7 @@ const ACTOR_THEME_TABS = [
   {
     id: 'jovens_sub30',
     label: 'Jovens (< 30 anos)',
+    shortLabel: '< 30 anos',
     icon: '🌱',
     desc: 'Estrelas solo ou elencos com novos talentos abaixo de 30 anos',
     activeClass:
@@ -409,6 +791,7 @@ const ACTOR_THEME_TABS = [
   {
     id: 'lgbtq',
     label: 'LGBTQ+',
+    shortLabel: 'LGBTQ+',
     icon: '🏳️‍🌈',
     desc: 'Artistas, casais reais e elencos que celebram o orgulho LGBTQ+',
     activeClass:
@@ -418,6 +801,7 @@ const ACTOR_THEME_TABS = [
   {
     id: 'oscar',
     label: 'Vencedores do Oscar',
+    shortLabel: 'Oscar',
     icon: '🏆',
     desc: 'Ganhadores da estatueta dourada em cartas solo ou grupos premiados',
     activeClass:
@@ -427,6 +811,7 @@ const ACTOR_THEME_TABS = [
   {
     id: 'terror_suspense',
     label: 'Terror & Suspense',
+    shortLabel: 'Terror & Suspense',
     icon: '🕯️',
     desc: 'Clássicos de horror, thrillers psicológicos e mestres do arrepio',
     activeClass:
@@ -436,6 +821,7 @@ const ACTOR_THEME_TABS = [
   {
     id: 'comedia_animacao',
     label: 'Comédia & Animações',
+    shortLabel: 'Comédia & Anim.',
     icon: '🎭',
     desc: 'Gênios do humor, musicais, vozes icônicas e sessões em família',
     activeClass:
@@ -445,6 +831,7 @@ const ACTOR_THEME_TABS = [
   {
     id: 'cinema_global',
     label: 'Cinema Sem Fronteiras',
+    shortLabel: 'Sem Fronteiras',
     icon: '🌍',
     desc: 'Raízes fora do eixo padrão dos EUA: Brasil, Europa, Ásia e América Latina',
     activeClass:
@@ -458,11 +845,14 @@ const ACTOR_THEME_TABS = [
   {
     id: 'em_memoria',
     label: 'Em Memória',
+    shortLabel: 'Em Memória',
     icon: '🕊️',
     desc: 'Homenagens eternas a artistas inesquecíveis que nos deixaram',
     activeClass:
       'bg-gradient-to-r from-slate-400/20 via-zinc-500/20 to-amber-500/20 border-amber-300/50 text-amber-100 shadow-[0_0_14px_rgba(251,191,36,0.16)]',
-    match: (s) => Boolean(s.isDeceased),
+    match: (s) =>
+      Boolean(s.isDeceased) ||
+      (Array.isArray(s.groupMembers) && s.groupMembers.some((m) => Boolean(m.isDeceased))),
   },
 ];
 
@@ -553,6 +943,7 @@ export default function WalkOfFamePage({
   const [selectedAlameda, setSelectedAlameda] = useState('all');
   const [selectedTheme, setSelectedTheme] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [showCategoryRankMatrix, setShowCategoryRankMatrix] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('progress');
   const [selectedDossier, setSelectedDossier] = useState(null);
@@ -1047,12 +1438,38 @@ export default function WalkOfFamePage({
     statusFilter !== 'all' ||
     Boolean(searchQuery.trim());
 
+  const categoryDefinitions = useMemo(() => {
+    if (isDirectorsPage) return DIRECTOR_FILTER_TABS;
+    if (isDubladoresPage) return DUBLADOR_COUNTRY_TABS;
+    return [
+      {
+        id: 'all',
+        icon: '🌐',
+        label: 'Todas',
+        subtitle: 'Exibe todas as figurinhas do álbum',
+        match: () => true,
+      },
+      ...alamedas.map((a) => ({
+        id: a.id,
+        icon: a.icon,
+        label: a.label,
+        subtitle:
+          a.id === 'brasil'
+            ? 'Artistas solo, casais e elencos brasileiros (inclui composições em Casais e Elencos & Duplas)'
+            : a.subtitle,
+        match: a.id === 'brasil' ? isBrazilianWalkStar : (s) => s.alameda === a.id,
+      })),
+    ];
+  }, [isDirectorsPage, isDubladoresPage, alamedas]);
+
+  const activeCategoryDef = useMemo(
+    () => categoryDefinitions.find((c) => c.id === selectedAlameda) || categoryDefinitions[0],
+    [categoryDefinitions, selectedAlameda]
+  );
+
   const alamedaScopedStars = useMemo(() => {
-    if (isDirectorsPage || isDubladoresPage) return stars;
-    if (selectedAlameda === 'brasil') return stars.filter(isBrazilianWalkStar);
-    if (selectedAlameda !== 'all') return stars.filter((s) => s.alameda === selectedAlameda);
-    return stars;
-  }, [stars, isDirectorsPage, isDubladoresPage, selectedAlameda]);
+    return displayStars.filter(activeCategoryDef.match);
+  }, [displayStars, activeCategoryDef]);
 
   const themeCountsById = useMemo(() => {
     const map = {};
@@ -1067,43 +1484,119 @@ export default function WalkOfFamePage({
     return ACTOR_THEME_TABS.find((t) => t.id === selectedTheme) || ACTOR_THEME_TABS[0];
   }, [isDirectorsPage, isDubladoresPage, selectedTheme]);
 
-  const filteredStars = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const activeDirectorTab = isDirectorsPage
-      ? DIRECTOR_FILTER_TABS.find((t) => t.id === selectedAlameda) || DIRECTOR_FILTER_TABS[0]
+const GREYS_MULTIVERSE_SEARCH_ALIASES = [
+  'Nilce Moretto',
+  'Leon Martins',
+  'Coisa de Nerd',
+  'Cadê a Chave?',
+  'Terra 365',
+  'BRKsEDU',
+  'Viniccius13',
+  'Alanzoka',
+  'Átila Iamarino',
+  'Jazzghost',
+  'Davi',
+];
+
+function normalizeWalkSearchText(value) {
+  return String(value || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+}
+
+function findStarSearchMatch(star, normalizedQuery) {
+  if (!normalizedQuery) return { matched: true, memberHint: null };
+  const memberMatch = Array.isArray(star.groupMembers)
+    ? star.groupMembers.find((m) =>
+        normalizeWalkSearchText(`${m?.name || ''} ${m?.roleLabel || ''} ${m?.nationalityLabel || ''}`).includes(
+          normalizedQuery
+        )
+      )
+    : null;
+  const aliasMatch =
+    star.id === 'cf_greys_anatomy'
+      ? GREYS_MULTIVERSE_SEARCH_ALIASES.find((alias) =>
+          normalizeWalkSearchText(alias).includes(normalizedQuery)
+        )
       : null;
-    const activeDubladorTab = isDubladoresPage
-      ? DUBLADOR_COUNTRY_TABS.find((t) => t.id === selectedAlameda) || DUBLADOR_COUNTRY_TABS[0]
-      : null;
-    const list = displayStars.filter((s) => {
-      if (isDirectorsPage) {
-        if (activeDirectorTab && !activeDirectorTab.match(s)) return false;
-      } else if (isDubladoresPage) {
-        if (activeDubladorTab && !activeDubladorTab.match(s)) return false;
-      } else {
-        if (selectedAlameda === 'brasil') {
-          if (!isBrazilianWalkStar(s)) return false;
-        } else if (selectedAlameda !== 'all' && s.alameda !== selectedAlameda) {
-          return false;
-        }
-        if (activeActorTheme && activeActorTheme.id !== 'all' && !activeActorTheme.match(s)) {
-          return false;
-        }
-      }
-      if (statusFilter === 'unlocked' && !s.isStickerUnlocked) return false;
-      if (statusFilter === 'diamond' && !s.isDiamond) return false;
-      if (statusFilter === 'progress_locked' && (s.watchedCount === 0 || s.isStickerUnlocked))
+
+  const baseMatched = normalizeWalkSearchText(
+    `${star.name || ''} ${star.tagline || ''} ${star.knownFor || ''} ${star.rpgTitle || ''} ${star.nationalityLabel || ''}`
+  ).includes(normalizedQuery);
+
+  const filmMatched =
+    !baseMatched &&
+    !memberMatch &&
+    !aliasMatch &&
+    [...(star.watchedFilms || []), ...(star.pendingFilms || [])].some((f) =>
+      normalizeWalkSearchText(`${f?.title || ''} ${f?.character || ''}`).includes(normalizedQuery)
+    );
+
+  if (!baseMatched && !memberMatch && !aliasMatch && !filmMatched) {
+    return { matched: false, memberHint: null };
+  }
+
+  let memberHint = null;
+  if (memberMatch && !normalizeWalkSearchText(star.name).includes(normalizedQuery)) {
+    memberHint = memberMatch.name;
+  } else if (aliasMatch && !normalizeWalkSearchText(star.name).includes(normalizedQuery)) {
+    memberHint = aliasMatch;
+  }
+  return { matched: true, memberHint };
+}
+
+  const deferredSearchQuery = useDeferredValue(searchQuery);
+
+  const {
+    filteredStars,
+    searchMatchHintById,
+    journeySummary,
+    categoryCountsById,
+    categoryRankMatrix,
+  } = useMemo(() => {
+    const q = normalizeWalkSearchText(deferredSearchQuery);
+    const hintMap = {};
+    const themeAndSearchList = displayStars.filter((s) => {
+      if (activeActorTheme && activeActorTheme.id !== 'all' && !activeActorTheme.match(s)) {
         return false;
-      if (statusFilter === 'zero' && s.watchedCount > 0) return false;
+      }
       if (q) {
-        const membersText = Array.isArray(s.groupMembers)
-          ? s.groupMembers.map((m) => `${m.name || ''} ${m.roleLabel || ''}`).join(' ')
-          : '';
-        const hay = `${s.name} ${s.tagline} ${s.knownFor} ${membersText}`.toLowerCase();
-        if (!hay.includes(q)) return false;
+        const res = findStarSearchMatch(s, q);
+        if (!res.matched) return false;
+        if (res.memberHint) hintMap[s.id] = res.memberHint;
       }
       return true;
     });
+
+    const catCounts = {};
+    for (const cat of categoryDefinitions) {
+      const baseCatList = themeAndSearchList.filter(cat.match);
+      catCounts[cat.id] = {
+        total: displayStars.filter(cat.match).length,
+        matchingStatus: baseCatList.filter((s) => matchesWalkStatusOrRankFilter(s, statusFilter))
+          .length,
+        unlocked: baseCatList.filter((s) => s.isStickerUnlocked).length,
+      };
+    }
+
+    const scopedBeforeRank = themeAndSearchList.filter(activeCategoryDef.match);
+    const jSummary = summarizeStarsByJourney(scopedBeforeRank, isDirectorsPage);
+
+    const matrixRows = showCategoryRankMatrix
+      ? categoryDefinitions.map((cat) => {
+          const catStars = themeAndSearchList.filter(cat.match);
+          return {
+            id: cat.id,
+            icon: cat.icon,
+            label: cat.label,
+            ...summarizeStarsByJourney(catStars, isDirectorsPage),
+          };
+        })
+      : [];
+
+    const list = scopedBeforeRank.filter((s) => matchesWalkStatusOrRankFilter(s, statusFilter));
 
     const sorted = [...list];
     sorted.sort((a, b) => {
@@ -1122,16 +1615,23 @@ export default function WalkOfFamePage({
       if (sortBy === 'az') return a.name.localeCompare(b.name, 'pt-BR');
       return a.albumNumber - b.albumNumber;
     });
-    return sorted;
+    return {
+      filteredStars: sorted,
+      searchMatchHintById: hintMap,
+      journeySummary: jSummary,
+      categoryCountsById: catCounts,
+      categoryRankMatrix: matrixRows,
+    };
   }, [
     displayStars,
     isDirectorsPage,
-    isDubladoresPage,
-    selectedAlameda,
+    categoryDefinitions,
+    activeCategoryDef,
     activeActorTheme,
     statusFilter,
-    searchQuery,
+    deferredSearchQuery,
     sortBy,
+    showCategoryRankMatrix,
   ]);
 
   const unlockedCount = useMemo(
@@ -1546,91 +2046,47 @@ export default function WalkOfFamePage({
           CONTROLES E FILTROS DO ÁLBUM
          ===================================================================== */}
       {!loading && (
-        <div className="rounded-2xl bg-zinc-950/85 border border-zinc-800/90 p-4 flex flex-col gap-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2 flex-wrap">
-              {isDirectorsPage ? (
-                DIRECTOR_FILTER_TABS.map((tab) => {
-                  const count = stars.filter(tab.match).length;
-                  const active = selectedAlameda === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setSelectedAlameda(tab.id)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                        active
-                          ? 'bg-cyan-500/20 border-cyan-400/60 text-cyan-100'
-                          : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200'
-                      }`}
-                    >
-                      {tab.icon} {tab.label} ({count})
-                    </button>
-                  );
-                })
-              ) : isDubladoresPage ? (
-                DUBLADOR_COUNTRY_TABS.map((tab) => {
-                  const count = stars.filter(tab.match).length;
-                  const active = selectedAlameda === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setSelectedAlameda(tab.id)}
-                      title={tab.desc}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                        active
-                          ? 'bg-amber-500/20 border-amber-400/60 text-amber-100 shadow-[0_0_12px_rgba(245,158,11,0.2)]'
-                          : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200'
-                      }`}
-                    >
-                      {tab.icon} {tab.label} ({count})
-                    </button>
-                  );
-                })
-              ) : (
-                <>
+        <div className="rounded-2xl bg-zinc-950/85 border border-zinc-800/90 p-3.5 sm:p-4 flex flex-col gap-3">
+          {/* Linha 1: Busca + Ordenação + Ações */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2 flex-1 min-w-0">
+              <div className="relative flex-1 max-w-md">
+                <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={
+                    isDirectorsPage
+                      ? 'Buscar diretor, roteirista ou filme famoso...'
+                      : 'Buscar ator, integrante de elenco/casal, dublador ou filme...'
+                  }
+                  className="w-full pl-9 pr-8 py-1.5 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-amber-500/60"
+                />
+                {searchQuery && (
                   <button
                     type="button"
-                    onClick={() => setSelectedAlameda('all')}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                      selectedAlameda === 'all'
-                        ? 'bg-amber-500/20 border-amber-500/50 text-amber-200'
-                        : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200'
-                    }`}
+                    onClick={() => setSearchQuery('')}
+                    title="Limpar pesquisa"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white cursor-pointer"
                   >
-                    🌐 Todas ({stars.length})
+                    <X className="w-3.5 h-3.5" />
                   </button>
-                  {alamedas.map((a) => {
-                    const count =
-                      a.id === 'brasil'
-                        ? stars.filter(isBrazilianWalkStar).length
-                        : stars.filter((s) => s.alameda === a.id).length;
-                    const active = selectedAlameda === a.id;
-                    return (
-                      <button
-                        key={a.id}
-                        type="button"
-                        onClick={() => setSelectedAlameda(a.id)}
-                        title={
-                          a.id === 'brasil'
-                            ? 'Artistas solo, casais e elencos brasileiros (inclui composições em Casais e Elencos & Duplas)'
-                            : a.subtitle
-                        }
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                          active
-                            ? a.id === 'brasil'
-                              ? 'bg-gradient-to-r from-emerald-500/25 via-amber-500/20 to-emerald-500/25 border-emerald-400/60 text-emerald-100 shadow-[0_0_12px_rgba(16,185,129,0.2)]'
-                              : 'bg-amber-500/20 border-amber-500/50 text-amber-200'
-                            : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200'
-                        }`}
-                      >
-                        {a.icon} {a.label} ({count})
-                      </button>
-                    );
-                  })}
-                </>
-              )}
+                )}
+              </div>
+
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                className="px-2.5 py-1.5 rounded-xl bg-zinc-900 border border-zinc-800 text-xs font-bold text-zinc-200 focus:outline-none cursor-pointer shrink-0"
+              >
+                <option value="progress">Ordenar: Maior %</option>
+                <option value="watched">Ordenar: Mais Filmes</option>
+                <option value="album">
+                  Ordenar: Nº (#001–#{String(stars.length || (isDirectorsPage ? 47 : isDubladoresPage ? 20 : 67)).padStart(3, '0')})
+                </option>
+                <option value="az">Ordenar: A–Z</option>
+              </select>
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
@@ -1668,8 +2124,8 @@ export default function WalkOfFamePage({
                   {isTestLabOpen
                     ? 'Ocultar Testes'
                     : isDirectorsPage
-                    ? '🧪 Lab Diretores'
-                    : '🧪 Lab de Testes'}
+                    ? 'Lab Diretores'
+                    : 'Lab de Testes'}
                 </span>
               </button>
               <button
@@ -1683,32 +2139,78 @@ export default function WalkOfFamePage({
             </div>
           </div>
 
-          {!isDirectorsPage && !isDubladoresPage && (
-            <div className="rounded-xl bg-zinc-900/55 border border-zinc-800/80 px-3 py-2.5 flex flex-col gap-2">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-amber-300/90">
-                  <Sparkles className="w-3 h-3" />
-                  Coleções & Universos Temáticos
+          {/* Linha 2: Categorias (Alamedas/Escopos) + Universos Inline (sem duplicata) */}
+          <div className="pt-2.5 border-t border-zinc-800/75 flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-[10px] font-black uppercase tracking-wider text-zinc-500 mr-1">
+                  Categoria:
                 </span>
-                <div className="flex items-center gap-2 flex-wrap">
-                  {activeActorTheme && activeActorTheme.id !== 'all' && (
-                    <span className="text-[11px] text-zinc-400">{activeActorTheme.desc}</span>
-                  )}
-                  {hasActiveAlbumFilters && (
+                {categoryDefinitions.map((cat) => {
+                  const counts = categoryCountsById[cat.id] || {
+                    total: 0,
+                    matchingStatus: 0,
+                    unlocked: 0,
+                  };
+                  const active = selectedAlameda === cat.id;
+                  const showFilteredRatio =
+                    statusFilter !== 'all' || selectedTheme !== 'all' || Boolean(searchQuery.trim());
+                  const countText = showFilteredRatio
+                    ? `${counts.matchingStatus}/${counts.total}`
+                    : `${counts.total}`;
+                  const activeTone = isDirectorsPage
+                    ? 'bg-cyan-500/20 border-cyan-400/60 text-cyan-100'
+                    : !isDubladoresPage && cat.id === 'brasil'
+                    ? 'bg-gradient-to-r from-emerald-500/25 via-amber-500/20 to-emerald-500/25 border-emerald-400/60 text-emerald-100 shadow-[0_0_12px_rgba(16,185,129,0.2)]'
+                    : 'bg-amber-500/20 border-amber-500/50 text-amber-200';
+                  return (
                     <button
+                      key={cat.id}
                       type="button"
-                      onClick={resetAlbumFilters}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-zinc-800/90 hover:bg-zinc-700 text-[10px] font-bold text-zinc-300 hover:text-white transition-colors cursor-pointer"
+                      onClick={() =>
+                        setSelectedAlameda(active && cat.id !== 'all' ? 'all' : cat.id)
+                      }
+                      title={`${cat.subtitle || cat.desc || cat.label} • ${counts.unlocked}/${counts.total} liberadas`}
+                      className={`px-2.5 py-1 rounded-xl text-xs font-bold border transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                        active
+                          ? activeTone
+                          : showFilteredRatio && counts.matchingStatus === 0
+                          ? 'bg-zinc-900/50 border-zinc-800/70 text-zinc-600 opacity-60 hover:opacity-90'
+                          : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200'
+                      }`}
                     >
-                      <X className="w-3 h-3" />
-                      Limpar filtros ({filteredStars.length}/{stars.length})
+                      <span>{cat.icon}</span>
+                      <span>{cat.label}</span>
+                      <span
+                        className={`text-[10px] font-mono font-black px-1.5 py-0.2 rounded-md ${
+                          active ? 'bg-black/30 text-white' : 'bg-zinc-950 text-zinc-400'
+                        }`}
+                      >
+                        {countText}
+                      </span>
                     </button>
-                  )}
-                </div>
+                  );
+                })}
               </div>
 
+              {hasActiveAlbumFilters && (
+                <button
+                  type="button"
+                  onClick={resetAlbumFilters}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[11px] font-bold text-amber-200 hover:text-white transition-colors cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                  Limpar filtros ({filteredStars.length}/{displayStars.length})
+                </button>
+              )}
+            </div>
+
+            {!isDirectorsPage && !isDubladoresPage && (
               <div className="flex items-center gap-1.5 flex-wrap">
-                {ACTOR_THEME_TABS.map((theme) => {
+                <span className="text-[10px] font-black uppercase tracking-wider text-zinc-500 mr-1">
+                  Universos:
+                </span>
+                {ACTOR_THEME_TABS.filter((t) => t.id !== 'all').map((theme) => {
                   const count = themeCountsById[theme.id] ?? 0;
                   const active = selectedTheme === theme.id;
                   return (
@@ -1716,20 +2218,20 @@ export default function WalkOfFamePage({
                       key={theme.id}
                       type="button"
                       title={theme.desc}
-                      onClick={() => setSelectedTheme(theme.id)}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                      onClick={() => setSelectedTheme(active ? 'all' : theme.id)}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
                         active
                           ? theme.activeClass
                           : count === 0
-                          ? 'bg-zinc-950/60 border-zinc-800/60 text-zinc-600 opacity-55 hover:opacity-80'
-                          : 'bg-zinc-950/80 border-zinc-800 text-zinc-300 hover:border-zinc-600 hover:text-white'
+                          ? 'bg-zinc-950/60 border-zinc-800/60 text-zinc-600 opacity-50 hover:opacity-80'
+                          : 'bg-zinc-900/75 border-zinc-800 text-zinc-300 hover:border-zinc-600 hover:text-white'
                       }`}
                     >
                       <span>{theme.icon}</span>
-                      <span>{theme.label}</span>
+                      <span>{theme.shortLabel || theme.label}</span>
                       <span
-                        className={`px-1.5 py-0.2 rounded-md text-[10px] font-mono font-black ${
-                          active ? 'bg-black/30 text-white' : 'bg-zinc-900 text-zinc-400'
+                        className={`px-1 rounded text-[10px] font-mono font-black ${
+                          active ? 'bg-black/30 text-white' : 'bg-zinc-950/90 text-zinc-400'
                         }`}
                       >
                         {count}
@@ -1737,58 +2239,253 @@ export default function WalkOfFamePage({
                     </button>
                   );
                 })}
+                {activeActorTheme && activeActorTheme.id !== 'all' && (
+                  <span className="text-[10px] text-zinc-400 italic ml-1">
+                    {activeActorTheme.desc}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Linha 3: Jornada da Calçada da Fama & Marcação por Rank / Categoria */}
+          <div className="pt-2.5 border-t border-zinc-800/75 flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-amber-300/95">
+                  <Award className="w-3.5 h-3.5 text-amber-400" />
+                  Jornada da Calçada &amp; Ranks
+                </span>
+                <span className="text-[11px] font-mono text-zinc-400">
+                  <strong className="text-emerald-300">{journeySummary.unlocked}</strong>/
+                  {journeySummary.total} liberadas (
+                  {Math.round(
+                    (journeySummary.unlocked / Math.max(1, journeySummary.total)) * 100
+                  )}
+                  %)
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setStatusFilter(statusFilter === 'unlocked' ? 'all' : 'unlocked')
+                  }
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer inline-flex items-center gap-1 ${
+                    statusFilter === 'unlocked'
+                      ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-100'
+                      : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600'
+                  }`}
+                >
+                  <span>🔓 Todas Liberadas</span>
+                  <span className="font-mono text-[10px] font-black px-1 rounded bg-black/30">
+                    {journeySummary.unlocked}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowCategoryRankMatrix((o) => !o)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer inline-flex items-center gap-1 ${
+                    showCategoryRankMatrix
+                      ? 'bg-amber-500/20 border-amber-400/60 text-amber-100'
+                      : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600'
+                  }`}
+                >
+                  <BarChart3 className="w-3.5 h-3.5" />
+                  <span>Por Categoria</span>
+                  <ChevronDown
+                    className={`w-3 h-3 transition-transform ${
+                      showCategoryRankMatrix ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
               </div>
             </div>
-          )}
 
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div className="relative flex-1 max-w-md">
-              <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={
-                  isDirectorsPage
-                    ? 'Buscar diretor, roteirista ou filme famoso...'
-                    : 'Buscar ator, dublador, integrante, casal ou filme...'
-                }
-                className="w-full pl-9 pr-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-amber-500/60"
-              />
+            {/* Barra proporcional da Jornada */}
+            {journeySummary.total > 0 && (
+              <div className="h-2 w-full rounded-full overflow-hidden flex bg-zinc-900 border border-zinc-800/80">
+                {BAR_PRIORITY_ORDER.filter((k) => (journeySummary.counts[k] || 0) > 0).map(
+                  (k) => {
+                    const cfg = JOURNEY_BUCKET_CONFIG[k];
+                    const count = journeySummary.counts[k] || 0;
+                    const pctWidth = (count / journeySummary.total) * 100;
+                    const label =
+                      isDirectorsPage && cfg.directorShortLabel
+                        ? cfg.directorShortLabel
+                        : cfg.shortLabel;
+                    return (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => setStatusFilter(statusFilter === k ? 'all' : k)}
+                        style={{ width: `${pctWidth}%` }}
+                        title={`${cfg.badge} (${label}): ${count} figurinha${
+                          count === 1 ? '' : 's'
+                        } (${pctWidth.toFixed(1)}%) — clique para filtrar`}
+                        className={`h-full ${cfg.barClass} transition-opacity hover:opacity-85 cursor-pointer ${
+                          statusFilter !== 'all' && statusFilter !== k ? 'opacity-35' : ''
+                        }`}
+                      />
+                    );
+                  }
+                )}
+              </div>
+            )}
+
+            {/* Marcadores clicáveis de cada Rank / Etapa da Jornada */}
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {journeySummary.keys.map((key) => {
+                const cfg = JOURNEY_BUCKET_CONFIG[key];
+                const count = journeySummary.counts[key] ?? 0;
+                const active = statusFilter === key;
+                const stageLabel =
+                  isDirectorsPage && cfg.directorShortLabel
+                    ? cfg.directorShortLabel
+                    : cfg.shortLabel;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    title={`${cfg.tooltip} — ${count} figurinha(s)`}
+                    onClick={() => setStatusFilter(active ? 'all' : key)}
+                    className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                      active
+                        ? 'bg-amber-500/20 border-amber-400/75 text-white ring-1 ring-amber-400/40 shadow-sm'
+                        : count === 0
+                        ? 'bg-zinc-950/60 border-zinc-800/60 text-zinc-500 opacity-50 hover:opacity-85'
+                        : 'bg-zinc-900/90 border-zinc-800 text-zinc-200 hover:border-zinc-600'
+                    }`}
+                  >
+                    <span
+                      className={`px-1.5 py-0.2 rounded border text-[9px] font-black leading-tight ${cfg.badgeClass}`}
+                    >
+                      {cfg.badge}
+                    </span>
+                    <span className="text-zinc-300">{stageLabel}</span>
+                    <span
+                      className={`font-mono text-[10px] font-black px-1 rounded ${
+                        active
+                          ? 'bg-black/35 text-amber-200'
+                          : count > 0
+                          ? 'bg-zinc-950 text-white'
+                          : 'text-zinc-600'
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
 
-            <div className="flex items-center gap-2 flex-wrap">
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs font-bold text-zinc-200 focus:outline-none cursor-pointer"
-              >
-                <option value="all">Todos os Estados</option>
-                <option value="unlocked">
-                  🔓 Liberadas ({isDirectorsPage ? '≥ 20% • Rank X: 40%' : '≥ 15%'})
-                </option>
-                <option value="diamond">
-                  💎 {isDirectorsPage ? 'Take 5 Cânone / Rank X' : 'Cracked Ice (≥ 90%)'}
-                </option>
-                <option value="progress_locked">
-                  ⏳ Bloqueadas em Progresso
-                </option>
-                <option value="zero">🔒 Bloqueadas (0%)</option>
-              </select>
-
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs font-bold text-zinc-200 focus:outline-none cursor-pointer"
-              >
-                <option value="progress">Ordenar: Maior %</option>
-                <option value="watched">Ordenar: Mais Filmes</option>
-                <option value="album">
-                  Ordenar: Nº Álbum (#001–#{String(stars.length || (isDirectorsPage ? 47 : isDubladoresPage ? 20 : 67)).padStart(3, '0')})
-                </option>
-                <option value="az">Ordenar: A–Z</option>
-              </select>
-            </div>
+            {/* Matriz Categoria × Rank (expandível com 1 clique) */}
+            {showCategoryRankMatrix && categoryRankMatrix.length > 0 && (
+              <div className="mt-1 rounded-xl bg-zinc-900/70 border border-zinc-800/90 p-2.5 overflow-x-auto">
+                <table className="w-full text-left border-collapse text-[11px]">
+                  <thead>
+                    <tr className="border-b border-zinc-800 text-zinc-400">
+                      <th className="py-1 pr-3 font-black uppercase tracking-wider text-[10px]">
+                        Categoria
+                      </th>
+                      <th className="py-1 px-2 text-right font-mono text-[10px]">Total</th>
+                      <th className="py-1 px-2 text-right font-mono text-[10px] text-emerald-300">
+                        🔓 Lib.
+                      </th>
+                      {journeySummary.keys.map((k) => {
+                        const cfg = JOURNEY_BUCKET_CONFIG[k];
+                        return (
+                          <th
+                            key={k}
+                            className="py-1 px-1.5 text-center font-mono text-[10px]"
+                            title={cfg.tooltip}
+                          >
+                            <span
+                              className={`inline-block px-1 py-0.2 rounded border text-[9px] font-black ${cfg.badgeClass}`}
+                            >
+                              {cfg.badge}
+                            </span>
+                          </th>
+                        );
+                      })}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {categoryRankMatrix.map((row) => {
+                      const isRowActive = selectedAlameda === row.id;
+                      return (
+                        <tr
+                          key={row.id}
+                          className={`border-b border-zinc-800/50 last:border-b-0 ${
+                            isRowActive ? 'bg-amber-500/10' : 'hover:bg-zinc-800/40'
+                          }`}
+                        >
+                          <td className="py-1.5 pr-3 font-bold text-zinc-200 whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedAlameda(row.id);
+                                setStatusFilter('all');
+                              }}
+                              className="inline-flex items-center gap-1.5 hover:text-amber-300 cursor-pointer"
+                            >
+                              <span>{row.icon}</span>
+                              <span>{row.label}</span>
+                            </button>
+                          </td>
+                          <td className="py-1.5 px-2 text-right font-mono font-bold text-zinc-300">
+                            {row.total}
+                          </td>
+                          <td className="py-1.5 px-2 text-right font-mono font-bold">
+                            <button
+                              type="button"
+                              disabled={row.unlocked === 0}
+                              onClick={() => {
+                                setSelectedAlameda(row.id);
+                                setStatusFilter('unlocked');
+                              }}
+                              className={`${
+                                row.unlocked > 0
+                                  ? 'text-emerald-300 hover:underline cursor-pointer'
+                                  : 'text-zinc-600 cursor-default'
+                              }`}
+                            >
+                              {row.unlocked}
+                            </button>
+                          </td>
+                          {journeySummary.keys.map((k) => {
+                            const val = row.counts[k] ?? 0;
+                            const isCellActive = isRowActive && statusFilter === k;
+                            return (
+                              <td key={k} className="py-1.5 px-1.5 text-center font-mono">
+                                <button
+                                  type="button"
+                                  disabled={val === 0}
+                                  onClick={() => {
+                                    setSelectedAlameda(row.id);
+                                    setStatusFilter(isCellActive ? 'all' : k);
+                                  }}
+                                  className={`min-w-[22px] px-1 rounded text-[11px] font-bold transition-colors ${
+                                    isCellActive
+                                      ? 'bg-amber-400 text-zinc-950 font-black cursor-pointer'
+                                      : val > 0
+                                      ? 'text-zinc-200 hover:bg-zinc-700 cursor-pointer'
+                                      : 'text-zinc-700 cursor-default'
+                                  }`}
+                                >
+                                  {val}
+                                </button>
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
 
           {prefError && (
@@ -2548,6 +3245,7 @@ export default function WalkOfFamePage({
             <WalkOfFameStickerCard
               key={star.id}
               star={star}
+              searchMatchLabel={searchMatchHintById[star.id] || null}
               isStuck={Boolean(star.isStuck || (previewAllStickers && star.isStickerUnlocked))}
               justStuck={justStuckId === star.id}
               forceUnlocked={Boolean(
@@ -2677,7 +3375,19 @@ export default function WalkOfFamePage({
                 <strong className="text-white">Bryan Singer e Joss Whedon:</strong> Ambos acumulam denúncias sérias de abuso, assédio e criação de ambientes tóxicos nos bastidores, o que resultou no afastamento definitivo de grandes estúdios.
               </li>
               <li className="rounded-xl bg-zinc-900/65 border border-zinc-800/80 p-3">
+                <strong className="text-white">Charlie Chaplin:</strong> Apesar de sua importância histórica inegável em clássicos como Tempos Modernos, seu histórico pessoal de relacionamentos com adolescentes e escândalos da época não condiz com o espaço de admiração pessoal deste álbum.
+              </li>
+              <li className="rounded-xl bg-zinc-900/65 border border-zinc-800/80 p-3">
                 <strong className="text-white">Ezra Miller e Jonathan Majors:</strong> Envolveram-se em episódios graves de prisões, agressões e condenações judiciais que tornam qualquer homenagem incompatível com a proposta deste espaço.
+              </li>
+              <li className="rounded-xl bg-zinc-900/65 border border-zinc-800/80 p-3">
+                <strong className="text-white">Harvey Weinstein:</strong> Apesar de décadas comandando produções premiadas em Hollywood, as reportagens investigativas publicadas em 2017 — estopim do movimento #MeToo — expuseram um histórico extenso de denúncias de assédio, agressão sexual e estupro feitas por dezenas de mulheres, levando a condenações criminais em Los Angeles e em Nova York, incluindo a sentença de 15 anos de prisão aplicada em setembro de 2026 após o novo julgamento.
+              </li>
+              <li className="rounded-xl bg-zinc-900/65 border border-zinc-800/80 p-3">
+                <strong className="text-white">Jackie Chan:</strong> Embora tenha marcado décadas no cinema de ação e artes marciais, episódios públicos graves envolvendo sua vida pessoal e política pesaram contra uma homenagem aqui — como o relacionamento extraconjugal que gerou sua filha Etta Ng (nascida em 1999) e o distanciamento que culminou no vídeo gravado por ela no Canadá em 2018 relatando estar sem-teto e sem amparo familiar, somados ao seu alinhamento explícito em apoio ao governo e ao Partido Comunista Chinês (incluindo atuação na CCPPC e críticas aos protestos pró-democracia em Hong Kong).
+              </li>
+              <li className="rounded-xl bg-zinc-900/65 border border-zinc-800/80 p-3">
+                <strong className="text-white">Jared Leto:</strong> Apesar do Oscar por Clube de Compras Dallas, os episódios ligados aos retiros exclusivos de sua banda em uma ilha privada — cercados por boatos de dinâmica de "seita" e estética messiânica — somados a reportagens investigativas recentes sobre acusações de conduta imprópria afastam o artista dos valores e do respeito exigidos neste álbum.
               </li>
               <li className="rounded-xl bg-zinc-900/65 border border-zinc-800/80 p-3">
                 <strong className="text-white">Jeremy Renner (Gavião Arqueiro / Clint Barton):</strong> Apesar de sua presença marcante nos Vingadores e de dois filmes indicados ao Oscar, as graves acusações de comportamento abusivo e ameaças surgidas entre 2019 e 2020 — somadas a novas denúncias recentes em 2025 — entram em conflito direto com os valores e o respeito exigidos para ganhar espaço permanente neste álbum.
@@ -2686,19 +3396,28 @@ export default function WalkOfFamePage({
                 <strong className="text-white">Johnny Depp:</strong> O histórico de processos judiciais pesados e acusações de comportamento abusivo afastou a figura pública do carinho que eu tinha pelos personagens.
               </li>
               <li className="rounded-xl bg-zinc-900/65 border border-zinc-800/80 p-3">
+                <strong className="text-white">Lee Byung-hun:</strong> Protagonizou um escândalo público de infidelidade enquanto sua esposa estava grávida, atitude que rompe com os valores pessoais desta coleção.
+              </li>
+              <li className="rounded-xl bg-zinc-900/65 border border-zinc-800/80 p-3">
                 <strong className="text-white">Michael Fassbender (Magneto jovem):</strong> Embora tenha entregado atuações intensas na saga X-Men e em dramas renomados, as graves denúncias de violência física e comportamento abusivo relatadas por sua ex-companheira — somadas a vídeos e reportagens resgatando essas acusações que voltaram a repercutir — vão contra o respeito e os valores exigidos para figurinha neste álbum.
               </li>
               <li className="rounded-xl bg-zinc-900/65 border border-zinc-800/80 p-3">
                 <strong className="text-white">Morgan Freeman:</strong> Foi alvo de diversos relatos públicos de assédio verbal e conduta inadequada em sets de filmagem e entrevistas.
               </li>
               <li className="rounded-xl bg-zinc-900/65 border border-zinc-800/80 p-3">
+                <strong className="text-white">Roald Dahl:</strong> Embora suas histórias infantis tenham dado origem a adaptações cinematográficas icônicas como <em>A Fantástica Fábrica de Chocolate</em>, <em>Matilda</em> e <em>O Fantástico Sr. Raposo</em>, entrevistas concedidas pelo autor britânico em vida (como ao <em>New Statesman</em> em 1983 e ao <em>The Independent</em> em 1990) registraram declarações abertamente antissemitas — falas pelas quais sua própria família e a Roald Dahl Story Company publicaram um pedido formal de desculpas em dezembro de 2020 —, tornando uma homenagem pessoal incompatível com os valores deste álbum.
+              </li>
+              <li className="rounded-xl bg-zinc-900/65 border border-zinc-800/80 p-3">
+                <strong className="text-white">Roman Polanski:</strong> Embora tenha dirigido obras historicamente estudadas no cinema mundial, o cineasta declarou-se culpado em 1977 da acusação de relação sexual ilegal envolvendo uma adolescente de 13 anos na Califórnia e fugiu dos Estados Unidos para a França em 1978 às vésperas da sentença — permanecendo foragido da Justiça americana há décadas e alvo de pedidos internacionais de extradição, o que torna qualquer homenagem incompatível com os valores deste álbum.
+              </li>
+              <li className="rounded-xl bg-zinc-900/65 border border-zinc-800/80 p-3">
+                <strong className="text-white">Shia LaBeouf:</strong> Apesar de ter protagonizado franquias bilionárias como <em>Transformers</em> e dramas como <em>O Falcão Manteiga de Amendoim</em>, a ação judicial cível movida em dezembro de 2020 pela artista FKA twigs — acusando-o de agressão física, violência sexual e abuso psicológico — somada às próprias declarações públicas em que o ator admitiu ter sido abusivo com pessoas próximas e ao seu histórico recorrente de prisões e condutas violentas torna qualquer homenagem incompatível com os valores deste álbum (processo que levou anos na Justiça até acordos posteriores e anulação de cláusulas de sigilo em 2026).
+              </li>
+              <li className="rounded-xl bg-zinc-900/65 border border-zinc-800/80 p-3">
                 <strong className="text-white">Tom Cruise:</strong> Apesar do peso no cinema de ação, sua posição de liderança na Cientologia — organização cercada por denúncias graves de controle abusivo e ruptura familiar — vai contra os meus princípios.
               </li>
               <li className="rounded-xl bg-zinc-900/65 border border-zinc-800/80 p-3">
-                <strong className="text-white">Lee Byung-hun:</strong> Protagonizou um escândalo público de infidelidade enquanto sua esposa estava grávida, atitude que rompe com os valores pessoais desta coleção.
-              </li>
-              <li className="rounded-xl bg-zinc-900/65 border border-zinc-800/80 p-3">
-                <strong className="text-white">Charlie Chaplin:</strong> Apesar de sua importância histórica inegável em clássicos como Tempos Modernos, seu histórico pessoal de relacionamentos com adolescentes e escândalos da época não condiz com o espaço de admiração pessoal deste álbum.
+                <strong className="text-white">Vin Diesel:</strong> Apesar de seu protagonismo em Velozes &amp; Furiosos e de dar voz a Groot no MCU, o ator foi alvo de uma ação judicial cível movida em dezembro de 2023 por sua ex-assistente envolvendo acusações de suposta agressão sexual, assédio e demissão retaliatória durante a produção de Velozes &amp; Furiosos 5 (2010) — denúncias que ele negou publicamente e que, mesmo diante dos desdobramentos judiciais posteriores, entram em conflito com os valores e o respeito exigidos neste álbum.
               </li>
             </ul>
 

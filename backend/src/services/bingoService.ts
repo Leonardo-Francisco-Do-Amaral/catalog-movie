@@ -1580,7 +1580,7 @@ export async function claimBingoReward(params: {
     const loupe = await applyGoldenLoupeBonus(baseClaimedGold);
     claimedGold = loupe.finalGold;
     goldenLoupeBonusGold = loupe.bonusGold;
-    bazaarStatus = await grantGuildBazaarCoins(claimedGold);
+    bazaarStatus = await grantGuildBazaarCoins(claimedGold, { skipLedger: true });
   }
 
   const totalBoardXp =

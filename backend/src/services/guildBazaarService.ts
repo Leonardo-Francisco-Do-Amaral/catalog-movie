@@ -4,6 +4,7 @@ import { labAddWeeklyDrawChip } from './secretDrawService';
 import { labAddChimeraChip } from './chimeraService';
 import { labAddBingoChip } from './bingoService';
 import { labGrantClassPowerCharge } from './classPowersService';
+import { recordRetrospectiveGoldEvent } from './retrospectiveLedger';
 
 export type BazaarItemKind =
   | 'skin'
@@ -1380,7 +1381,10 @@ export async function getGuildBazaarStatus(): Promise<GuildBazaarStatus> {
   return buildStatusFromRow(row, monthInfo);
 }
 
-export async function grantGuildBazaarCoins(coins: number): Promise<GuildBazaarStatus> {
+export async function grantGuildBazaarCoins(
+  coins: number,
+  options?: { source?: string; label?: string; skipLedger?: boolean }
+): Promise<GuildBazaarStatus> {
   const safeCoins = Math.max(0, Math.floor(Number(coins) || 0));
   const { row, monthInfo } = await ensureAndSyncBazaarRow();
   if (safeCoins <= 0) {
@@ -1394,6 +1398,14 @@ export async function grantGuildBazaarCoins(coins: number): Promise<GuildBazaarS
      RETURNING *`,
     [safeCoins]
   );
+  if (!options?.skipLedger) {
+    await recordRetrospectiveGoldEvent({
+      source: options?.source || 'special_card',
+      kind: 'gold_earn',
+      amount: safeCoins,
+      label: options?.label || null,
+    });
+  }
   return buildStatusFromRow(updatedRes.rows[0], monthInfo);
 }
 
@@ -1544,6 +1556,15 @@ export async function purchaseGuildBazaarItem(itemId: string): Promise<{
       nextMysteryTickets,
     ]
   );
+
+  if (!curStatus.labInfiniteMoney && def.priceCoins > 0) {
+    await recordRetrospectiveGoldEvent({
+      source: 'bazaar_shop',
+      kind: 'gold_spend',
+      amount: def.priceCoins,
+      label: def.name,
+    });
+  }
 
   const nextStatus = await buildStatusFromRow(upd.rows[0], monthInfo);
   return {
@@ -2007,6 +2028,15 @@ export async function openGuildMysteryBox(
       JSON.stringify(nextHistory),
     ]
   );
+
+  if (goldAwarded > 0) {
+    await recordRetrospectiveGoldEvent({
+      source: 'mystery_box',
+      kind: 'gold_earn',
+      amount: goldAwarded,
+      label: finalItemLabel,
+    });
+  }
 
   const nextStatus = await buildStatusFromRow(upd.rows[0], monthInfo);
   return {

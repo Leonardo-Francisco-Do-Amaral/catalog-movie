@@ -34,6 +34,11 @@ import {
   setManualYearPick,
   setYearWishlistTarget,
 } from './services/timeMachineService';
+import { ensureRetrospectiveTables } from './services/retrospectiveLedger';
+import {
+  getRetrospectiveMetaForYear,
+  saveRetrospectiveYearSnapshot,
+} from './services/retrospectiveService';
 import {
   seedTrophies,
   getCachedTrophiesSummary,
@@ -56,6 +61,7 @@ import {
 } from './services/universeCodexService';
 import {
   buildWalkOfFamePayload,
+  buildWalkOfFameSummaryPayload,
   getWalkOfFamePendingPacksSummary,
   checkWalkOfFameMovieTrigger,
   stickWalkOfFameStar,
@@ -2088,7 +2094,10 @@ app.post('/api/universes/sync', async (req: Request, res: Response) => {
 app.get('/api/walk-of-fame', async (req: Request, res: Response) => {
   try {
     const forceRefresh = req.query.refresh === 'true';
-    const data = await buildWalkOfFamePayload({ forceRefresh });
+    const isSummary = String(req.query.view || '').toLowerCase() === 'summary';
+    const data = isSummary
+      ? await buildWalkOfFameSummaryPayload({ forceRefresh })
+      : await buildWalkOfFamePayload({ forceRefresh });
     return res.json({ success: true, data });
   } catch (err: any) {
     console.error('[WalkOfFame] Erro ao carregar Calçada da Fama:', err.message);
@@ -3088,6 +3097,31 @@ app.post('/api/guild-bazaar/lab/reset', async (_req: Request, res: Response) => 
   }
 });
 
+// ============================================================================
+// RETROSPECTIVA ANUAL — ATO V (GUILDA, XP, OURO, TROFÉUS, FIGURINHAS & EXTRATO)
+// ============================================================================
+app.get('/api/retrospective/meta', async (req: Request, res: Response) => {
+  try {
+    const rawYear = Number(req.query?.year || new Date().getFullYear());
+    const data = await getRetrospectiveMetaForYear(rawYear);
+    return res.json({ success: true, data });
+  } catch (err: any) {
+    console.error('[Retrospective] Erro ao carregar meta anual:', err.message);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/retrospective/snapshot', async (req: Request, res: Response) => {
+  try {
+    const rawYear = Number(req.body?.year || req.query?.year || new Date().getFullYear());
+    const snapshot = await saveRetrospectiveYearSnapshot(rawYear);
+    return res.json({ success: true, data: snapshot });
+  } catch (err: any) {
+    console.error('[Retrospective] Erro ao salvar snapshot anual:', err.message);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // Servir o build estático do front-end em produção (Render / Web Service único)
 const frontendDistCandidates = [
   path.resolve(__dirname, '../../frontend/dist'),
@@ -3138,6 +3172,7 @@ app.listen(PORT, '0.0.0.0', async () => {
     await ensurePoolPopulatedIfEmpty();
     await ensureChimeraTables();
     await ensureBingoTables();
+    await ensureRetrospectiveTables();
   } catch (tErr: any) {
     console.error('[Trophies] Erro ao inicializar troféus/universos no boot:', tErr.message);
   }

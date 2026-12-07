@@ -145,6 +145,8 @@ function GroupProtagonistBackFace({ star, members, selectedName, onPick, onClose
                   <img
                     src={photo}
                     alt={m.name}
+                    loading="lazy"
+                    decoding="async"
                     className="w-8 h-8 rounded-full object-cover object-top border border-amber-400/50 shrink-0 pointer-events-none"
                   />
                 ) : (
@@ -182,6 +184,8 @@ function GroupProtagonistBackFace({ star, members, selectedName, onPick, onClose
                 <img
                   src={photo}
                   alt={m.name}
+                  loading="lazy"
+                  decoding="async"
                   className="w-8 h-8 rounded-full object-cover object-top border border-amber-400/50 shrink-0 pointer-events-none"
                 />
               ) : (
@@ -781,6 +785,7 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
   overridePct = null,
   overrideExtraStars = null,
   demoBadge = null,
+  searchMatchLabel = null,
   signatureMode = 'normal',
   onStick,
   onUnstick,
@@ -905,6 +910,8 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
             key={code}
             src={`https://flagcdn.com/w40/${String(code).toLowerCase()}.png`}
             alt={code}
+            loading="lazy"
+            decoding="async"
             className="w-3 h-2 object-cover rounded-[2px]"
           />
         ))}
@@ -978,6 +985,15 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
           : `🎬 ${oscarNominations} IND. AO OSCAR`}
       </span>
     ) : null;
+
+  const searchMatchBadge = searchMatchLabel ? (
+    <span
+      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-[9px] font-bold text-cyan-200 max-w-full truncate shadow-sm"
+      title={`Encontrado pela pesquisa: ${searchMatchLabel}`}
+    >
+      🔎 {searchMatchLabel}
+    </span>
+  ) : null;
 
   const directorRoleBadge = null;
 
@@ -1053,8 +1069,9 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
                 {rpgClassLabel}
               </p>
             )}
-            {(oscarBadge || directorRoleBadge) && (
+            {(oscarBadge || directorRoleBadge || searchMatchBadge) && (
               <div className="mt-1 flex flex-col items-center gap-1">
+                {searchMatchBadge}
                 {oscarBadge}
                 {directorRoleBadge}
               </div>
@@ -1153,7 +1170,13 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
               >
                 <div className="w-full h-full rounded-[10px] overflow-hidden bg-zinc-900">
                   {displayPhotoUrl ? (
-                    <img src={displayPhotoUrl} alt={star.name} className="w-full h-full object-cover object-top" />
+                    <img
+                      src={displayPhotoUrl}
+                      alt={star.name}
+                      loading="lazy"
+                      decoding="async"
+                      className="w-full h-full object-cover object-top"
+                    />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center text-2xl">{star.icon}</div>
                   )}
@@ -1171,8 +1194,9 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
                 <p className="text-[9.5px] text-amber-300/95 font-semibold leading-tight break-words mt-0.5">
                   {rpgClassLabel}
                 </p>
-                {(oscarBadge || directorRoleBadge) && (
+                {(oscarBadge || directorRoleBadge || searchMatchBadge) && (
                   <div className="mt-1 flex flex-col items-center gap-1">
+                    {searchMatchBadge}
                     {oscarBadge}
                     {directorRoleBadge}
                   </div>
@@ -1309,6 +1333,8 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
                 <img
                   src={displayPhotoUrl}
                   alt={star.name}
+                  loading="lazy"
+                  decoding="async"
                   className="w-full h-full object-cover object-top"
                 />
               ) : (
@@ -1371,6 +1397,14 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
                   )}
                   {flagBadge}
                   {kindBadge}
+                  {star.id === 'cf_greys_anatomy' && (
+                    <span
+                      className="px-1 py-[2px] rounded bg-gradient-to-r from-emerald-500/85 via-sky-500/85 to-fuchsia-500/85 border border-white/35 font-mono text-[8px] leading-none font-black text-white shadow shrink-0"
+                      title="Carta 3-em-1 • Multiverso Terra 365 (abra para alternar entre Grey's Anatomy, Leon & Nilce e Zueira!)"
+                    >
+                      🌀 3-em-1
+                    </span>
+                  )}
                   {star.isDeceased && (
                     <span
                       className="px-[3px] py-[2px] rounded bg-zinc-950/85 border border-amber-400/40 text-[8.5px] leading-none shrink-0"
@@ -1600,8 +1634,9 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
                   {star.name}
                 </h3>
 
-                {(oscarBadge || directorRoleBadge) && (
+                {(oscarBadge || directorRoleBadge || searchMatchBadge) && (
                   <div className="flex flex-col items-start gap-1">
+                    {searchMatchBadge}
                     {oscarBadge}
                     {directorRoleBadge}
                   </div>

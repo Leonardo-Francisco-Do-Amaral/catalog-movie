@@ -10308,5 +10308,221 @@ export const WALK_OF_FAME_CURATED_MOVIES: Record<string, WalkCuratedMovieReq[]> 
     { "name": "Real Beleza (2015)", "patterns": ["real beleza"], "year": 2015, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
     { "name": "Rasga Coração (2018)", "patterns": ["rasga coracao", "rasga coração"], "year": 2018, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
     { "name": "Ilha das Flores (1989)", "patterns": ["ilha das flores", "isle of flowers"], "year": 1989, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" }
+  ],
+  "cf_ridley_scott": [
+    { "name": "Alien: O Oitavo Passageiro (1979)", "patterns": ["alien: o oitavo passageiro", "alien o oitavo passageiro", "alien"], "year": 1979, "exclude": ["aliens", "covenant", "romulus", "resurrection", "vs"], "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "Blade Runner: O Caçador de Andróides (1982)", "patterns": ["blade runner", "o cacador de androides"], "year": 1982, "exclude": ["2049"], "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "Gladiador (2000)", "patterns": ["gladiador", "gladiator"], "year": 2000, "exclude": ["gladiador 2", "gladiator ii", "gladiator 2"], "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "Perdido em Marte (2015)", "patterns": ["perdido em marte", "the martian"], "year": 2015, "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "Thelma & Louise (1991)", "patterns": ["thelma & louise", "thelma e louise", "thelma and louise"], "year": 1991, "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "Falcão Negro em Perigo (2001)", "patterns": ["falcao negro em perigo", "falcão negro em perigo", "black hawk down"], "year": 2001, "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "O Gângster (2007)", "patterns": ["o gangster", "o gângster", "american gangster"], "year": 2007, "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "Cruzada (2005)", "patterns": ["cruzada", "kingdom of heaven"], "year": 2005, "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "Prometheus (2012)", "patterns": ["prometheus"], "year": 2012, "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "Alien: Covenant (2017)", "patterns": ["alien: covenant", "alien covenant"], "year": 2017, "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "Napoleão (2023)", "patterns": ["napoleao", "napoleão", "napoleon"], "year": 2023, "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "Gladiador 2 (2024)", "patterns": ["gladiador 2", "gladiator ii", "gladiator 2"], "year": 2024, "character": "🎬 Dirigiu", "roleType": "director" }
+  ],
+  "cf_james_gunn": [
+    { "name": "Guardiões da Galáxia (2014)", "patterns": ["guardioes da galaxia", "guardiões da galáxia", "guardians of the galaxy"], "year": 2014, "exclude": ["vol. 2", "vol. 3", "festas", "holiday"], "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Guardiões da Galáxia - Vol. 2 (2017)", "patterns": ["guardioes da galaxia - vol. 2", "guardiões da galáxia - vol. 2", "guardians of the galaxy vol. 2"], "year": 2017, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Guardiões da Galáxia: Vol. 3 (2023)", "patterns": ["guardioes da galaxia: vol. 3", "guardiões da galáxia: vol. 3", "guardians of the galaxy vol. 3"], "year": 2023, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "O Esquadrão Suicida (2021)", "patterns": ["o esquadrao suicida", "o esquadrão suicida", "the suicide squad"], "year": 2021, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Superman (2025)", "patterns": ["superman"], "year": 2025, "exclude": ["batalha", "batman vs"], "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Madrugada dos Mortos (2004)", "patterns": ["madrugada dos mortos", "dawn of the dead"], "year": 2004, "character": "✍️ Roteirizou", "roleType": "writer" },
+    { "name": "Seres Rastejantes (2006)", "patterns": ["seres rastejantes", "slither"], "year": 2006, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Super (2010)", "patterns": ["super"], "year": 2010, "exclude": ["superman", "super-heroi", "superbad"], "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Scooby-Doo (2002)", "patterns": ["scooby-doo", "scooby doo"], "year": 2002, "exclude": ["monstros a solta", "scooby-doo 2"], "character": "✍️ Roteirizou", "roleType": "writer" },
+    { "name": "Scooby-Doo 2: Monstros à Solta (2004)", "patterns": ["scooby-doo 2", "monstros a solta", "monsters unleashed"], "year": 2004, "character": "✍️ Roteirizou", "roleType": "writer" }
+  ],
+  "cf_james_cameron": [
+    { "name": "Titanic (1997)", "patterns": ["titanic"], "year": 1997, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Avatar (2009)", "patterns": ["avatar"], "year": 2009, "exclude": ["caminho da agua", "way of water", "fogo e cinzas", "fire and ash"], "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Avatar: O Caminho da Água (2022)", "patterns": ["caminho da agua", "caminho da água", "way of water"], "year": 2022, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "O Exterminador do Futuro (1984)", "patterns": ["exterminador do futuro", "the terminator"], "year": 1984, "exclude": ["julgamento final", "future 2", "terminator 2"], "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "O Exterminador do Futuro 2: O Julgamento Final (1991)", "patterns": ["exterminador do futuro 2", "julgamento final", "terminator 2"], "year": 1991, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Aliens: O Resgate (1986)", "patterns": ["aliens: o resgate", "aliens"], "year": 1986, "exclude": ["oitavo passageiro", "covenant", "romulus"], "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "O Segredo do Abismo (1989)", "patterns": ["o segredo do abismo", "the abyss"], "year": 1989, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "True Lies (1994)", "patterns": ["true lies"], "year": 1994, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Alita: Anjo de Combate (2019)", "patterns": ["alita", "anjo de combate", "battle angel"], "year": 2019, "character": "✍️ Roteirizou", "roleType": "writer" },
+    { "name": "Estranhos Prazeres (1995)", "patterns": ["estranhos prazeres", "strange days"], "year": 1995, "character": "✍️ Roteirizou", "roleType": "writer" }
+  ],
+  "cf_peter_jackson": [
+    { "name": "O Senhor dos Anéis: A Sociedade do Anel (2001)", "patterns": ["sociedade do anel", "fellowship of the ring"], "year": 2001, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "O Senhor dos Anéis: As Duas Torres (2002)", "patterns": ["as duas torres", "two towers"], "year": 2002, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "O Senhor dos Anéis: O Retorno do Rei (2003)", "patterns": ["o retorno do rei", "return of the king"], "year": 2003, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "O Hobbit: Uma Jornada Inesperada (2012)", "patterns": ["uma jornada inesperada", "unexpected journey"], "year": 2012, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "O Hobbit: A Desolação de Smaug (2013)", "patterns": ["desolacao de smaug", "desolação de smaug", "desolation of smaug"], "year": 2013, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "O Hobbit: A Batalha dos Cinco Exércitos (2014)", "patterns": ["batalha dos cinco exercitos", "batalha dos cinco exércitos", "battle of the five armies"], "year": 2014, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "King Kong (2005)", "patterns": ["king kong"], "year": 2005, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Almas Gêmeas (1994)", "patterns": ["almas gemeas", "almas gêmeas", "heavenly creatures"], "year": 1994, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Um Olhar do Paraíso (2009)", "patterns": ["um olhar do paraiso", "um olhar do paraíso", "lovely bones"], "year": 2009, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Os Espíritos (1996)", "patterns": ["os espiritos", "os espíritos", "the frighteners"], "year": 1996, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" }
+  ],
+  "cf_george_miller": [
+    { "name": "Mad Max (1979)", "patterns": ["mad max"], "year": 1979, "exclude": ["mad max 2", "cupula do trovao", "estrada da furia", "furiosa"], "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Mad Max 2: A Caçada Continua (1981)", "patterns": ["mad max 2", "cacada continua", "road warrior"], "year": 1981, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Mad Max: Além da Cúpula do Trovão (1985)", "patterns": ["cupula do trovao", "cúpula do trovão", "beyond thunderdome"], "year": 1985, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Mad Max: Estrada da Fúria (2015)", "patterns": ["estrada da furia", "estrada da fúria", "fury road"], "year": 2015, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Furiosa: Uma Saga Mad Max (2024)", "patterns": ["furiosa"], "year": 2024, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Happy Feet: O Pinguim (2006)", "patterns": ["happy feet"], "year": 2006, "exclude": ["happy feet 2"], "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Babe, o Porquinho Atrapalhado (1995)", "patterns": ["babe, o porquinho", "babe"], "year": 1995, "exclude": ["na cidade", "pig in the city"], "character": "✍️ Roteirizou", "roleType": "writer" },
+    { "name": "Babe, o Porquinho Atrapalhado na Cidade (1998)", "patterns": ["porquinho atrapalhado na cidade", "pig in the city"], "year": 1998, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Era Uma Vez um Gênio (2022)", "patterns": ["era uma vez um genio", "era uma vez um gênio", "three thousand years of longing"], "year": 2022, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "O Óleo de Lorenzo (1992)", "patterns": ["oleo de lorenzo", "óleo de lorenzo", "lorenzo's oil"], "year": 1992, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" }
+  ],
+  "cf_wes_craven": [
+    { "name": "A Hora do Pesadelo (1984)", "patterns": ["a hora do pesadelo", "nightmare on elm street"], "year": 1984, "exclude": ["pesadelo 2", "pesadelo 3", "pesadelo 7", "novo pesadelo", "new nightmare"], "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Pânico (1996)", "patterns": ["panico", "pânico", "scream"], "year": 1996, "exclude": ["panico 2", "panico 3", "panico 4", "panico 5", "scream 2", "scream 3", "scream 4"], "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "Pânico 2 (1997)", "patterns": ["panico 2", "pânico 2", "scream 2"], "year": 1997, "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "Pânico 3 (2000)", "patterns": ["panico 3", "pânico 3", "scream 3"], "year": 2000, "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "Pânico 4 (2011)", "patterns": ["panico 4", "pânico 4", "scream 4"], "year": 2011, "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "O Novo Pesadelo: O Retorno de Freddy Krueger (1994)", "patterns": ["novo pesadelo", "new nightmare"], "year": 1994, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Voo Noturno (2005)", "patterns": ["voo noturno", "red eye"], "year": 2005, "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "Quadrilha de Sádicos (1977)", "patterns": ["quadrilha de sadicos", "quadrilha de sádicos", "hills have eyes"], "year": 1977, "exclude": ["2006", "hills have eyes 2"], "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Aniversário Macabro (1972)", "patterns": ["aniversario macabro", "aniversário macabro", "last house on the left"], "year": 1972, "exclude": ["2009"], "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "As Criaturas Atrás das Paredes (1991)", "patterns": ["criaturas atras das paredes", "people under the stairs"], "year": 1991, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "A Maldição de Samantha (1986)", "patterns": ["maldicao de samantha", "deadly friend"], "year": 1986, "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "Amaldiçoados (2005)", "patterns": ["amaldicoados", "amaldiçoados", "cursed"], "year": 2005, "character": "🎬 Dirigiu", "roleType": "director" }
+  ],
+  "cf_robert_eggers": [
+    { "name": "A Bruxa (2015)", "patterns": ["a bruxa", "the witch"], "year": 2015, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "O Farol (2019)", "patterns": ["o farol", "the lighthouse"], "year": 2019, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "O Homem do Norte (2022)", "patterns": ["o homem do norte", "the northman"], "year": 2022, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Nosferatu (2024)", "patterns": ["nosferatu"], "year": 2024, "exclude": ["1922", "1979", "sinfonia de horror"], "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" }
+  ],
+  "cf_fede_alvarez": [
+    { "name": "A Morte do Demônio (2013)", "patterns": ["a morte do demonio", "a morte do demônio", "evil dead"], "year": 2013, "exclude": ["1981", "ascensao", "ascensão", "rise", "uma noite alucinante"], "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "O Homem nas Trevas (2016)", "patterns": ["o homem nas trevas", "don't breathe"], "year": 2016, "exclude": ["trevas 2", "breathe 2"], "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Millennium: A Garota na Teia de Aranha (2018)", "patterns": ["garota na teia de aranha", "girl in the spider's web"], "year": 2018, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Alien: Romulus (2024)", "patterns": ["alien: romulus", "alien romulus"], "year": 2024, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "O Homem nas Trevas 2 (2021)", "patterns": ["homem nas trevas 2", "don't breathe 2"], "year": 2021, "character": "✍️ Roteirizou", "roleType": "writer" }
+  ],
+  "cf_edgar_wright": [
+    { "name": "Todo Mundo Quase Morto (2004)", "patterns": ["todo mundo quase morto", "shaun of the dead"], "year": 2004, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Chumbo Grosso (2007)", "patterns": ["chumbo grosso", "hot fuzz"], "year": 2007, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Scott Pilgrim Contra o Mundo (2010)", "patterns": ["scott pilgrim"], "year": 2010, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Heróis de Ressaca (2013)", "patterns": ["herois de ressaca", "heróis de ressaca", "the world's end"], "year": 2013, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Em Ritmo de Fuga (2017)", "patterns": ["em ritmo de fuga", "baby driver"], "year": 2017, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Noite Passada em Soho (2021)", "patterns": ["noite passada em soho", "last night in soho"], "year": 2021, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "O Sobrevivente (2025)", "patterns": ["o sobrevivente", "the running man"], "year": 2025, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "As Aventuras de Tintim (2011)", "patterns": ["aventuras de tintim", "adventures of tintin"], "year": 2011, "character": "✍️ Roteirizou", "roleType": "writer" }
+  ],
+  "cf_jose_padilha": [
+    { "name": "Ônibus 174 (2002)", "patterns": ["onibus 174", "ônibus 174", "bus 174"], "year": 2002, "exclude": ["ultima parada"], "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Tropa de Elite (2007)", "patterns": ["tropa de elite"], "year": 2007, "exclude": ["tropa de elite 2", "inimigo agora"], "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Tropa de Elite 2: O Inimigo Agora é Outro (2010)", "patterns": ["tropa de elite 2", "inimigo agora e outro", "inimigo agora é outro"], "year": 2010, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "RoboCop (2014)", "patterns": ["robocop"], "year": 2014, "exclude": ["1987"], "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "7 Dias em Entebbe (2018)", "patterns": ["7 dias em entebbe", "entebbe"], "year": 2018, "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "Segredos da Tribo (2010)", "patterns": ["segredos da tribo", "secrets of the tribe"], "year": 2010, "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "Garapa (2009)", "patterns": ["garapa"], "year": 2009, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" }
+  ],
+  "cf_daniel_rezende": [
+    { "name": "Turma da Mônica: Laços (2019)", "patterns": ["turma da monica: lacos", "turma da mônica: laços", "monica: lacos"], "year": 2019, "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "O Filho de Mil Homens (2025)", "patterns": ["o filho de mil homens"], "year": 2025, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Bingo: O Rei das Manhãs (2017)", "patterns": ["bingo: o rei das manhas", "bingo: o rei das manhãs"], "year": 2017, "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "Turma da Mônica: Lições (2021)", "patterns": ["turma da monica: licoes", "turma da mônica: lições"], "year": 2021, "character": "🎬 Dirigiu", "roleType": "director" }
+  ],
+  "cf_alfonso_cuaron": [
+    { "name": "Filhos da Esperança (2006)", "patterns": ["filhos da esperanca", "filhos da esperança", "children of men"], "year": 2006, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Gravidade (2013)", "patterns": ["gravidade", "gravity"], "year": 2013, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Roma (2018)", "patterns": ["roma"], "year": 2018, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Harry Potter e o Prisioneiro de Azkaban (2004)", "patterns": ["prisioneiro de azkaban", "prisoner of azkaban"], "year": 2004, "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "E Sua Mãe Também (2001)", "patterns": ["e sua mae tambem", "e sua mãe também", "y tu mama tambien"], "year": 2001, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "A Princesinha (1995)", "patterns": ["a princesinha", "a little princess"], "year": 1995, "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "Grandes Esperanças (1998)", "patterns": ["grandes esperancas", "grandes esperanças", "great expectations"], "year": 1998, "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "Somente com seu parceiro (1992)", "patterns": ["somente com seu parceiro", "solo con tu pareja"], "year": 1992, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" }
+  ],
+  "cf_hayao_miyazaki": [
+    { "name": "A Viagem de Chihiro (2001)", "patterns": ["a viagem de chihiro", "spirited away"], "year": 2001, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "O Menino e a Garça (2023)", "patterns": ["o menino e a garca", "o menino e a garça", "the boy and the heron"], "year": 2023, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Meu Amigo Totoro (1988)", "patterns": ["meu amigo totoro", "my neighbor totoro"], "year": 1988, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "O Castelo Animado (2004)", "patterns": ["o castelo animado", "howl's moving castle"], "year": 2004, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Princesa Mononoke (1997)", "patterns": ["princesa mononoke", "princess mononoke"], "year": 1997, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Nausicaä do Vale do Vento (1984)", "patterns": ["nausicaa", "nausicaä"], "year": 1984, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "O Serviço de Entregas da Kiki (1989)", "patterns": ["servico de entregas da kiki", "serviço de entregas da kiki", "kiki's delivery service"], "year": 1989, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Ponyo: Uma Amizade que Veio do Mar (2008)", "patterns": ["ponyo"], "year": 2008, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "O Castelo no Céu (1986)", "patterns": ["castelo no ceu", "castelo no céu", "castle in the sky"], "year": 1986, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Vidas ao Vento (2013)", "patterns": ["vidas ao vento", "the wind rises"], "year": 2013, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Porco Rosso: O Último Herói Romântico (1992)", "patterns": ["porco rosso"], "year": 1992, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "O Mundo dos Pequeninos (2010)", "patterns": ["mundo dos pequeninos", "arrietty"], "year": 2010, "character": "✍️ Roteirizou", "roleType": "writer" }
+  ],
+  "cf_park_chan_wook": [
+    { "name": "Oldboy (2003)", "patterns": ["oldboy"], "year": 2003, "exclude": ["2013"], "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "A Criada (2016)", "patterns": ["a criada", "the handmaiden"], "year": 2016, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Decisão de Partir (2022)", "patterns": ["decisao de partir", "decisão de partir", "decision to leave"], "year": 2022, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Zona de Risco (2000)", "patterns": ["zona de risco", "joint security area"], "year": 2000, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Mr. Vingança (2002)", "patterns": ["mr. vinganca", "mr. vingança", "sympathy for mr. vengeance"], "year": 2002, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Lady Vingança (2005)", "patterns": ["lady vinganca", "lady vingança", "lady vengeance"], "year": 2005, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Sede de Sangue (2009)", "patterns": ["sede de sangue", "thirst"], "year": 2009, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Segredos de Sangue (2013)", "patterns": ["segredos de sangue", "stoker"], "year": 2013, "character": "🎬 Dirigiu", "roleType": "director" }
+  ],
+  "cf_pedro_almodovar": [
+    { "name": "Tudo Sobre Minha Mãe (1999)", "patterns": ["tudo sobre minha mae", "tudo sobre minha mãe", "all about my mother"], "year": 1999, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Fale com Ela (2002)", "patterns": ["fale com ela", "talk to her"], "year": 2002, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Volver (2006)", "patterns": ["volver"], "year": 2006, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "A Pele Que Habito (2011)", "patterns": ["a pele que habito", "skin i live in"], "year": 2011, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Dor e Glória (2019)", "patterns": ["dor e gloria", "dor e glória", "pain and glory"], "year": 2019, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Mães Paralelas (2021)", "patterns": ["maes paralelas", "mães paralelas", "parallel mothers"], "year": 2021, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "O Quarto ao Lado (2024)", "patterns": ["o quarto ao lado", "the room next door"], "year": 2024, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Má Educação (2004)", "patterns": ["ma educacao", "má educação", "bad education"], "year": 2004, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Mulheres à Beira de um Ataque de Nervos (1988)", "patterns": ["mulheres a beira de um ataque", "women on the verge"], "year": 1988, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Carne Trêmula (1997)", "patterns": ["carne tremula", "carne trêmula", "live flesh"], "year": 1997, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Julieta (2016)", "patterns": ["julieta"], "year": 2016, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "A Lei do Desejo (1987)", "patterns": ["a lei do desejo", "law of desire"], "year": 1987, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" }
+  ],
+  "cf_don_hall": [
+    { "name": "Operação Big Hero (2014)", "patterns": ["operacao big hero", "operação big hero", "big hero 6"], "year": 2014, "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "Moana: Um Mar de Aventuras (2016)", "patterns": ["moana"], "year": 2016, "exclude": ["moana 2"], "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "Raya e o Último Dragão (2021)", "patterns": ["raya e o ultimo dragao", "raya e o último dragão", "raya and the last dragon"], "year": 2021, "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "Mundo Estranho (2022)", "patterns": ["mundo estranho", "strange world"], "year": 2022, "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "O Ursinho Pooh (2011)", "patterns": ["ursinho pooh", "winnie the pooh"], "year": 2011, "exclude": ["sangue e mel"], "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "A Família do Futuro (2007)", "patterns": ["a familia do futuro", "a família do futuro", "meet the robinsons"], "year": 2007, "character": "✍️ Roteirizou", "roleType": "writer" }
+  ],
+  "cf_jonathan_demme": [
+    { "name": "O Silêncio dos Inocentes (1991)", "patterns": ["o silencio dos inocentes", "o silêncio dos inocentes", "silence of the lambs"], "year": 1991, "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "Filadélfia (1993)", "patterns": ["filadelfia", "filadélfia", "philadelphia"], "year": 1993, "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "Stop Making Sense (1984)", "patterns": ["stop making sense"], "year": 1984, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "O Casamento de Rachel (2008)", "patterns": ["casamento de rachel", "rachel getting married"], "year": 2008, "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "Sob o Domínio do Mal (2004)", "patterns": ["sob o dominio do mal", "sob o domínio do mal", "manchurian candidate"], "year": 2004, "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "De Caso com a Máfia (1988)", "patterns": ["de caso com a mafia", "de caso com a máfia", "married to the mob"], "year": 1988, "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "Bem-Amada (1998)", "patterns": ["bem-amada", "bem amada", "beloved"], "year": 1998, "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "O Segredo de Charlie (2002)", "patterns": ["segredo de charlie", "truth about charlie"], "year": 2002, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Totalmente Selvagem (1986)", "patterns": ["totalmente selvagem", "something wild"], "year": 1986, "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "Ricki and the Flash: De Volta pra Casa (2015)", "patterns": ["ricki and the flash"], "year": 2015, "character": "🎬 Dirigiu", "roleType": "director" }
+  ],
+  "cf_ted_tally": [
+    { "name": "O Silêncio dos Inocentes (1991)", "patterns": ["o silencio dos inocentes", "o silêncio dos inocentes", "silence of the lambs"], "year": 1991, "character": "✍️ Roteirizou", "roleType": "writer" },
+    { "name": "Dragão Vermelho (2002)", "patterns": ["dragao vermelho", "dragão vermelho", "red dragon"], "year": 2002, "character": "✍️ Roteirizou", "roleType": "writer" },
+    { "name": "Espírito Selvagem (2000)", "patterns": ["espirito selvagem", "espírito selvagem", "all the pretty horses"], "year": 2000, "character": "✍️ Roteirizou", "roleType": "writer" },
+    { "name": "A Jurada (1996)", "patterns": ["a jurada", "the juror"], "year": 1996, "character": "✍️ Roteirizou", "roleType": "writer" },
+    { "name": "Antes e Depois (1996)", "patterns": ["antes e depois", "before and after"], "year": 1996, "character": "✍️ Roteirizou", "roleType": "writer" },
+    { "name": "Loucos de Paixão (1990)", "patterns": ["loucos de paixao", "loucos de paixão", "white palace"], "year": 1990, "character": "✍️ Roteirizou", "roleType": "writer" },
+    { "name": "12 Heróis (2018)", "patterns": ["12 herois", "12 heróis", "12 strong"], "year": 2018, "character": "✍️ Roteirizou", "roleType": "writer" },
+    { "name": "O Milagre de Um Pai (1987)", "patterns": ["father clements", "milagre de um pai"], "year": 1987, "character": "✍️ Roteirizou", "roleType": "writer" }
+  ],
+  "cf_john_lee_hancock": [
+    { "name": "Um Sonho Possível (2009)", "patterns": ["um sonho possivel", "um sonho possível", "the blind side", "blind side"], "year": 2009, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Walt nos Bastidores de Mary Poppins (2013)", "patterns": ["walt nos bastidores de mary poppins", "saving mr banks", "saving mr. banks"], "year": 2013, "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "Fome de Poder (2016)", "patterns": ["fome de poder", "the founder"], "year": 2016, "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "Um Mundo Perfeito (1993)", "patterns": ["um mundo perfeito", "a perfect world", "perfect world"], "year": 1993, "character": "✍️ Roteirizou", "roleType": "writer" },
+    { "name": "Estrada Sem Lei (2019)", "patterns": ["estrada sem lei", "the highwaymen", "highwaymen"], "year": 2019, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Os Pequenos Vestígios (2021)", "patterns": ["os pequenos vestigios", "os pequenos vestígios", "the little things", "little things"], "year": 2021, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "O Telefone do Sr. Harrigan (2022)", "patterns": ["o telefone do sr harrigan", "telefone do sr. harrigan", "mr harrigans phone", "mr. harrigan's phone"], "year": 2022, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Desafio do Destino (2002)", "patterns": ["desafio do destino", "the rookie"], "year": 2002, "character": "🎬 Dirigiu", "roleType": "director" }
+  ],
+  "cf_robert_rodriguez": [
+    { "name": "Sin City: A Cidade do Pecado (2005)", "patterns": ["sin city"], "year": 2005, "exclude": ["dama fatal", "a dame to kill for"], "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Um Drink no Inferno (1996)", "patterns": ["um drink no inferno", "from dusk till dawn"], "year": 1996, "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "Pequenos Espiões (2001)", "patterns": ["pequenos espioes", "pequenos espiões", "spy kids"], "year": 2001, "exclude": ["spy kids 2", "spy kids 3", "spy kids 4", "armageddon"], "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Prova Final (1998)", "patterns": ["prova final", "the faculty"], "year": 1998, "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "Alita: Anjo de Combate (2019)", "patterns": ["alita", "alita: anjo de combate", "alita: battle angel"], "year": 2019, "character": "🎬 Dirigiu", "roleType": "director" },
+    { "name": "A Balada do Pistoleiro (1995)", "patterns": ["balada do pistoleiro", "desperado"], "year": 1995, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "O Mariachi (1992)", "patterns": ["o mariachi", "el mariachi"], "year": 1992, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Era Uma Vez no México (2003)", "patterns": ["era uma vez no mexico", "era uma vez no méxico", "once upon a time in mexico"], "year": 2003, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Planeta Terror (2007)", "patterns": ["planeta terror", "planet terror"], "year": 2007, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Machete (2010)", "patterns": ["machete"], "year": 2010, "exclude": ["machete kills", "machete mata"], "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "As Aventuras de Sharkboy e Lavagirl em 3-D (2005)", "patterns": ["sharkboy e lavagirl", "sharkboy and lavagirl"], "year": 2005, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
+    { "name": "Pequenos Grandes Heróis (2020)", "patterns": ["pequenos grandes herois", "pequenos grandes heróis", "we can be heroes"], "year": 2020, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" }
   ]
 };

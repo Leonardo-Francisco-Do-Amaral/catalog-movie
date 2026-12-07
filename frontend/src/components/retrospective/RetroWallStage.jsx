@@ -37,6 +37,9 @@ export default function RetroWallStage({
   yearData,
   soundEnabled = true,
   audioEngine,
+  autoStartToken = 0,
+  onSequenceComplete,
+  onRevealChange,
 }) {
   const highlights = useMemo(() => {
     if (mode === 'curse') {
@@ -169,6 +172,22 @@ export default function RetroWallStage({
       shakeTick: 0,
     }));
   }, [clearScheduledTimers, overviewScale, selectedYear, wall.worldH, wall.worldW, yearData.uniqueMovies.length]);
+
+  const onCompleteRef = useRef(onSequenceComplete);
+  useEffect(() => {
+    onCompleteRef.current = onSequenceComplete;
+  }, [onSequenceComplete]);
+
+  const onRevealChangeRef = useRef(onRevealChange);
+  useEffect(() => {
+    onRevealChangeRef.current = onRevealChange;
+  }, [onRevealChange]);
+
+  useEffect(() => {
+    onRevealChangeRef.current?.(animState.phase === 'finale');
+  }, [animState.phase]);
+
+  const triggeredAutoTokenRef = useRef(0);
 
   const resetTokenRef = useRef('');
   useEffect(() => {
@@ -418,6 +437,10 @@ export default function RetroWallStage({
             : `MURAL ${selectedYear} • TOP ${highlights.length} ACESO`,
       }));
     });
+
+    schedule(cursorMs + 1350, () => {
+      onCompleteRef.current?.();
+    });
   }, [
     audioEngine,
     buildRevealSequence,
@@ -434,6 +457,26 @@ export default function RetroWallStage({
     yearData.duelBottom5.length,
     yearData.uniqueMovies.length,
   ]);
+
+  useEffect(() => {
+    if (
+      autoStartToken > 0 &&
+      autoStartToken !== triggeredAutoTokenRef.current &&
+      stageSize.width > 0 &&
+      stageSize.height > 0
+    ) {
+      const t = setTimeout(() => {
+        triggeredAutoTokenRef.current = autoStartToken;
+        if (highlights.length > 0) {
+          startSequence();
+        } else {
+          onCompleteRef.current?.();
+        }
+      }, 280);
+      return () => clearTimeout(t);
+    }
+    return undefined;
+  }, [autoStartToken, highlights.length, stageSize.height, stageSize.width, startSequence]);
 
   const skipToFinale = useCallback(() => {
     clearScheduledTimers();

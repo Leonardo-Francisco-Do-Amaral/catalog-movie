@@ -1,61 +1,95 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import axios from 'axios';
 import {
   Calendar,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Film,
+  Lock,
+  Play,
+  SkipForward,
   Sparkles,
+  Square,
   Star,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 import { formatRuntime } from '../utils/analyticsEngine';
+import { API_BASE_URL } from '../utils/apiConfig';
 import {
+  buildCriticsClashData,
+  buildYearDnaData,
   buildYearRetrospectiveData,
   createRetroAudioEngine,
 } from '../utils/retrospectiveHelpers';
 import RetroWallStage from '../components/retrospective/RetroWallStage';
 import RetroAbyssCard from '../components/retrospective/RetroAbyssCard';
-import RetroMonthlyReelStage from '../components/retrospective/RetroMonthlyReelStage';
 import RetroAct2BobinaStage from '../components/retrospective/RetroAct2BobinaStage';
-import RetroAct2AtmosphereStage from '../components/retrospective/RetroAct2AtmosphereStage';
-import RetroAct2ChaptersStage from '../components/retrospective/RetroAct2ChaptersStage';
-import RetroAct2GenreWarStage from '../components/retrospective/RetroAct2GenreWarStage';
+import RetroAct3RadarStage from '../components/retrospective/RetroAct3RadarStage';
+import RetroAct4AwardsStage from '../components/retrospective/RetroAct4AwardsStage';
+import RetroAct5ConstellationStage from '../components/retrospective/RetroAct5ConstellationStage';
+import RetroAct6ShareStage from '../components/retrospective/RetroAct6ShareStage';
+import RetroVaultLock from '../components/retrospective/RetroVaultLock';
 
-const ACT2_MODES = [
+const ACT_TABS = [
   {
-    id: 'reel_classic',
-    label: '🎞️ Atual: Rolo & Curva',
-    sub: '12 quadros + linha',
-    activeClass: 'bg-cyan-500 text-slate-950 shadow-md shadow-cyan-500/20',
+    id: 'act1',
+    shortTitle: 'Ato I',
+    label: '⚔️ Ato I • Extremos',
+    activeClass: 'border-purple-400/75 bg-purple-500/20 text-purple-100 shadow-lg shadow-purple-500/15',
   },
   {
-    id: 'bobina',
-    label: '🎡 Opção 1: Bobina 35mm',
-    sub: 'Roda mecânica giratória',
-    activeClass: 'bg-amber-400 text-slate-950 shadow-md shadow-amber-400/25',
+    id: 'act2',
+    shortTitle: 'Ato II',
+    label: '🎡 Ato II • Bobina & Total',
+    activeClass: 'border-amber-400/75 bg-amber-500/20 text-amber-100 shadow-lg shadow-amber-500/15',
   },
   {
-    id: 'atmosphere',
-    label: '🌩️ Opção 2: Palco Atmosférico',
-    sub: 'Clima muda pelo gênero',
-    activeClass: 'bg-sky-400 text-slate-950 shadow-md shadow-sky-400/25',
+    id: 'act3',
+    shortTitle: 'Ato III',
+    label: '🎯 Ato III • Radar',
+    activeClass: 'border-sky-400/75 bg-sky-500/20 text-sky-100 shadow-lg shadow-sky-500/15',
   },
   {
-    id: 'chapters',
-    label: '📖 Opção 3: Capítulos',
-    sub: 'Arcos da sua mente',
-    activeClass: 'bg-indigo-500 text-white shadow-md shadow-indigo-500/25',
+    id: 'act4',
+    shortTitle: 'Ato IV',
+    label: '🏆 Ato IV • Premiação & Décadas',
+    activeClass: 'border-yellow-400/75 bg-amber-500/25 text-yellow-100 shadow-lg shadow-amber-500/20',
   },
   {
-    id: 'genre_war',
-    label: '⚔️ Opção 4: Guerra dos Gêneros',
-    sub: 'Volume vs. Média + Órbita',
-    activeClass: 'bg-gradient-to-r from-amber-400 via-purple-500 to-rose-500 text-white shadow-md shadow-purple-500/25',
+    id: 'act5',
+    shortTitle: 'Ato V',
+    label: '🛡️ Ato V • Vida na Guilda',
+    activeClass: 'border-emerald-400/75 bg-emerald-500/20 text-emerald-100 shadow-lg shadow-emerald-500/15',
+  },
+  {
+    id: 'act6',
+    shortTitle: 'Ato VI',
+    label: '📸 Ato VI • Postável',
+    activeClass: 'border-pink-400/75 bg-pink-500/20 text-pink-100 shadow-lg shadow-pink-500/15',
   },
 ];
 
+function checkYearLocked(yearValue, nowDate) {
+  const targetYear = Number(yearValue);
+  const currentYear = nowDate.getFullYear();
+  const isDec31 = nowDate.getMonth() === 11 && nowDate.getDate() === 31;
+  if (targetYear > currentYear) return true;
+  if (targetYear === currentYear) return !isDec31;
+  return false;
+}
+
 export default function RetrospectivePage({ movies = [] }) {
-  const currentCalendarYear = String(new Date().getFullYear());
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  const nowDate = useMemo(() => new Date(nowTick), [nowTick]);
+  const currentCalendarYear = String(nowDate.getFullYear());
+
+  // Atualiza relógio a cada 30s para destravar automaticamente na virada de 31/12
+  useEffect(() => {
+    const id = setInterval(() => setNowTick(Date.now()), 30000);
+    return () => clearInterval(id);
+  }, []);
 
   const availableYears = useMemo(() => {
     const years = new Set();
@@ -70,15 +104,89 @@ export default function RetrospectivePage({ movies = [] }) {
     return availableYears[0] || currentCalendarYear;
   });
 
-  const [act2Mode, setAct2Mode] = useState('bobina');
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [worldOriginMap, setWorldOriginMap] = useState({});
+  const [labUnlocked, setLabUnlocked] = useState(false);
+  const [guildMetaByYear, setGuildMetaByYear] = useState({});
+  const [metaLoadingYear, setMetaLoadingYear] = useState(null);
+  const [activeAct, setActiveAct] = useState('act1');
+  const [act1AbyssUnlocked, setAct1AbyssUnlocked] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.altKey && e.key.toLowerCase() === 'l') {
+        e.preventDefault();
+        setLabUnlocked((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+  const [fullShow, setFullShow] = useState({
+    active: false,
+    token: 0,
+    finished: false,
+    transitionNote: '',
+  });
+
   const audioRef = useRef(null);
-  const act1Ref = useRef(null);
-  const act2Ref = useRef(null);
+  const nextActTimerRef = useRef(null);
+  const fullShowRef = useRef(fullShow);
+
+  useEffect(() => {
+    fullShowRef.current = fullShow;
+  }, [fullShow]);
 
   if (!audioRef.current) {
     audioRef.current = createRetroAudioEngine();
   }
+
+  const clearSessionTimers = useCallback(() => {
+    if (nextActTimerRef.current) {
+      clearTimeout(nextActTimerRef.current);
+      nextActTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => () => clearSessionTimers(), [clearSessionTimers]);
+
+  // Puxa origem única (sem co-produções) da rota oficial do Desafio dos 195
+  useEffect(() => {
+    let mounted = true;
+    const loadWorldOrigins = async () => {
+      try {
+        const res = await axios.get(`${API_BASE_URL}/challenge/world-195`);
+        if (!mounted || !res.data?.success || !res.data?.data?.catalogMovies) return;
+
+        const countryMetaByCode = {};
+        (res.data.data.countries || []).forEach((c) => {
+          if (c?.code) countryMetaByCode[String(c.code).toLowerCase()] = c;
+        });
+
+        const originLookup = {};
+        res.data.data.catalogMovies.forEach((cm) => {
+          if (cm?.movie_id == null) return;
+          const matchedRef = (cm.coproductionCountries || []).find(
+            (ref) => ref.code === cm.primaryCountryCode
+          );
+          const pCode = cm.primaryCountryCode ? String(cm.primaryCountryCode).toLowerCase() : null;
+          const countryMeta = pCode ? countryMetaByCode[pCode] : null;
+          originLookup[String(cm.movie_id)] = {
+            name: cm.primaryCountryName || countryMeta?.name || null,
+            code: pCode,
+            iso: matchedRef?.flagCode || pCode || null,
+          };
+        });
+        setWorldOriginMap(originLookup);
+      } catch {
+        // Fallback local se o servidor estiver indisponível
+      }
+    };
+    loadWorldOrigins();
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (availableYears.length === 0) return;
@@ -89,18 +197,140 @@ export default function RetrospectivePage({ movies = [] }) {
     }
   }, [availableYears, selectedYear, currentCalendarYear]);
 
+  const handleSelectYear = useCallback(
+    (yr) => {
+      clearSessionTimers();
+      setFullShow({ active: false, token: 0, finished: false, transitionNote: '' });
+      setActiveAct('act1');
+      setAct1AbyssUnlocked(false);
+      setSelectedYear(yr);
+    },
+    [clearSessionTimers]
+  );
+
   const yearData = useMemo(
     () => buildYearRetrospectiveData(movies, selectedYear),
     [movies, selectedYear]
   );
 
-  const scrollToAct = (ref) => {
-    ref?.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
+  const clashData = useMemo(
+    () => buildCriticsClashData(movies, selectedYear),
+    [movies, selectedYear]
+  );
+
+  const dnaData = useMemo(
+    () => buildYearDnaData(movies, selectedYear, worldOriginMap),
+    [movies, selectedYear, worldOriginMap]
+  );
+
+  const isNaturalLocked = checkYearLocked(selectedYear, nowDate);
+  const isVaultLocked = isNaturalLocked && !labUnlocked;
+  const unlockedPastYears = useMemo(
+    () => availableYears.filter((yr) => !checkYearLocked(yr, nowDate)),
+    [availableYears, nowDate]
+  );
+
+  // Carrega dados do Ato V (Troféus, Cartas, Quimeras, Bingos, Figurinhas, XP & Ouro) para o ano desbloqueado
+  const currentGuildMeta = guildMetaByYear[String(selectedYear)] || null;
+  useEffect(() => {
+    if (isVaultLocked) return;
+    const yrKey = String(selectedYear);
+    if (guildMetaByYear[yrKey]) return;
+
+    let active = true;
+    setMetaLoadingYear(yrKey);
+    axios
+      .get(`${API_BASE_URL}/retrospective/meta`, { params: { year: selectedYear } })
+      .then((res) => {
+        if (!active || !res.data?.success || !res.data?.data) return;
+        setGuildMetaByYear((prev) => ({ ...prev, [yrKey]: res.data.data }));
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) {
+          setMetaLoadingYear((curr) => (curr === yrKey ? null : curr));
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [guildMetaByYear, isVaultLocked, selectedYear]);
+
+  const selectActManually = useCallback(
+    (actId) => {
+      clearSessionTimers();
+      setFullShow({ active: false, token: 0, finished: false, transitionNote: '' });
+      setActiveAct(actId);
+    },
+    [clearSessionTimers]
+  );
+
+  const startFullSession = useCallback(() => {
+    if (isVaultLocked || yearData.ratedMovies.length === 0) return;
+    clearSessionTimers();
+    if (soundEnabled) audioRef.current?.unlock?.();
+    const nextToken = Date.now();
+    setActiveAct('act1');
+    setFullShow({ active: true, token: nextToken, finished: false, transitionNote: '' });
+  }, [clearSessionTimers, isVaultLocked, soundEnabled, yearData.ratedMovies.length]);
+
+  const stopFullSession = useCallback(() => {
+    clearSessionTimers();
+    setFullShow({ active: false, token: 0, finished: false, transitionNote: '' });
+  }, [clearSessionTimers]);
+
+  const advanceToActIndex = useCallback(
+    (nextIdx) => {
+      clearSessionTimers();
+      if (nextIdx >= ACT_TABS.length) {
+        setFullShow({ active: false, token: 0, finished: true, transitionNote: '' });
+        return;
+      }
+      const targetTab = ACT_TABS[nextIdx];
+      setActiveAct(targetTab.id);
+      setFullShow((prev) => ({
+        ...prev,
+        active: true,
+        token: prev.token + 1,
+        finished: false,
+        transitionNote: '',
+      }));
+    },
+    [clearSessionTimers]
+  );
+
+  const handleActComplete = useCallback(
+    (completedActId) => {
+      if (!fullShowRef.current.active) return;
+      const idx = ACT_TABS.findIndex((t) => t.id === completedActId);
+      if (idx === -1) return;
+
+      if (idx >= ACT_TABS.length - 1) {
+        setFullShow({ active: false, token: 0, finished: true, transitionNote: '' });
+        return;
+      }
+
+      const nextTab = ACT_TABS[idx + 1];
+      clearSessionTimers();
+      setFullShow((prev) => ({
+        ...prev,
+        transitionNote: `✨ ${ACT_TABS[idx].shortTitle} concluído! Entrando em ${nextTab.label}...`,
+      }));
+
+      nextActTimerRef.current = setTimeout(() => {
+        if (!fullShowRef.current.active) return;
+        advanceToActIndex(idx + 1);
+      }, 1700);
+    },
+    [advanceToActIndex, clearSessionTimers]
+  );
+
+  const currentActIdx = ACT_TABS.findIndex((t) => t.id === activeAct);
 
   return (
-    <div className="flex flex-col gap-6 pb-12">
-      {/* Cabeçalho da Retrospectiva & Seletor Retroativo de Ano */}
+    <div className="flex flex-col gap-5 pb-12">
+      {/* Cabeçalho da Retrospectiva & Seletor de Temporada */}
       <section className="relative overflow-hidden rounded-3xl border border-purple-500/35 bg-gradient-to-br from-zinc-950 via-[#100816] to-amber-950/20 p-4 sm:p-6 shadow-2xl">
         <div className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full bg-amber-500/10 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-24 -left-24 w-72 h-72 rounded-full bg-rose-500/12 blur-3xl" />
@@ -108,18 +338,30 @@ export default function RetrospectivePage({ movies = [] }) {
         <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex flex-col gap-1.5">
             <div className="inline-flex items-center gap-2 self-start px-3 py-1 rounded-full border bg-purple-500/15 border-purple-400/35 text-purple-200 text-[10px] font-black uppercase tracking-widest">
-              <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-              <span>Sessão Especial de Fim de Ano • Edição {selectedYear}</span>
+              {isVaultLocked ? (
+                <>
+                  <Lock className="w-3.5 h-3.5 text-purple-300" />
+                  <span>Bastidores do Arlequim • Libera em 31/12/{selectedYear}</span>
+                </>
+              ) : (
+                <>
+                  <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                  <span>Sessão Especial de Fim de Ano • Edição {selectedYear}</span>
+                </>
+              )}
             </div>
             <h2 className="text-xl sm:text-3xl font-black tracking-tight text-zinc-50 flex flex-wrap items-center gap-2.5">
               <span>Retrospectiva {selectedYear}</span>
               <span className="text-xs sm:text-sm font-bold px-2.5 py-0.5 rounded-lg bg-zinc-900 border border-zinc-700/80 text-amber-300">
-                🎬 {yearData.uniqueMovies.length} filmes assistidos
+                {isVaultLocked
+                  ? `🎭 ${yearData.uniqueMovies.length} filmes anotados`
+                  : `🎬 ${yearData.uniqueMovies.length} filmes assistidos`}
               </span>
             </h2>
             <p className="text-xs sm:text-sm text-zinc-400 max-w-2xl leading-relaxed">
-              Um mergulho cinematográfico na sua temporada de <strong className="text-zinc-200">{selectedYear}</strong>:
-              do filme que roubou a cena àquele que você queria apagar da memória — e a jornada dos gêneros no ano.
+              {isVaultLocked
+                ? `O Arlequim está observando cada filme de ${selectedYear} para preparar uma grande estreia — disponível somente no dia 31 de Dezembro!`
+                : `Navegue pelas sub-guias dos 5 Atos da sua temporada de ${selectedYear} — ou aperte Play para assistir tudo em ordem!`}
             </p>
           </div>
 
@@ -130,7 +372,9 @@ export default function RetrospectivePage({ movies = [] }) {
                 <div className="text-[9.5px] uppercase font-black tracking-wider text-zinc-500">
                   Filmes em {selectedYear}
                 </div>
-                <div className="text-sm font-black text-zinc-100">{yearData.uniqueMovies.length} únicos</div>
+                <div className="text-sm font-black text-zinc-100">
+                  {yearData.uniqueMovies.length} {isVaultLocked ? 'anotados' : 'únicos'}
+                </div>
               </div>
             </div>
 
@@ -139,7 +383,11 @@ export default function RetrospectivePage({ movies = [] }) {
               <div className="leading-tight">
                 <div className="text-[9.5px] uppercase font-black tracking-wider text-zinc-500">Sua Média</div>
                 <div className="text-sm font-black text-zinc-100">
-                  {yearData.avgUserRating > 0 ? yearData.avgUserRating.toFixed(3) : 'N/A'}
+                  {isVaultLocked
+                    ? '🎭 Secreta'
+                    : yearData.avgUserRating > 0
+                    ? yearData.avgUserRating.toFixed(3)
+                    : 'N/A'}
                 </div>
               </div>
             </div>
@@ -148,13 +396,15 @@ export default function RetrospectivePage({ movies = [] }) {
               <Clock className="w-4 h-4 text-cyan-400" />
               <div className="leading-tight">
                 <div className="text-[9.5px] uppercase font-black tracking-wider text-zinc-500">Tempo de Tela</div>
-                <div className="text-sm font-black text-zinc-100">{formatRuntime(yearData.totalRuntimeMin)}</div>
+                <div className="text-sm font-black text-zinc-100">
+                  {isVaultLocked ? '🎭 31/12' : formatRuntime(yearData.totalRuntimeMin)}
+                </div>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Barra de Anos Retroativos + Índice de Atos + Controle de Som */}
+        {/* Seletor de Anos + Controles Globais (Som & Assistir Tudo em Ordem) */}
         <div className="relative mt-4 pt-3.5 border-t border-zinc-800/80 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-zinc-500 mr-1">
@@ -164,20 +414,26 @@ export default function RetrospectivePage({ movies = [] }) {
             {availableYears.length > 0 ? (
               availableYears.map((yr) => {
                 const isSelected = yr === String(selectedYear);
+                const yrLocked = checkYearLocked(yr, nowDate);
                 return (
                   <button
                     key={yr}
                     type="button"
-                    onClick={() => setSelectedYear(yr)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-black tracking-wider transition-all cursor-pointer ${
+                    onClick={() => handleSelectYear(yr)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-black tracking-wider transition-all cursor-pointer inline-flex items-center gap-1.5 ${
                       isSelected
                         ? 'bg-amber-500 text-slate-950 shadow-lg shadow-amber-500/25'
                         : 'bg-zinc-900/90 text-zinc-400 border border-zinc-800 hover:border-amber-500/40 hover:text-zinc-100'
                     }`}
                   >
-                    {yr}
+                    {yrLocked && <Lock className="w-3 h-3 opacity-80" />}
+                    <span>{yr}</span>
                     {yr === currentCalendarYear && (
-                      <span className={`ml-1.5 text-[9px] uppercase ${isSelected ? 'text-slate-900' : 'text-amber-400'}`}>
+                      <span
+                        className={`text-[9px] uppercase ${
+                          isSelected ? 'text-slate-900' : 'text-amber-400'
+                        }`}
+                      >
                         Atual
                       </span>
                     )}
@@ -190,39 +446,81 @@ export default function RetrospectivePage({ movies = [] }) {
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            <button
-              type="button"
-              onClick={() => scrollToAct(act1Ref)}
-              className="px-3 py-1.5 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 border border-purple-500/35 text-[11px] font-black uppercase tracking-wider text-purple-200 transition-colors cursor-pointer"
-            >
-              ⚔️ Ato I • Extremos
-            </button>
-            <button
-              type="button"
-              onClick={() => scrollToAct(act2Ref)}
-              className="px-3 py-1.5 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 border border-cyan-500/35 text-[11px] font-black uppercase tracking-wider text-cyan-200 transition-colors cursor-pointer"
-            >
-              🎞️ Ato II • Meses & Gêneros
-            </button>
+            {!isVaultLocked && yearData.ratedMovies.length > 0 && (
+              fullShow.active ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => advanceToActIndex(currentActIdx + 1)}
+                    className="px-3 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-indigo-400/45 text-[11px] font-black uppercase tracking-wider text-indigo-200 flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <SkipForward className="w-3.5 h-3.5" />
+                    <span>Pular Ato</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={stopFullSession}
+                    className="px-3.5 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/50 text-[11px] font-black uppercase tracking-wider text-rose-200 flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Square className="w-3 h-3 fill-current" />
+                    <span>
+                      Parar Sessão ({currentActIdx + 1}/{ACT_TABS.length})
+                    </span>
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={startFullSession}
+                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-300 to-rose-400 hover:brightness-110 text-black text-xs font-black uppercase tracking-wider shadow-lg shadow-amber-500/20 flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  <span>Assistir Tudo em Ordem</span>
+                </button>
+              )
+            )}
+
+            {labUnlocked && isNaturalLocked && (
+              <button
+                type="button"
+                onClick={() => setLabUnlocked(false)}
+                title="Prévia de teste aberta com Alt+L (clique para trancar novamente)"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-fuchsia-400/50 bg-fuchsia-500/15 hover:bg-fuchsia-500/25 text-[11px] font-black uppercase tracking-wider text-fuchsia-200 cursor-pointer"
+              >
+                <span>🧪 Modo Lab (Alt+L)</span>
+              </button>
+            )}
 
             <button
               type="button"
               onClick={() => setSoundEnabled((v) => !v)}
               title={soundEnabled ? 'Silenciar efeitos sonoros' : 'Ativar efeitos sonoros'}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
                 soundEnabled
                   ? 'bg-zinc-900 border-zinc-700 text-zinc-200 hover:border-amber-500/50'
                   : 'bg-zinc-950 border-zinc-800 text-zinc-500 hover:text-zinc-300'
               }`}
             >
-              {soundEnabled ? <Volume2 className="w-3.5 h-3.5 text-amber-400" /> : <VolumeX className="w-3.5 h-3.5" />}
+              {soundEnabled ? (
+                <Volume2 className="w-3.5 h-3.5 text-amber-400" />
+              ) : (
+                <VolumeX className="w-3.5 h-3.5" />
+              )}
               <span>{soundEnabled ? 'Som Ativo' : 'Mudo'}</span>
             </button>
           </div>
         </div>
       </section>
 
-      {yearData.ratedMovies.length === 0 ? (
+      {/* CONTEÚDO PRINCIPAL: Cofre Lacrado OR Sub-guias dos 4 Atos */}
+      {isVaultLocked ? (
+        <RetroVaultLock
+          selectedYear={selectedYear}
+          filmsCount={yearData.uniqueMovies.length}
+          unlockedPastYears={unlockedPastYears}
+          onSelectYear={handleSelectYear}
+        />
+      ) : yearData.ratedMovies.length === 0 ? (
         <div className="rounded-3xl border border-zinc-800 bg-zinc-950/90 p-12 text-center flex flex-col items-center justify-center gap-3">
           <Film className="w-10 h-10 text-zinc-600" />
           <h3 className="text-lg font-black text-zinc-200">Nenhum filme avaliado em {selectedYear}</h3>
@@ -233,97 +531,172 @@ export default function RetrospectivePage({ movies = [] }) {
         </div>
       ) : (
         <>
-          {/* ATO I: Duelo Ouro vs. Sangue no Mural P&B + Abismo */}
-          <div ref={act1Ref} className="scroll-mt-24 flex flex-col gap-5">
-            <RetroWallStage
-              mode="duel"
-              selectedYear={selectedYear}
-              yearData={yearData}
-              soundEnabled={soundEnabled}
-              audioEngine={audioRef.current}
-            />
-            <RetroAbyssCard selectedYear={selectedYear} abyss={yearData.abyss} />
-          </div>
-
-          {/* ATO II: Seletor das 4 novas opções + versão atual para testar */}
-          <div ref={act2Ref} className="scroll-mt-24 flex flex-col gap-4">
-            <div className="rounded-2xl border border-zinc-800/90 bg-zinc-950/85 p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <span className="text-[10px] font-black uppercase tracking-widest text-cyan-300 block">
-                  Laboratório do Ato II • Escolha o formato para testar
-                </span>
-                <span className="text-xs text-zinc-400">
-                  Compare as 4 novas abordagens visuais com a versão atual do rolo.
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {ACT2_MODES.map((m) => {
-                  const isAct = act2Mode === m.id;
-                  return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => setAct2Mode(m.id)}
-                      className={`px-3 py-2 rounded-xl border text-left transition-all cursor-pointer flex flex-col ${
-                        isAct
-                          ? `${m.activeClass} border-transparent`
-                          : 'bg-zinc-900/90 border-zinc-800 text-zinc-300 hover:border-zinc-600'
-                      }`}
-                    >
-                      <span className="text-[11px] font-black leading-tight">{m.label}</span>
-                      <span className={`text-[9.5px] mt-0.5 ${isAct ? 'opacity-85' : 'text-zinc-500'}`}>
-                        {m.sub}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+          {/* Barra de Sub-guias dos 6 Atos */}
+          <div className="rounded-2xl border border-white/10 bg-zinc-950/90 p-2.5 flex flex-col gap-2 shadow-xl">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+              {ACT_TABS.map((tab, idx) => {
+                const isActive = activeAct === tab.id;
+                const isDoneInShow = fullShow.active && idx < currentActIdx;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => selectActManually(tab.id)}
+                    className={`px-3 py-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                      isActive
+                        ? tab.activeClass
+                        : 'border-zinc-800/90 bg-zinc-900/70 hover:bg-zinc-900 text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    <span className="text-xs font-black tracking-tight truncate">
+                      {tab.label}
+                    </span>
+                    <span className="text-[10px] font-mono opacity-80 shrink-0">
+                      {isActive && fullShow.active ? '▶' : isDoneInShow ? '✓' : `${idx + 1}/${ACT_TABS.length}`}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
 
-            {act2Mode === 'reel_classic' && (
-              <RetroMonthlyReelStage
-                movies={movies}
-                selectedYear={selectedYear}
-                soundEnabled={soundEnabled}
-                audioEngine={audioRef.current}
-              />
+            {/* Banner de status da Sessão Contínua */}
+            {fullShow.active && (
+              <div className="rounded-xl border border-amber-400/35 bg-amber-500/10 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 text-amber-200 font-bold">
+                  <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
+                  <span>
+                    {fullShow.transitionNote ||
+                      `Sessão Contínua ativa — exibindo ${ACT_TABS[currentActIdx]?.label} (avança automaticamente ao terminar)`}
+                  </span>
+                </div>
+                <span className="text-[11px] font-mono text-amber-300">
+                  Ato {currentActIdx + 1} de {ACT_TABS.length}
+                </span>
+              </div>
             )}
 
-            {act2Mode === 'bobina' && (
-              <RetroAct2BobinaStage
-                movies={movies}
-                selectedYear={selectedYear}
-                soundEnabled={soundEnabled}
-                audioEngine={audioRef.current}
-              />
+            {!fullShow.active && fullShow.finished && (
+              <div className="rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-100">
+                <span className="font-bold">
+                  🎉 Sessão Completa de {selectedYear} finalizada! Clique em qualquer sub-guia acima para rever com calma.
+                </span>
+                <button
+                  type="button"
+                  onClick={startFullSession}
+                  className="text-[11px] font-black uppercase tracking-wider text-emerald-200 hover:text-white cursor-pointer"
+                >
+                  Reassistir tudo ↻
+                </button>
+              </div>
             )}
+          </div>
 
-            {act2Mode === 'atmosphere' && (
-              <RetroAct2AtmosphereStage
-                movies={movies}
+          {/* Conteúdo da Sub-guia Ativa */}
+          {activeAct === 'act1' && (
+            <div className="flex flex-col gap-5">
+              <RetroWallStage
+                mode="duel"
                 selectedYear={selectedYear}
+                yearData={yearData}
                 soundEnabled={soundEnabled}
                 audioEngine={audioRef.current}
+                autoStartToken={fullShow.active ? fullShow.token : 0}
+                onRevealChange={setAct1AbyssUnlocked}
+                onSequenceComplete={() => handleActComplete('act1')}
               />
-            )}
+              <RetroAbyssCard
+                selectedYear={selectedYear}
+                abyss={yearData.abyss}
+                unlocked={act1AbyssUnlocked}
+              />
+            </div>
+          )}
 
-            {act2Mode === 'chapters' && (
-              <RetroAct2ChaptersStage
-                movies={movies}
-                selectedYear={selectedYear}
-                soundEnabled={soundEnabled}
-                audioEngine={audioRef.current}
-              />
-            )}
+          {activeAct === 'act2' && (
+            <RetroAct2BobinaStage
+              movies={movies}
+              selectedYear={selectedYear}
+              soundEnabled={soundEnabled}
+              audioEngine={audioRef.current}
+              autoStartToken={fullShow.active ? fullShow.token : 0}
+              onSequenceComplete={() => handleActComplete('act2')}
+            />
+          )}
 
-            {act2Mode === 'genre_war' && (
-              <RetroAct2GenreWarStage
-                movies={movies}
-                selectedYear={selectedYear}
-                soundEnabled={soundEnabled}
-                audioEngine={audioRef.current}
-              />
-            )}
+          {activeAct === 'act3' && (
+            <RetroAct3RadarStage
+              clashData={clashData}
+              selectedYear={selectedYear}
+              soundEnabled={soundEnabled}
+              audioEngine={audioRef.current}
+              autoStartToken={fullShow.active ? fullShow.token : 0}
+              onSequenceComplete={() => handleActComplete('act3')}
+            />
+          )}
+
+          {activeAct === 'act4' && (
+            <RetroAct4AwardsStage
+              dnaData={dnaData}
+              selectedYear={selectedYear}
+              soundEnabled={soundEnabled}
+              audioEngine={audioRef.current}
+              autoStartToken={fullShow.active ? fullShow.token : 0}
+              onSequenceComplete={() => handleActComplete('act4')}
+            />
+          )}
+
+          {activeAct === 'act5' && (
+            <RetroAct5ConstellationStage
+              metaData={currentGuildMeta}
+              loading={metaLoadingYear === String(selectedYear)}
+              selectedYear={selectedYear}
+              moviesCount={yearData.uniqueMovies.length}
+              hasCurrentYear={availableYears.includes(currentCalendarYear)}
+              currentCalendarYear={currentCalendarYear}
+              onSelectYear={handleSelectYear}
+              soundEnabled={soundEnabled}
+              audioEngine={audioRef.current}
+              autoStartToken={fullShow.active ? fullShow.token : 0}
+              onSequenceComplete={() => handleActComplete('act5')}
+            />
+          )}
+
+          {activeAct === 'act6' && (
+            <RetroAct6ShareStage
+              selectedYear={selectedYear}
+              yearData={yearData}
+              dnaData={dnaData}
+              metaData={currentGuildMeta}
+              soundEnabled={soundEnabled}
+              audioEngine={audioRef.current}
+              autoStartToken={fullShow.active ? fullShow.token : 0}
+              onSequenceComplete={() => handleActComplete('act6')}
+            />
+          )}
+
+          {/* Navegação rápida entre sub-guias no rodapé */}
+          <div className="flex items-center justify-between gap-3 pt-1">
+            <button
+              type="button"
+              disabled={currentActIdx <= 0}
+              onClick={() => selectActManually(ACT_TABS[currentActIdx - 1]?.id)}
+              className="px-4 py-2 rounded-xl border border-zinc-800 bg-zinc-950/90 hover:bg-zinc-900 disabled:opacity-35 disabled:cursor-not-allowed text-xs font-bold text-zinc-200 flex items-center gap-1.5 cursor-pointer"
+            >
+              <ChevronLeft className="w-4 h-4" />
+              <span>{currentActIdx > 0 ? ACT_TABS[currentActIdx - 1].label : 'Início'}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={currentActIdx >= ACT_TABS.length - 1}
+              onClick={() => selectActManually(ACT_TABS[currentActIdx + 1]?.id)}
+              className="px-4 py-2 rounded-xl border border-zinc-800 bg-zinc-950/90 hover:bg-zinc-900 disabled:opacity-35 disabled:cursor-not-allowed text-xs font-bold text-zinc-200 flex items-center gap-1.5 cursor-pointer"
+            >
+              <span>
+                {currentActIdx < ACT_TABS.length - 1 ? ACT_TABS[currentActIdx + 1].label : 'Fim da Sessão'}
+              </span>
+              <ChevronRight className="w-4 h-4" />
+            </button>
           </div>
         </>
       )}

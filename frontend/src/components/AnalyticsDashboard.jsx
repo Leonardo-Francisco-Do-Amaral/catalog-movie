@@ -17,7 +17,6 @@ import {
   Calendar,
   Shield,
   Trophy,
-  Flame,
   Target,
   Sparkles,
   TrendingUp,
@@ -27,15 +26,11 @@ import {
   ChevronUp,
   AlertTriangle,
   Lock,
-  CheckCircle2,
   Save,
-  Search,
 } from 'lucide-react';
 import { getCountryIsoFromName } from './InteractiveGlobe3D';
-import TrophyChecklistModal from './TrophyChecklistModal';
 import { formatCycleKeyLabel } from '../utils/cycleCountdown';
 import {
-  TROPHY_XP_BY_TIER,
   TROPHY_TIER_META,
   COUNTRY_RARITY_META,
   TIME_MACHINE_RARITY_META,
@@ -45,7 +40,6 @@ import {
 } from '../utils/xpSystem';
 import {
   MONTH_NAMES,
-  resolvePosterUrl,
   computeRatingsPantheon,
   computeExtremeRecords,
   computeSaveCheckpoints,
@@ -53,8 +47,17 @@ import {
   computeRpgAndGuilds,
   computeUniverseOverview,
   computeUniverseRelics,
+  computeMultiYearEvolution,
+  computeRatingsLab,
+  computeInteractiveGuilds,
+  computeCatalogLabMetrics,
   SECRET_DRAW_SOR_BY_DIFFICULTY,
 } from '../utils/analyticsEngine';
+import PosterThumb from './analytics/PosterThumb';
+import EvolutionLabSection from './analytics/EvolutionLabSection';
+import RatingsLabSection from './analytics/RatingsLabSection';
+import InteractiveGuildsSection from './analytics/InteractiveGuildsSection';
+import CatalogLabSection from './analytics/CatalogLabSection';
 import {
   ACTOR_RANK_ORDER,
   DIRECTOR_RANK_ORDER,
@@ -191,25 +194,6 @@ const SLOT_ACCENTS = {
   cyan: 'border-cyan-500/50 bg-cyan-950/20 text-cyan-200',
 };
 
-function PosterThumb({ url, title, className = 'w-12 h-16 rounded-lg' }) {
-  const resolved = resolvePosterUrl(url);
-  if (!resolved) {
-    return (
-      <div className={`${className} bg-zinc-900 border border-zinc-800 flex items-center justify-center shrink-0`}>
-        <Film className="w-4 h-4 text-zinc-600" />
-      </div>
-    );
-  }
-  return (
-    <img
-      src={resolved}
-      alt={title || 'Pôster'}
-      loading="lazy"
-      className={`${className} object-cover border border-white/15 shrink-0 bg-zinc-900`}
-    />
-  );
-}
-
 function ExtremeRecordCard({ rec }) {
   const theme = RARITY_CARD_THEMES[rec.rarity] || RARITY_CARD_THEMES.rare;
   const variants =
@@ -340,11 +324,11 @@ export default function AnalyticsDashboard({
 }) {
   const [selectedYear, setSelectedYear] = useState('Geral');
   const [activeWing, setActiveWing] = useState('all');
-  const [unifiedMode, setUnifiedMode] = useState('best'); // 'best' | 'worst'
   const [checkpointMode, setCheckpointMode] = useState('registration'); // 'registration' | 'watched'
   const [compareMode, setCompareMode] = useState('combined'); // 'combined' | 'grid' | 'table'
-  const [showFullRoadmap, setShowFullRoadmap] = useState(false);
-  const [inspectingTrophy, setInspectingTrophy] = useState(null);
+  const [showRpgSubsystems, setShowRpgSubsystems] = useState(false);
+  const [showRelicsMuseum, setShowRelicsMuseum] = useState(false);
+  const [showCheckpointsTimeline, setShowCheckpointsTimeline] = useState(false);
 
   const [liveXp, setLiveXp] = useState(xpStatusProp);
   const [trophiesList, setTrophiesList] = useState([]);
@@ -363,26 +347,32 @@ export default function AnalyticsDashboard({
     if (isYearFilterActive) {
       return [
         { id: 'all', label: `✨ Temporada ${selectedYear}` },
-        { id: 'pantheon', label: '👑 Panteão das 4 Notas' },
-        { id: 'relics', label: '💎 Recordes da Temporada' },
-        { id: 'years', label: '📅 Ritmo & Gráficos' },
+        { id: 'evolution', label: '📈 Comparar Temporadas' },
+        { id: 'pantheon', label: '🎛️ Notas & Divergências' },
+        { id: 'catalog_lab', label: '⏱️ Idade, Duração & Saúde' },
+        { id: 'years', label: '📅 Ritmo & Décadas' },
         { id: 'guilds', label: '🎙️ Áudio, Países & Guildas' },
       ];
     }
     return [
-      { id: 'all', label: '✨ Visão Geral Completa' },
-      { id: 'xp_rpg', label: '⚡ XP & Drops' },
-      { id: 'pantheon', label: '⭐ Panteão & Minha Nota' },
-      { id: 'relics', label: '💎 Relíquias & Recordes' },
-      { id: 'years', label: '📅 Anos & Gravações' },
+      { id: 'all', label: '🧪 Laboratório Geral' },
+      { id: 'evolution', label: '📈 Evolução Multi-Ano' },
+      { id: 'pantheon', label: '🎛️ Notas & Divergências' },
+      { id: 'catalog_lab', label: '⏱️ Idade, Duração & Saúde' },
+      { id: 'years', label: '📅 Ritmo & Décadas' },
       { id: 'guilds', label: '🎙️ Áudio, Países & Guildas' },
-      { id: 'checkpoints', label: '💾 Linha do Tempo (#1, #50...)' },
+      { id: 'relics', label: '💎 Relíquias & Recordes' },
+      { id: 'checkpoints', label: '💾 Checkpoints (#1, #50...)' },
+      { id: 'xp_rpg', label: '⚡ Resumo RPG & XP' },
     ];
   }, [isYearFilterActive, selectedYear]);
 
   // Se trocar para um ano específico e estiver numa aba exclusiva da visão geral, volta para 'all'
   useEffect(() => {
-    if (isYearFilterActive && (activeWing === 'xp_rpg' || activeWing === 'checkpoints')) {
+    if (
+      isYearFilterActive &&
+      (activeWing === 'xp_rpg' || activeWing === 'relics' || activeWing === 'checkpoints')
+    ) {
       setActiveWing('all');
     }
   }, [isYearFilterActive, activeWing]);
@@ -401,7 +391,7 @@ export default function AnalyticsDashboard({
           axios.get(`${API_BASE_URL}/trophies`),
           axios.get(`${API_BASE_URL}/challenge/world-195`),
           axios.get(`${API_BASE_URL}/universes`),
-          axios.get(`${API_BASE_URL}/walk-of-fame`),
+          axios.get(`${API_BASE_URL}/walk-of-fame?view=summary`),
           axios.get(`${API_BASE_URL}/secret-draw/status`),
           axios.get(`${API_BASE_URL}/chimeras/status`),
           axios.get(`${API_BASE_URL}/bingo/status`),
@@ -517,8 +507,8 @@ export default function AnalyticsDashboard({
   );
 
   const extremeRecords = useMemo(
-    () => computeExtremeRecords(filteredMovies, worldOriginMap),
-    [filteredMovies, worldOriginMap]
+    () => (isYearFilterActive ? [] : computeExtremeRecords(movies, worldOriginMap)),
+    [movies, worldOriginMap, isYearFilterActive]
   );
 
   const universeRelics = useMemo(
@@ -539,6 +529,26 @@ export default function AnalyticsDashboard({
   const yearShowdown = useMemo(
     () => computeYearShowdown(filteredMovies, movies),
     [filteredMovies, movies]
+  );
+
+  const multiYearEvolution = useMemo(
+    () => computeMultiYearEvolution(movies, worldOriginMap),
+    [movies, worldOriginMap]
+  );
+
+  const ratingsLab = useMemo(
+    () => computeRatingsLab(filteredMovies),
+    [filteredMovies]
+  );
+
+  const interactiveGuilds = useMemo(
+    () => computeInteractiveGuilds(filteredMovies),
+    [filteredMovies]
+  );
+
+  const catalogLab = useMemo(
+    () => computeCatalogLabMetrics(filteredMovies, worldOriginMap),
+    [filteredMovies, worldOriginMap]
   );
 
   // Dados de gráficos temporais e geográficos
@@ -705,9 +715,6 @@ export default function AnalyticsDashboard({
     activeXp,
     campaignKpis,
     audioFactions,
-    guilds,
-    trophyInsights,
-    levelRoadmap,
   } = rpgData;
 
   const xpSources = activeXp?.sources || {};
@@ -1061,14 +1068,14 @@ export default function AnalyticsDashboard({
   ]);
 
   const showSection = (id) => {
-    if (isYearFilterActive && (id === 'xp_rpg' || id === 'checkpoints')) {
+    if (
+      isYearFilterActive &&
+      (id === 'xp_rpg' || id === 'relics' || id === 'checkpoints')
+    ) {
       return false;
     }
     return activeWing === 'all' || activeWing === id;
   };
-
-  const heroUserDisplayedList =
-    unifiedMode === 'best' ? pantheon.top5User : pantheon.bottom5User;
 
   return (
     <div className="flex flex-col gap-8 pb-16">
@@ -1098,10 +1105,10 @@ export default function AnalyticsDashboard({
                   </>
                 ) : (
                   <>
-                    <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-400/40">
-                      ⚔️ Quartel-General & Santuário RPG
+                    <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-400/40">
+                      🧪 Laboratório Analítico &amp; Observatório Cinéfilo
                     </span>
-                    <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-400/35">
+                    <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-400/35">
                       Nível {activeXp?.level || 1} • {(activeXp?.totalXp || 0).toLocaleString('pt-BR')} XP
                     </span>
                     <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/50">
@@ -1112,14 +1119,14 @@ export default function AnalyticsDashboard({
               </div>
               <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight mt-0.5">
                 {isYearFilterActive
-                  ? `Relatório Anual de Desempenho & Notas de ${selectedYear}`
-                  : 'Estatísticas Supremas, Economia de XP & Hall de Recordes'}
+                  ? `Laboratório Analítico da Temporada ${selectedYear}`
+                  : 'Estatísticas & Raio-X Analítico do Catálogo'}
               </h1>
-              {isYearFilterActive && (
-                <p className="text-xs text-zinc-400 mt-0.5">
-                  Visualizando exclusivamente os dados e filmes assistidos no ano de {selectedYear}. As métricas gerais de conta (XP, Nível e Saves históricos) ficam na aba Campanha Geral.
-                </p>
-              )}
+              <p className="text-xs text-zinc-400 mt-0.5">
+                {isYearFilterActive
+                  ? `Visualizando dados analíticos de ${selectedYear}. Compare com suas outras temporadas na aba Comparar Temporadas.`
+                  : 'Evolução multi-ano, divergências com a crítica, idade & duração do cinema, saúde do catálogo e guildas interativas.'}
+              </p>
             </div>
           </div>
 
@@ -1156,7 +1163,7 @@ export default function AnalyticsDashboard({
           </div>
         </div>
 
-        {/* Sub-Abas / Alas do Santuário */}
+        {/* Sub-Abas / Alas do Laboratório */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-thin">
           {sectionTabs.map((tab) => {
             const active = activeWing === tab.id;
@@ -1164,7 +1171,12 @@ export default function AnalyticsDashboard({
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveWing(tab.id)}
+                onClick={() => {
+                  setActiveWing(tab.id);
+                  if (tab.id === 'relics') setShowRelicsMuseum(true);
+                  if (tab.id === 'checkpoints') setShowCheckpointsTimeline(true);
+                  if (tab.id === 'xp_rpg') setShowRpgSubsystems(true);
+                }}
                 className={`shrink-0 px-3.5 py-2 rounded-xl text-xs font-black tracking-wide border transition-all cursor-pointer ${
                   active
                     ? 'bg-gradient-to-r from-amber-500/25 via-purple-500/20 to-cyan-500/25 border-amber-400/60 text-white shadow-lg'
@@ -1177,67 +1189,103 @@ export default function AnalyticsDashboard({
           })}
         </div>
 
-        {/* KPIs Exclusivos da Temporada no Topo (Quando ano específico estiver selecionado) */}
-        {isYearFilterActive && (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 pt-2 border-t border-zinc-800/80">
-            <div className="bg-zinc-950/70 border border-zinc-800 rounded-2xl p-3.5">
-              <span className="text-[10px] font-black uppercase tracking-widest text-cyan-400 flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5" /> Tempo de Tela em {selectedYear}
-              </span>
-              <div className="text-2xl font-black font-mono text-white mt-1">
-                {campaignKpis.hours.toLocaleString('pt-BR')}h
-              </div>
-              <div className="text-[11px] text-zinc-400 mt-0.5">
-                {campaignKpis.totalMinutes.toLocaleString('pt-BR')} minutos assistidos
-              </div>
+        {/* KPIs Cinéfilos no Topo (Sempre visíveis em Geral ou Temporada) */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 pt-2 border-t border-zinc-800/80">
+          <div className="bg-zinc-950/70 border border-zinc-800 rounded-2xl p-3.5">
+            <span className="text-[10px] font-black uppercase tracking-widest text-cyan-400 flex items-center gap-1.5">
+              <Clock className="w-3.5 h-3.5" /> Tempo de Tela ({selectedYear})
+            </span>
+            <div className="text-2xl font-black font-mono text-white mt-1">
+              {campaignKpis.hours.toLocaleString('pt-BR')}h
             </div>
-
-            <div className="bg-zinc-950/70 border border-zinc-800 rounded-2xl p-3.5">
-              <span className="text-[10px] font-black uppercase tracking-widest text-amber-400 flex items-center gap-1.5">
-                <Film className="w-3.5 h-3.5" /> Obras Assistidas
-              </span>
-              <div className="text-2xl font-black font-mono text-white mt-1">
-                {campaignKpis.totalMovies}
-              </div>
-              <div className="text-[11px] text-zinc-400 mt-0.5">
-                Média de {campaignKpis.avgRuntime} min por filme
-              </div>
-            </div>
-
-            <div className="bg-zinc-950/70 border border-zinc-800 rounded-2xl p-3.5">
-              <span className="text-[10px] font-black uppercase tracking-widest text-purple-400 flex items-center gap-1.5">
-                <Star className="w-3.5 h-3.5" /> Sua Média no Ano
-              </span>
-              <div className="text-2xl font-black font-mono text-white mt-1">
-                {campaignKpis.avgUserRating}
-              </div>
-              <div className="text-[11px] text-zinc-400 mt-0.5">
-                {campaignKpis.masterpiecesCount} obras com nota 9.000+
-              </div>
-            </div>
-
-            <div className="bg-zinc-950/70 border border-zinc-800 rounded-2xl p-3.5">
-              <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400 flex items-center gap-1.5">
-                <Trophy className="w-3.5 h-3.5" /> Oscars Vistos em {selectedYear}
-              </span>
-              <div className="text-2xl font-black font-mono text-white mt-1">
-                🏆 {campaignKpis.oscarWinsTotal}
-              </div>
-              <div className="text-[11px] text-zinc-400 mt-0.5">
-                {campaignKpis.moviesWithOscarWin} filmes premiados na safra
-              </div>
+            <div className="text-[11px] text-zinc-400 mt-0.5">
+              Equivale a <strong className="text-zinc-200">{campaignKpis.days} dias</strong> ({campaignKpis.totalMinutes.toLocaleString('pt-BR')} min)
             </div>
           </div>
-        )}
+
+          <div className="bg-zinc-950/70 border border-zinc-800 rounded-2xl p-3.5">
+            <span className="text-[10px] font-black uppercase tracking-widest text-amber-400 flex items-center gap-1.5">
+              <Film className="w-3.5 h-3.5" /> Obras Assistidas
+            </span>
+            <div className="text-2xl font-black font-mono text-white mt-1">
+              {campaignKpis.totalMovies}
+            </div>
+            <div className="text-[11px] text-zinc-400 mt-0.5">
+              Média de <strong className="text-zinc-200">{campaignKpis.avgRuntime} min</strong> por filme
+            </div>
+          </div>
+
+          <div className="bg-zinc-950/70 border border-zinc-800 rounded-2xl p-3.5">
+            <span className="text-[10px] font-black uppercase tracking-widest text-purple-400 flex items-center gap-1.5">
+              <Star className="w-3.5 h-3.5" /> {isYearFilterActive ? 'Sua Média no Ano' : 'Sua Média Geral'}
+            </span>
+            <div className="text-2xl font-black font-mono text-white mt-1">
+              {campaignKpis.avgUserRating}
+            </div>
+            <div className="text-[11px] text-zinc-400 mt-0.5">
+              <strong className="text-amber-300">{campaignKpis.masterpiecesCount} obras</strong> com nota 9.000+
+            </div>
+          </div>
+
+          <div className="bg-zinc-950/70 border border-zinc-800 rounded-2xl p-3.5">
+            <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400 flex items-center gap-1.5">
+              <Trophy className="w-3.5 h-3.5" /> {isYearFilterActive ? `Oscars Vistos em ${selectedYear}` : 'Glória do Oscar Vista'}
+            </span>
+            <div className="text-2xl font-black font-mono text-white mt-1">
+              🏆 {campaignKpis.oscarWinsTotal}{' '}
+              <span className="text-sm text-zinc-500">/ 🎬 {campaignKpis.oscarNomsTotal}</span>
+            </div>
+            <div className="text-[11px] text-zinc-400 mt-0.5">
+              Em <strong className="text-emerald-300">{campaignKpis.moviesWithOscarWin} filmes</strong> premiados pela Academia
+            </div>
+          </div>
+        </div>
       </section>
 
       {/* =====================================================================
-          ALA 1: FICHA SUPREMA DE PERSONAGEM & ANATOMIA COMPLETA DO XP
+          ALA 1: RESUMO COMPACTO RPG & ANATOMIA DO XP (COLAPSÁVEL)
          ===================================================================== */}
       {showSection('xp_rpg') && (
         <section className="flex flex-col gap-6">
-          {/* Card Principal de Nível, Patente e Barra Multicor de XP */}
-          <div className="relative overflow-hidden rounded-3xl border border-amber-500/35 bg-gradient-to-br from-zinc-950 via-amber-950/15 to-zinc-950 p-5 sm:p-7 shadow-[0_20px_60px_rgba(0,0,0,0.65)]">
+          <div className="rounded-2xl border border-amber-500/30 bg-zinc-950/90 px-5 py-3.5 shadow-xl flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-400/45 flex flex-col items-center justify-center shrink-0">
+                <span className="text-[8px] font-black uppercase text-amber-400 leading-none">NV</span>
+                <span className="text-base font-black font-mono text-white leading-none mt-0.5">
+                  {activeXp?.level || 1}
+                </span>
+              </div>
+              <div className="min-w-0">
+                <div className="text-[10px] font-black uppercase tracking-widest text-amber-300">
+                  ⚡ Resumo RPG &amp; 7 Motores de XP
+                </div>
+                <div className="text-xs sm:text-sm font-black text-white truncate">
+                  “{activeXp?.levelTitle || 'Turista da Sessão da Tarde'}” •{' '}
+                  <span className="text-emerald-300 font-mono">
+                    {(activeXp?.totalXp || 0).toLocaleString('pt-BR')} XP
+                  </span>{' '}
+                  •{' '}
+                  <span className="text-amber-300 font-mono">
+                    🪙 {goldOverview.coinsBalance.toLocaleString('pt-BR')}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowRpgSubsystems((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 text-xs font-black uppercase tracking-wider cursor-pointer transition-all shrink-0"
+            >
+              <span>{showRpgSubsystems ? 'Recolher Raio-X RPG' : 'Expandir 7 Motores RPG'}</span>
+              {showRpgSubsystems ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            </button>
+          </div>
+
+          {showRpgSubsystems && (
+            <>
+              {/* Card Principal de Nível, Patente e Barra Multicor de XP */}
+              <div className="relative overflow-hidden rounded-3xl border border-amber-500/35 bg-gradient-to-br from-zinc-950 via-amber-950/15 to-zinc-950 p-5 sm:p-7 shadow-[0_20px_60px_rgba(0,0,0,0.65)]">
             <div className="pointer-events-none absolute -top-24 -right-16 w-96 h-96 bg-amber-500/10 rounded-full blur-3xl" />
             <div className="pointer-events-none absolute -bottom-24 -left-16 w-80 h-80 bg-purple-500/10 rounded-full blur-3xl" />
 
@@ -1584,58 +1632,6 @@ export default function AnalyticsDashboard({
                       </div>
                     );
                   })}
-                </div>
-              </div>
-
-              {/* 4 KPIs Vitais da Temporada / Campanha */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-                <div className="bg-zinc-900/70 border border-zinc-800 rounded-2xl p-4">
-                  <span className="text-[10px] font-black uppercase tracking-widest text-cyan-400 flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5" /> Tempo de Tela ({selectedYear})
-                  </span>
-                  <div className="text-2xl sm:text-3xl font-black font-mono text-white mt-1">
-                    {campaignKpis.hours.toLocaleString('pt-BR')}h
-                  </div>
-                  <div className="text-[11px] text-zinc-400 mt-0.5">
-                    Equivale a <strong className="text-zinc-200">{campaignKpis.days} dias</strong> ({campaignKpis.totalMinutes.toLocaleString('pt-BR')} min)
-                  </div>
-                </div>
-
-                <div className="bg-zinc-900/70 border border-zinc-800 rounded-2xl p-4">
-                  <span className="text-[10px] font-black uppercase tracking-widest text-amber-400 flex items-center gap-1.5">
-                    <Film className="w-3.5 h-3.5" /> Filmes Concluídos
-                  </span>
-                  <div className="text-2xl sm:text-3xl font-black font-mono text-white mt-1">
-                    {campaignKpis.totalMovies}
-                  </div>
-                  <div className="text-[11px] text-zinc-400 mt-0.5">
-                    Média de <strong className="text-zinc-200">{campaignKpis.avgRuntime} min</strong> por sessão
-                  </div>
-                </div>
-
-                <div className="bg-zinc-900/70 border border-zinc-800 rounded-2xl p-4">
-                  <span className="text-[10px] font-black uppercase tracking-widest text-purple-400 flex items-center gap-1.5">
-                    <Star className="w-3.5 h-3.5" /> Média Pessoal & Elite
-                  </span>
-                  <div className="text-2xl sm:text-3xl font-black font-mono text-white mt-1">
-                    {campaignKpis.avgUserRating}
-                  </div>
-                  <div className="text-[11px] text-zinc-400 mt-0.5">
-                    <strong className="text-amber-300">{campaignKpis.masterpiecesCount} obras-primas</strong> com nota 9.000+
-                  </div>
-                </div>
-
-                <div className="bg-zinc-900/70 border border-zinc-800 rounded-2xl p-4">
-                  <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400 flex items-center gap-1.5">
-                    <Trophy className="w-3.5 h-3.5" /> Glória do Oscar Vista
-                  </span>
-                  <div className="text-2xl sm:text-3xl font-black font-mono text-white mt-1">
-                    🏆 {campaignKpis.oscarWinsTotal}{' '}
-                    <span className="text-sm text-zinc-500">/ 🎬 {campaignKpis.oscarNomsTotal}</span>
-                  </div>
-                  <div className="text-[11px] text-zinc-400 mt-0.5">
-                    Em <strong className="text-emerald-300">{campaignKpis.moviesWithOscarWin} filmes</strong> vencedores da Academia
-                  </div>
                 </div>
               </div>
             </div>
@@ -2458,492 +2454,86 @@ export default function AnalyticsDashboard({
               )}
             </div>
           </div>
-
-          {/* Chamada Rápida para a Classe RPG & Atributos na Guilda do Destino */}
-          {onNavigateTab && (
-            <div className="rounded-2xl border border-amber-500/30 bg-gradient-to-r from-amber-950/30 via-zinc-950 to-indigo-950/30 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3 text-xs text-zinc-200">
-                <span className="text-xl">⚔️</span>
-                <span>
-                  Sua <strong className="text-amber-300">Classe Cinéfila, Grimório (20 Classes) &amp; Ficha de Atributos (AGI–CAR)</strong> foram movidos para o salão{' '}
-                  <strong className="text-white">Guilda do Destino</strong>!
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => onNavigateTab('guilda', 'class')}
-                className="px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-200 text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer transition-all"
-              >
-                <span>Abrir Classe &amp; Atributos</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
-
-          {/* Quests Quase em 100% + Maestria por Categoria */}
-          <div className="rounded-3xl bg-zinc-950/90 border border-zinc-800/90 p-5 sm:p-6 flex flex-col justify-between gap-4 shadow-xl">
-            <div className="flex flex-col gap-4">
-              <div className="flex items-center justify-between border-b border-zinc-800/80 pb-3">
-                <span className="text-xs font-black uppercase tracking-wider text-cyan-300 flex items-center gap-2">
-                  🎯 Quests Ativas Quase em 100% & Domínio de Categorias
-                </span>
-                <span className="text-[10px] font-mono text-emerald-300">Próximos Drops de XP</span>
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                {/* Coluna Esquerda: Quests Quase em 100% */}
-                <div className="lg:col-span-6 flex flex-col gap-2">
-                  <span className="text-[10px] font-black uppercase tracking-widest text-zinc-400">
-                    🏆 Missões a um passo de completar:
-                  </span>
-                  {trophyInsights.almostThereQuests.length > 0 ? (
-                    <div className="flex flex-col gap-2">
-                      {trophyInsights.almostThereQuests.slice(0, 3).map((q) => {
-                        const tierKey = String(q.tier || 'bronze').toLowerCase();
-                        const xpReward = TROPHY_XP_BY_TIER[tierKey] || 15;
-                        return (
-                          <button
-                            key={q.id}
-                            type="button"
-                            onClick={() => setInspectingTrophy(q)}
-                            className="rounded-xl bg-zinc-900/80 hover:bg-zinc-800/95 border border-zinc-800 hover:border-amber-400/60 px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer transition-all text-left group shadow-sm hover:shadow-amber-500/10"
-                            title="Clique para inspecionar os requisitos e checklist deste troféu"
-                          >
-                            <div className="min-w-0 flex-1">
-                              <div className="text-xs font-black text-white group-hover:text-amber-300 transition-colors flex items-center gap-1.5 truncate">
-                                <span>{q.icon || '🏅'}</span>
-                                <span className="truncate">{q.cleanTitle}</span>
-                                <Search className="w-3 h-3 text-zinc-500 group-hover:text-amber-400 shrink-0 ml-0.5 transition-colors" />
-                              </div>
-                              <div className="w-full h-1.5 rounded-full bg-zinc-950 mt-1.5 overflow-hidden">
-                                <div
-                                  className="h-full bg-gradient-to-r from-cyan-400 to-amber-400 rounded-full"
-                                  style={{ width: `${q.pct}%` }}
-                                />
-                              </div>
-                            </div>
-                            <div className="text-right shrink-0">
-                              <div className="text-xs font-mono font-black text-cyan-300">
-                                {q.currentVal}/{q.targetVal} ({q.pct}%)
-                              </div>
-                              <div className="text-[10px] font-mono font-bold text-amber-300">
-                                +{xpReward} XP
-                              </div>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <div className="text-xs text-zinc-500 italic py-2">
-                      Continue cadastrando filmes para revelar missões próximas de 100%!
-                    </div>
-                  )}
-                </div>
-
-                {/* Coluna Direita: Domínio de Categorias e Vitrine de Raros */}
-                <div className="lg:col-span-6 flex flex-col gap-3">
-                  {/* Barras Compactas de Maestria nas Categorias de Troféus */}
-                  {trophyInsights.categoryMastery.length > 0 && (
-                    <div className="flex flex-col gap-1.5">
-                      <span className="text-[10px] font-black uppercase tracking-widest text-zinc-400">
-                        📊 Maestria por Categoria:
-                      </span>
-                      <div className="grid grid-cols-2 gap-2">
-                        {trophyInsights.categoryMastery.slice(0, 6).map((cat) => (
-                          <div
-                            key={cat.key}
-                            className="rounded-xl bg-zinc-900/60 border border-zinc-800/80 px-2.5 py-1.5 flex flex-col gap-1"
-                          >
-                            <div className="flex items-center justify-between text-[10px]">
-                              <span className="font-black text-zinc-200 truncate">
-                                {cat.icon} {cat.label}
-                              </span>
-                              <span className="font-mono font-bold text-amber-300">{cat.pct}%</span>
-                            </div>
-                            <div className="w-full h-1 rounded-full bg-zinc-950 overflow-hidden">
-                              <div className="h-full bg-amber-400 rounded-full" style={{ width: `${cat.pct}%` }} />
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Vitrine Rápida: Troféus Mais Raros Desbloqueados */}
-                  {trophyInsights.rarestUnlocked.length > 0 && (
-                    <div className="pt-1 flex flex-col gap-1.5">
-                      <span className="text-[10px] font-black uppercase tracking-widest text-rose-300">
-                        💎 Conquistas de Maior Raridade na Sua Estante:
-                      </span>
-                      <div className="flex flex-wrap gap-1.5">
-                        {trophyInsights.rarestUnlocked.slice(0, 4).map((ut) => {
-                          const tKey = String(ut.tier || 'gold').toLowerCase();
-                          const badgeCls =
-                            TROPHY_TIER_META[tKey]?.badge ||
-                            'bg-amber-500/15 border-amber-400/40 text-amber-200';
-                          return (
-                            <button
-                              key={ut.id}
-                              type="button"
-                              onClick={() => setInspectingTrophy(ut)}
-                              className={`text-[10px] font-bold px-2.5 py-1 rounded-lg border truncate max-w-[230px] cursor-pointer hover:scale-105 hover:border-white transition-all text-left ${badgeCls}`}
-                              title={`Clique para inspecionar checklist de "${ut.cleanTitle}"`}
-                            >
-                              {ut.icon || TROPHY_TIER_META[tKey]?.icon || '🏆'} {ut.cleanTitle}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Botão Expansor da Árvore Completa de Patentes Nv.1–100 */}
-            <button
-              type="button"
-              onClick={() => setShowFullRoadmap((prev) => !prev)}
-              className="w-full py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-amber-500/35 text-xs font-black uppercase tracking-wider text-amber-200 flex items-center justify-center gap-2 cursor-pointer transition-all"
-            >
-              <span>📜 {showFullRoadmap ? 'Ocultar' : 'Ver'} Árvore Completa das 21 Patentes (Nv. 1 ao 100)</span>
-              {showFullRoadmap ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-            </button>
-          </div>
-
-          {/* Árvore Expansível das 21 Patentes */}
-          {showFullRoadmap && (
-            <div className="rounded-3xl bg-zinc-950 border border-amber-500/35 p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-              {levelRoadmap.map((r) => {
-                const curLvl = activeXp?.level || 1;
-                const isCurrent =
-                  curLvl >= r.minLevel && (r.maxLevel === null || curLvl <= r.maxLevel);
-                const isConquered = r.maxLevel !== null && curLvl > r.maxLevel;
-                return (
-                  <div
-                    key={r.minLevel}
-                    className={`rounded-2xl p-3 border flex items-start gap-2.5 ${
-                      isCurrent
-                        ? 'bg-amber-500/15 border-amber-400 shadow-[0_0_20px_rgba(245,158,11,0.2)]'
-                        : isConquered
-                        ? 'bg-emerald-950/20 border-emerald-500/35'
-                        : 'bg-zinc-900/50 border-zinc-800/80 opacity-65'
-                    }`}
-                  >
-                    <div className="mt-0.5 shrink-0">
-                      {isCurrent ? (
-                        <Flame className="w-4 h-4 text-amber-400" />
-                      ) : isConquered ? (
-                        <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                      ) : (
-                        <Lock className="w-4 h-4 text-zinc-500" />
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-[10px] font-mono font-black uppercase text-zinc-400">
-                        Nível {r.minLevel} {r.maxLevel ? `– ${r.maxLevel}` : '+ (Máximo)'}
-                        {isCurrent && <span className="ml-1.5 text-amber-300">• ATUAL</span>}
-                      </div>
-                      <div className="text-xs font-black text-white leading-snug mt-0.5">
-                        {r.title}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            </>
           )}
         </section>
       )}
 
       {/* =====================================================================
-          ALA 2: DESTAQUE MINHA NOTA PESSOAL + PANTEÃO DAS 4 NOTAS UNIDAS
+          ALA 2A: EVOLUÇÃO MULTI-ANO & COMPARATIVO DE TEMPORADAS
+         ===================================================================== */}
+      {showSection('evolution') && (
+        <EvolutionLabSection
+          evolution={multiYearEvolution}
+          selectedYear={selectedYear}
+          onSelectYear={setSelectedYear}
+        />
+      )}
+
+      {/* =====================================================================
+          ALA 2B: LABORATÓRIO DE NOTAS, DIVERGÊNCIAS CRÍTICAS & GÊNEROS
          ===================================================================== */}
       {showSection('pantheon') && (
-        <section className="flex flex-col gap-6">
-          {/* Painel Principal: TOP 5 MINHA NOTA EM DESTAQUE */}
-          <div className="rounded-3xl border border-amber-400/40 bg-gradient-to-br from-zinc-950 via-amber-950/15 to-zinc-950 p-5 sm:p-7 shadow-2xl flex flex-col gap-5">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-zinc-800/80 pb-4">
-              <div>
-                <div className="flex items-center gap-2 flex-wrap mb-1">
-                  <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/45">
-                    ⭐ Pódio Pessoal Absoluto (0–10.000)
-                  </span>
-                  <span className="text-[10px] font-mono text-zinc-400">
-                    {pantheon.judges[0]?.count || 0} filmes avaliados por você
-                  </span>
-                </div>
-                <h2 className="text-xl sm:text-2xl font-black text-white">
-                  {unifiedMode === 'best'
-                    ? '⭐ Top 5 Melhores Filmes — Minha Nota Pessoal'
-                    : '💀 Top 5 Menores Notas — Minha Nota Pessoal'}
-                </h2>
-                <p className="text-xs text-zinc-400 mt-0.5">
-                  As obras mais bem (ou pior) avaliadas diretamente por você no catálogo, comparadas com as médias externas.
-                </p>
-              </div>
-
-              {/* Toggle Melhores vs Piores na Minha Nota */}
-              <div className="flex items-center gap-1 bg-zinc-950 border border-zinc-800 p-1 rounded-2xl self-start lg:self-center">
-                <button
-                  type="button"
-                  onClick={() => setUnifiedMode('best')}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
-                    unifiedMode === 'best'
-                      ? 'bg-amber-500 text-slate-950 shadow-md'
-                      : 'text-zinc-400 hover:text-white'
-                  }`}
-                >
-                  ⭐ Top 5 Melhores
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setUnifiedMode('worst')}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
-                    unifiedMode === 'worst'
-                      ? 'bg-rose-500 text-white shadow-md'
-                      : 'text-zinc-400 hover:text-white'
-                  }`}
-                >
-                  💀 Top 5 Submundo
-                </button>
-              </div>
-            </div>
-
-            {/* 5 Cards do Pódio Minha Nota */}
-            {heroUserDisplayedList.length === 0 ? (
-              <div className="text-center py-10 text-xs text-zinc-500 italic">
-                Nenhum filme com avaliação pessoal nesta seleção.
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">
-                {heroUserDisplayedList.map((m, idx) => {
-                  const rankMedal =
-                    unifiedMode === 'best'
-                      ? idx === 0
-                        ? '👑 #1 FAVORITO'
-                        : idx === 1
-                        ? '🥈 #2 VICE'
-                        : idx === 2
-                        ? '🥉 #3 BRONZE'
-                        : `#${idx + 1}`
-                      : `💀 #${idx + 1}`;
-
-                  return (
-                    <div
-                      key={m.movie_id || m.id}
-                      className={`rounded-2xl p-4 border flex flex-col justify-between gap-3 transition-all hover:-translate-y-1 ${
-                        idx === 0 && unifiedMode === 'best'
-                          ? 'bg-gradient-to-b from-amber-950/45 via-zinc-900 to-zinc-950 border-amber-400/70 shadow-[0_0_30px_rgba(245,158,11,0.2)]'
-                          : 'bg-zinc-900/75 border-zinc-800/90 hover:border-zinc-700'
-                      }`}
-                    >
-                      <div className="flex items-start gap-3">
-                        <PosterThumb
-                          url={m.poster_url}
-                          title={m.title}
-                          className="w-16 h-24 rounded-xl shadow-lg"
-                        />
-                        <div className="min-w-0 flex-1 flex flex-col gap-1">
-                          <span
-                            className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md w-fit ${
-                              idx === 0 && unifiedMode === 'best'
-                                ? 'bg-amber-400 text-slate-950'
-                                : 'bg-zinc-800 text-zinc-300'
-                            }`}
-                          >
-                            {rankMedal}
-                          </span>
-                          <h3 className="text-sm font-black text-white line-clamp-2 leading-snug mt-0.5">
-                            {m.title}
-                          </h3>
-                          <span className="text-[11px] font-mono text-zinc-400">
-                            {m.release_year || '—'}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Destaque Minha Nota + 4 Notas Comparadas */}
-                      <div className="flex flex-col gap-2 pt-2 border-t border-zinc-800/80">
-                        <div className="flex items-baseline justify-between">
-                          <span className="text-[10px] font-black uppercase tracking-wider text-zinc-400">
-                            Minha Nota
-                          </span>
-                          <span className="text-2xl font-black font-mono text-amber-300">
-                            {m.rawUser !== null ? m.rawUser.toFixed(3) : '—'}
-                            <span className="text-xs text-zinc-500"> / 10</span>
-                          </span>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-1.5 text-[10px] font-mono font-bold">
-                          <div className="px-2 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-200 flex justify-between">
-                            <span>🌟 4 Notas</span>
-                            <span>{m.metricsCount >= 3 ? m.unifiedFormatted : '—'}</span>
-                          </div>
-                          <div className="px-2 py-1 rounded-lg bg-yellow-500/15 border border-yellow-500/30 text-yellow-200 flex justify-between">
-                            <span>🟡 IMDb</span>
-                            <span>{m.rawImdb !== null ? m.rawImdb.toFixed(1) : '—'}</span>
-                          </div>
-                          <div className="px-2 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-200 flex justify-between">
-                            <span>🟩 Meta</span>
-                            <span>{m.rawMeta !== null ? m.rawMeta : '—'}</span>
-                          </div>
-                          <div className="px-2 py-1 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-200 flex justify-between">
-                            <span>🍅 Rotten</span>
-                            <span>{m.rawRotten !== null ? `${m.rawRotten}%` : '—'}</span>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* Termômetro Comparativo dos 4 Juízes */}
-            <div className="rounded-2xl bg-zinc-950/90 border border-zinc-800 p-4 flex flex-col gap-3">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <span className="text-xs font-black uppercase tracking-wider text-zinc-200">
-                  ⚖️ Termômetro dos 4 Juízes (Média Geral Normalizada 0–100 no Catálogo)
-                </span>
-                {pantheon.harshest && pantheon.mostGenerous && (
-                  <span className="text-[11px] text-cyan-300 font-bold">
-                    Mais Generoso: <strong>{pantheon.mostGenerous.shortLabel} ({pantheon.mostGenerous.avg100.toFixed(1)})</strong> • Mais Carrasco: <strong className="text-rose-300">{pantheon.harshest.shortLabel} ({pantheon.harshest.avg100.toFixed(1)})</strong>
-                  </span>
-                )}
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                {pantheon.judges.map((j) => (
-                  <div key={j.id} className="rounded-xl bg-zinc-900/70 border border-zinc-800/90 p-3 flex flex-col gap-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-black text-zinc-200">{j.icon} {j.label}</span>
-                      <span className={`font-mono font-black ${j.textColor}`}>{j.avg100.toFixed(1)}/100</span>
-                    </div>
-                    <div className="w-full h-2 rounded-full bg-zinc-950 overflow-hidden">
-                      <div
-                        className={`h-full rounded-full bg-gradient-to-r ${j.barColor}`}
-                        style={{ width: `${Math.min(100, j.avg100)}%` }}
-                      />
-                    </div>
-                    <span className="text-[10px] font-mono text-zinc-400">
-                      Escala original: {j.rawDisplay} ({j.count} filmes)
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* OS 4 TRONOS INDIVIDUAIS (TOP 5 TODAS AS 4 NOTAS + IMDb + METACRITIC + ROTTEN) */}
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-            {[
-              {
-                key: 'unified4',
-                title: '🌟 Top 5 Todas as 4 Notas',
-                subtitle: 'Consenso normalizado (0–100): Minha, IMDb, Meta e Rotten',
-                border: 'border-amber-500/35',
-                badgeBg: 'bg-amber-500/20 border-amber-400/50 text-amber-200',
-                items: pantheon.top5Unified,
-                renderScore: (m) => `${m.unifiedFormatted}/100`,
-              },
-              {
-                key: 'imdb',
-                title: '🟡 Top 5 IMDb',
-                subtitle: 'A elite segundo o público mundial',
-                border: 'border-yellow-500/35',
-                badgeBg: 'bg-yellow-500/20 border-yellow-400/50 text-yellow-200',
-                items: pantheon.top5Imdb,
-                renderScore: (m) => `${Number(m.rawImdb).toFixed(1)} / 10`,
-              },
-              {
-                key: 'meta',
-                title: '🟩 Top 5 Metacritic',
-                subtitle: 'A nata da crítica especializada',
-                border: 'border-emerald-500/35',
-                badgeBg: 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200',
-                items: pantheon.top5Metacritic,
-                renderScore: (m) => `${m.rawMeta} / 100`,
-              },
-              {
-                key: 'rotten',
-                title: '🍅 Top 5 Rotten Tomatoes',
-                subtitle: 'Maior aprovação no Tomatômetro',
-                border: 'border-rose-500/35',
-                badgeBg: 'bg-rose-500/20 border-rose-400/50 text-rose-200',
-                items: pantheon.top5Rotten,
-                renderScore: (m) => `${m.rawRotten}%`,
-              },
-            ].map((col) => (
-              <div
-                key={col.key}
-                className={`rounded-3xl bg-zinc-950/90 border ${col.border} p-4 flex flex-col gap-3 shadow-xl`}
-              >
-                <div className="border-b border-zinc-800/80 pb-2.5">
-                  <h3 className="text-sm font-black text-white">{col.title}</h3>
-                  <p className="text-[11px] text-zinc-400">{col.subtitle}</p>
-                </div>
-
-                <div className="flex flex-col gap-2.5">
-                  {col.items.map((m, idx) => (
-                    <div
-                      key={m.movie_id || m.id}
-                      className="rounded-2xl bg-zinc-900/70 border border-zinc-800/80 p-2.5 flex items-center gap-2.5 hover:border-zinc-700 transition-all"
-                    >
-                      <span className="w-5 text-center font-mono text-xs font-black text-zinc-400 shrink-0">
-                        #{idx + 1}
-                      </span>
-                      <PosterThumb url={m.poster_url} title={m.title} className="w-10 h-14 rounded-lg" />
-                      <div className="min-w-0 flex-1">
-                        <div className="text-xs font-black text-white truncate">{m.title}</div>
-                        <div className="text-[10px] font-mono text-zinc-400">{m.release_year || '—'}</div>
-                      </div>
-                      <span className={`text-xs font-mono font-black px-2 py-1 rounded-lg border shrink-0 ${col.badgeBg}`}>
-                        {col.renderScore(m)}
-                      </span>
-                    </div>
-                  ))}
-                  {col.items.length === 0 && (
-                    <div className="text-xs text-zinc-500 italic py-4 text-center">Sem dados</div>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
+        <RatingsLabSection pantheon={pantheon} ratingsLab={ratingsLab} />
       )}
 
       {/* =====================================================================
-          ALA 3: MUSEU DE RELÍQUIAS, LOOT RARO & RECORDES EXTREMOS
+          ALA 2C: IDADE DO CINEMA, DURAÇÃO, MÍDIAS & SAÚDE DO CATÁLOGO
          ===================================================================== */}
-      {showSection('relics') && (
+      {showSection('catalog_lab') && (
+        <CatalogLabSection catalogLab={catalogLab} />
+      )}
+
+      {/* =====================================================================
+          ALA 3: MUSEU DE RELÍQUIAS, LOOT RARO & RECORDES EXTREMOS (EXCLUSIVO TOTAL)
+         ===================================================================== */}
+      {showSection('relics') && !isYearFilterActive && (
         <section className="rounded-3xl border border-purple-500/35 bg-zinc-950/90 p-5 sm:p-7 shadow-2xl flex flex-col gap-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-zinc-800/80 pb-4">
+          <button
+            type="button"
+            onClick={() => setShowRelicsMuseum((prev) => !prev)}
+            className={`w-full text-left flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer group transition-colors ${
+              showRelicsMuseum ? 'border-b border-zinc-800/80 pb-4' : ''
+            }`}
+          >
             <div>
               <span className="text-[10px] font-black uppercase tracking-widest text-purple-300">
                 💎 Inventário de Itens Lendários & Curiosidades Extremas
               </span>
-              <h2 className="text-xl sm:text-2xl font-black text-white mt-0.5">
+              <h2 className="text-xl sm:text-2xl font-black text-white mt-0.5 group-hover:text-purple-200 transition-colors">
                 Museu de Relíquias & Recordes Absolutos do Catálogo
               </h2>
             </div>
-            <div className="flex flex-col sm:items-end gap-0.5">
-              <span className="text-xs font-mono text-zinc-400">
-                {displayedRecords.length} Artefatos Identificados
-              </span>
-              {displayedRecords.some((r) => (r.tiedVariants?.length || 0) > 1) && (
-                <span className="text-[10px] font-mono text-amber-300/90">
-                  🔄 Clique nos cards com empate para virar
+            <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+              <div className="flex flex-col sm:items-end gap-0.5">
+                <span className="text-xs font-mono text-zinc-400">
+                  {displayedRecords.length} Artefatos Identificados
                 </span>
-              )}
+                {showRelicsMuseum &&
+                  displayedRecords.some((r) => (r.tiedVariants?.length || 0) > 1) && (
+                    <span className="text-[10px] font-mono text-amber-300/90">
+                      🔄 Clique nos cards com empate para virar
+                    </span>
+                  )}
+              </div>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-500/15 group-hover:bg-purple-500/25 border border-purple-400/40 text-purple-200 text-xs font-black uppercase tracking-wider transition-all">
+                <span>{showRelicsMuseum ? 'Recolher' : 'Expandir'}</span>
+                {showRelicsMuseum ? (
+                  <ChevronUp className="w-4 h-4" />
+                ) : (
+                  <ChevronDown className="w-4 h-4" />
+                )}
+              </span>
             </div>
-          </div>
+          </button>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-            {displayedRecords.map((rec) => (
-              <ExtremeRecordCard key={rec.id} rec={rec} />
-            ))}
-          </div>
+          {showRelicsMuseum && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+              {displayedRecords.map((rec) => (
+                <ExtremeRecordCard key={rec.id} rec={rec} />
+              ))}
+            </div>
+          )}
         </section>
       )}
 
@@ -3521,58 +3111,8 @@ export default function AnalyticsDashboard({
             </div>
           </div>
 
-          {/* SALÃO DAS 6 GUILDAS DE HOLLYWOOD (CONTAGEM + NOTA MÉDIA!) */}
-          <div className="rounded-3xl bg-zinc-950/90 border border-zinc-800/90 p-5 sm:p-7 flex flex-col gap-5">
-            <div className="border-b border-zinc-800/80 pb-3">
-              <span className="text-[10px] font-black uppercase tracking-widest text-amber-400">
-                🕴️ Hall da Fama & Afinidade Crítica
-              </span>
-              <h2 className="text-xl font-black text-white mt-0.5">
-                Guildas Dominantes: Diretores, Roteiristas, Estúdios, Distribuidoras, Tags & Plataformas
-              </h2>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-              {[
-                { key: 'directors', title: '🎬 Top 10 Diretores', accent: 'text-amber-300', list: guilds.directors },
-                { key: 'writers', title: '✍️ Top 10 Roteiristas', accent: 'text-cyan-300', list: guilds.writers },
-                { key: 'studios', title: '🏢 Top 10 Estúdios', accent: 'text-purple-300', list: guilds.studios },
-                { key: 'distributors', title: '📦 Top 10 Distribuidoras', accent: 'text-emerald-300', list: guilds.distributors },
-                { key: 'tags', title: '🏷️ Top 10 Minhas Tags', accent: 'text-rose-300', list: guilds.tags },
-                { key: 'platforms', title: '📺 Top 10 Plataformas / Mídias', accent: 'text-sky-300', list: guilds.platforms },
-              ].map((gBox) => (
-                <div key={gBox.key} className="rounded-2xl bg-zinc-900/55 border border-zinc-800 p-4 flex flex-col gap-3">
-                  <span className={`text-xs font-black uppercase tracking-wider border-b border-zinc-800 pb-2 ${gBox.accent}`}>
-                    {gBox.title}
-                  </span>
-                  <div className="flex flex-col gap-1.5 max-h-72 overflow-y-auto pr-1">
-                    {gBox.list.map((item, idx) => (
-                      <div
-                        key={item.name}
-                        className="rounded-xl bg-zinc-950/80 border border-zinc-800/80 px-3 py-2 flex items-center justify-between gap-2 text-xs"
-                      >
-                        <span className="font-bold text-zinc-200 truncate">
-                          <span className="font-mono text-zinc-500 mr-1.5">{idx + 1}.</span>
-                          {item.name}
-                        </span>
-                        <div className="flex items-center gap-2 shrink-0 font-mono">
-                          <span className="text-[10px] text-amber-300 font-bold">
-                            ⭐ {item.avgFormatted}
-                          </span>
-                          <span className="px-2 py-0.5 rounded bg-zinc-800 text-white font-black text-[11px]">
-                            {item.count}x
-                          </span>
-                        </div>
-                      </div>
-                    ))}
-                    {gBox.list.length === 0 && (
-                      <span className="text-xs text-zinc-500 italic py-3 text-center">Sem dados</span>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          {/* SALÃO DAS 6 GUILDAS DE HOLLYWOOD INTERATIVAS */}
+          <InteractiveGuildsSection interactiveGuilds={interactiveGuilds} />
         </section>
       )}
 
@@ -3581,48 +3121,78 @@ export default function AnalyticsDashboard({
          ===================================================================== */}
       {showSection('checkpoints') && (
         <section className="rounded-3xl border border-cyan-500/35 bg-gradient-to-br from-zinc-950 via-cyan-950/10 to-zinc-950 p-5 sm:p-7 shadow-2xl flex flex-col gap-6">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-zinc-800/80 pb-4">
-            <div>
+          <div
+            className={`flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${
+              showCheckpointsTimeline ? 'border-b border-zinc-800/80 pb-4' : ''
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => setShowCheckpointsTimeline((prev) => !prev)}
+              className="text-left flex-1 cursor-pointer group"
+            >
               <span className="text-[10px] font-black uppercase tracking-widest text-cyan-300 flex items-center gap-1.5">
                 <Save className="w-3.5 h-3.5" /> Memory Card Oficial da Sua Campanha ({checkpoints.totalCount} Saves)
               </span>
-              <h2 className="text-xl sm:text-2xl font-black text-white mt-0.5">
+              <h2 className="text-xl sm:text-2xl font-black text-white mt-0.5 group-hover:text-cyan-200 transition-colors">
                 Linha do Tempo de Checkpoints: 1º Filme, #50, #100, #150... até o Último!
               </h2>
               <p className="text-xs text-zinc-400 mt-0.5">
                 Veja exatamente quais obras marcaram o início e cada marco histórico de 50 em 50 filmes da sua coleção.
               </p>
-            </div>
+            </button>
 
-            {/* Seletor Ordem de Cadastro vs Ordem Assistida */}
-            <div className="flex items-center gap-1 bg-zinc-950 border border-zinc-800 p-1 rounded-2xl self-start lg:self-center">
+            <div className="flex flex-wrap items-center gap-2.5 self-start lg:self-center shrink-0">
+              {/* Seletor Ordem de Cadastro vs Ordem Assistida */}
+              {showCheckpointsTimeline && (
+                <div className="flex items-center gap-1 bg-zinc-950 border border-zinc-800 p-1 rounded-2xl">
+                  <button
+                    type="button"
+                    onClick={() => setCheckpointMode('registration')}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                      checkpointMode === 'registration'
+                        ? 'bg-cyan-400 text-slate-950 shadow-md'
+                        : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    💾 Ordem de Cadastro
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCheckpointMode('watched')}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                      checkpointMode === 'watched'
+                        ? 'bg-amber-400 text-slate-950 shadow-md'
+                        : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    📅 Ordem Assistida
+                  </button>
+                </div>
+              )}
+
               <button
                 type="button"
-                onClick={() => setCheckpointMode('registration')}
-                className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
-                  checkpointMode === 'registration'
-                    ? 'bg-cyan-400 text-slate-950 shadow-md'
-                    : 'text-zinc-400 hover:text-white'
-                }`}
+                onClick={() => setShowCheckpointsTimeline((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-200 text-xs font-black uppercase tracking-wider cursor-pointer transition-all"
               >
-                💾 Ordem de Cadastro
-              </button>
-              <button
-                type="button"
-                onClick={() => setCheckpointMode('watched')}
-                className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
-                  checkpointMode === 'watched'
-                    ? 'bg-amber-400 text-slate-950 shadow-md'
-                    : 'text-zinc-400 hover:text-white'
-                }`}
-              >
-                📅 Ordem Assistida
+                <span>
+                  {showCheckpointsTimeline
+                    ? 'Recolher'
+                    : `Expandir (${checkpoints.slots.length})`}
+                </span>
+                {showCheckpointsTimeline ? (
+                  <ChevronUp className="w-4 h-4" />
+                ) : (
+                  <ChevronDown className="w-4 h-4" />
+                )}
               </button>
             </div>
           </div>
 
           {/* Grid dos Save Slots (#1, #25, #50, #100, #150... + Último + Próximo Bloqueado) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {showCheckpointsTimeline && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {checkpoints.slots.map((slot) => {
               const accentCls = SLOT_ACCENTS[slot.accent] || SLOT_ACCENTS.cyan;
               return (
@@ -3705,15 +3275,8 @@ export default function AnalyticsDashboard({
               </div>
             )}
           </div>
+          )}
         </section>
-      )}
-
-      {/* Modal de Detalhes / Checklist do Troféu */}
-      {inspectingTrophy && (
-        <TrophyChecklistModal
-          trophy={inspectingTrophy}
-          onClose={() => setInspectingTrophy(null)}
-        />
       )}
 
       <style>{`

@@ -152,6 +152,50 @@ export function getRankGrade(score) {
 }
 
 /**
+ * Extrai e normaliza as 4 notas possíveis de um filme para escala 0–100.
+ */
+export function extractNormalizedRatings(m) {
+  const rawUser = Number(m?.user_rating);
+  const hasUser = Number.isFinite(rawUser) && rawUser > 0;
+  const normUser = hasUser ? rawUser * 10 : null;
+
+  const rawImdb = Number(m?.imdb_rating);
+  const hasImdb = Number.isFinite(rawImdb) && rawImdb > 0;
+  const normImdb = hasImdb ? rawImdb * 10 : null;
+
+  const hasMeta =
+    m?.metacritic_score !== null &&
+    m?.metacritic_score !== undefined &&
+    String(m.metacritic_score).trim() !== '' &&
+    Number(m.metacritic_score) > 0;
+  const rawMeta = hasMeta ? Number(m.metacritic_score) : null;
+  const normMeta = rawMeta;
+
+  const hasRotten =
+    m?.rotten_tomatoes_score !== null &&
+    m?.rotten_tomatoes_score !== undefined &&
+    String(m.rotten_tomatoes_score).trim() !== '' &&
+    Number.isFinite(Number(m.rotten_tomatoes_score));
+  const rawRotten = hasRotten ? Number(m.rotten_tomatoes_score) : null;
+  const normRotten = rawRotten;
+
+  return {
+    hasUser,
+    hasImdb,
+    hasMeta,
+    hasRotten,
+    rawUser: hasUser ? rawUser : null,
+    rawImdb: hasImdb ? rawImdb : null,
+    rawMeta,
+    rawRotten,
+    normUser,
+    normImdb,
+    normMeta,
+    normRotten,
+  };
+}
+
+/**
  * 1. Panteão das 4 Notas + Média Normalizada Suprema (0 a 100)
  */
 export function computeRatingsPantheon(movies = []) {
@@ -163,36 +207,14 @@ export function computeRatingsPantheon(movies = []) {
   let sumRotten100 = 0, countRotten = 0;
 
   const enriched = unique.map((m) => {
-    const rawUser = Number(m.user_rating);
-    const hasUser = Number.isFinite(rawUser) && rawUser > 0;
-    const normUser = hasUser ? rawUser * 10 : null;
+    const r = extractNormalizedRatings(m);
 
-    const rawImdb = Number(m.imdb_rating);
-    const hasImdb = Number.isFinite(rawImdb) && rawImdb > 0;
-    const normImdb = hasImdb ? rawImdb * 10 : null;
+    if (r.hasUser) { sumUser100 += r.normUser; countUser++; }
+    if (r.hasImdb) { sumImdb100 += r.normImdb; countImdb++; }
+    if (r.hasMeta) { sumMeta100 += r.normMeta; countMeta++; }
+    if (r.hasRotten) { sumRotten100 += r.normRotten; countRotten++; }
 
-    const hasMeta =
-      m.metacritic_score !== null &&
-      m.metacritic_score !== undefined &&
-      String(m.metacritic_score).trim() !== '' &&
-      Number(m.metacritic_score) > 0;
-    const rawMeta = hasMeta ? Number(m.metacritic_score) : null;
-    const normMeta = rawMeta;
-
-    const hasRotten =
-      m.rotten_tomatoes_score !== null &&
-      m.rotten_tomatoes_score !== undefined &&
-      String(m.rotten_tomatoes_score).trim() !== '' &&
-      Number.isFinite(Number(m.rotten_tomatoes_score));
-    const rawRotten = hasRotten ? Number(m.rotten_tomatoes_score) : null;
-    const normRotten = rawRotten;
-
-    if (hasUser) { sumUser100 += normUser; countUser++; }
-    if (hasImdb) { sumImdb100 += normImdb; countImdb++; }
-    if (hasMeta) { sumMeta100 += normMeta; countMeta++; }
-    if (hasRotten) { sumRotten100 += normRotten; countRotten++; }
-
-    const validNorms = [normUser, normImdb, normMeta, normRotten].filter((v) => v !== null);
+    const validNorms = [r.normUser, r.normImdb, r.normMeta, r.normRotten].filter((v) => v !== null);
     const metricsCount = validNorms.length;
     const unifiedScore =
       metricsCount > 0
@@ -201,18 +223,7 @@ export function computeRatingsPantheon(movies = []) {
 
     return {
       ...m,
-      hasUser,
-      hasImdb,
-      hasMeta,
-      hasRotten,
-      rawUser: hasUser ? rawUser : null,
-      rawImdb: hasImdb ? rawImdb : null,
-      rawMeta,
-      rawRotten,
-      normUser,
-      normImdb,
-      normMeta,
-      normRotten,
+      ...r,
       metricsCount,
       unifiedScore,
       unifiedFormatted: unifiedScore.toFixed(2),
@@ -2811,3 +2822,578 @@ registerRpgProgressResolver((moviesList, xpStatusObj) => {
     totalStatPoints: Number(stats?.totalStatPoints || 0),
   };
 });
+
+/**
+ * 7. Evolução Multi-Ano & Comparativo de Temporadas (Estatísticas Analíticas)
+ */
+export function computeMultiYearEvolution(allMovies = [], worldOriginMap = {}) {
+  const byYear = new Map();
+
+  const isNonUsaMovie = (movie) => {
+    const origin = resolveOriginRarityForMovie(movie, worldOriginMap);
+    if (origin?.code) return origin.code !== 'us';
+    const countries = splitCommaOrArray(movie?.countries).map((c) => normalizeKey(c));
+    if (countries.length === 0) return false;
+    return countries.some(
+      (c) => c !== 'estados unidos' && c !== 'eua' && c !== 'usa' && c !== 'united states'
+    );
+  };
+
+  (allMovies || []).forEach((m) => {
+    const yrNum = Number(m?.year_seen);
+    if (!Number.isFinite(yrNum) || yrNum < 1900) return;
+    const yr = String(yrNum);
+    if (!byYear.has(yr)) {
+      byYear.set(yr, {
+        year: yr,
+        yearNum: yrNum,
+        count: 0,
+        totalMinutes: 0,
+        runtimeCount: 0,
+        userSum: 0,
+        userCount: 0,
+        extSum100: 0,
+        extCount: 0,
+        biasSum100: 0,
+        biasCount: 0,
+        ageSum: 0,
+        ageCount: 0,
+        nonUsaCount: 0,
+        masterpiecesCount: 0,
+        countriesSet: new Set(),
+        oscarWins: 0,
+      });
+    }
+    const row = byYear.get(yr);
+    row.count += 1;
+
+    const rt = Number(m?.runtime);
+    if (Number.isFinite(rt) && rt > 0) {
+      row.totalMinutes += rt;
+      row.runtimeCount += 1;
+    }
+
+    const r = extractNormalizedRatings(m);
+    if (r.hasUser) {
+      row.userSum += r.rawUser;
+      row.userCount += 1;
+      if (r.rawUser >= 9.0) row.masterpiecesCount += 1;
+    }
+
+    const exts = [r.normImdb, r.normMeta, r.normRotten].filter((v) => v !== null);
+    if (exts.length > 0) {
+      const avgExt = exts.reduce((acc, cur) => acc + cur, 0) / exts.length;
+      row.extSum100 += avgExt;
+      row.extCount += 1;
+      if (r.hasUser) {
+        row.biasSum100 += r.normUser - avgExt;
+        row.biasCount += 1;
+      }
+    }
+
+    const rel = Number(m?.release_year);
+    if (Number.isFinite(rel) && rel > 1880) {
+      row.ageSum += Math.max(0, yrNum - rel);
+      row.ageCount += 1;
+    }
+
+    if (isNonUsaMovie(m)) row.nonUsaCount += 1;
+
+    const origin = resolveOriginRarityForMovie(m, worldOriginMap);
+    if (origin?.name) row.countriesSet.add(origin.name);
+    else splitCommaOrArray(m?.countries).forEach((c) => row.countriesSet.add(c));
+
+    row.oscarWins += Number(m?.oscar_wins) || 0;
+  });
+
+  const seasonsChrono = Array.from(byYear.values())
+    .sort((a, b) => a.yearNum - b.yearNum)
+    .map((r) => {
+      const avgUserNum = r.userCount > 0 ? r.userSum / r.userCount : 0;
+      const avgExt100 = r.extCount > 0 ? r.extSum100 / r.extCount : 0;
+      const bias10 = r.biasCount > 0 ? r.biasSum100 / r.biasCount / 10 : 0;
+      return {
+        year: r.year,
+        yearNum: r.yearNum,
+        count: r.count,
+        hours: Math.round(r.totalMinutes / 60),
+        avgRuntime: r.runtimeCount > 0 ? Math.round(r.totalMinutes / r.runtimeCount) : 0,
+        avgUserNum: Number(avgUserNum.toFixed(3)),
+        avgUserFormatted: r.userCount > 0 ? avgUserNum.toFixed(3) : '—',
+        avgExt10Num: Number((avgExt100 / 10).toFixed(2)),
+        avgExt10Formatted: r.extCount > 0 ? (avgExt100 / 10).toFixed(2) : '—',
+        bias10: Number(bias10.toFixed(2)),
+        biasFormatted: r.biasCount > 0 ? `${bias10 >= 0 ? '+' : ''}${bias10.toFixed(2)}` : '—',
+        avgReleaseAge: r.ageCount > 0 ? Number((r.ageSum / r.ageCount).toFixed(1)) : 0,
+        nonUsaCount: r.nonUsaCount,
+        nonUsaPct: r.count > 0 ? Math.round((r.nonUsaCount / r.count) * 100) : 0,
+        masterpiecesCount: r.masterpiecesCount,
+        masterpiecesPct: r.userCount > 0 ? Math.round((r.masterpiecesCount / r.userCount) * 100) : 0,
+        distinctCountries: r.countriesSet.size,
+        oscarWins: r.oscarWins,
+      };
+    });
+
+  const seasonsDesc = [...seasonsChrono].sort((a, b) => b.yearNum - a.yearNum);
+
+  const pickExtreme = (list, selector, dir = 'max') => {
+    if (!list.length) return null;
+    const sorted = [...list].sort((a, b) =>
+      dir === 'max' ? selector(b) - selector(a) : selector(a) - selector(b)
+    );
+    return sorted[0] || null;
+  };
+
+  const ratedSeasons = seasonsChrono.filter((s) => s.avgUserNum > 0);
+  return {
+    seasonsChrono,
+    seasonsDesc,
+    highlights: {
+      mostWatched: pickExtreme(seasonsChrono, (s) => s.count, 'max'),
+      highestRated: pickExtreme(ratedSeasons, (s) => s.avgUserNum, 'max'),
+      strictestYear: pickExtreme(ratedSeasons, (s) => s.avgUserNum, 'min'),
+      mostClassicAge: pickExtreme(seasonsChrono.filter((s) => s.avgReleaseAge > 0), (s) => s.avgReleaseAge, 'max'),
+      mostInternational: pickExtreme(seasonsChrono, (s) => s.nonUsaPct, 'max'),
+      longestRuntime: pickExtreme(seasonsChrono.filter((s) => s.avgRuntime > 0), (s) => s.avgRuntime, 'max'),
+    },
+  };
+}
+
+/**
+ * 8. Laboratório de Divergências Críticas, Pirâmide de Notas & Desempenho por Gênero
+ */
+export function computeRatingsLab(filteredMovies = []) {
+  const unique = deduplicateMovies(filteredMovies);
+
+  const divergencePool = [];
+  let warmerCount = 0;
+  let stricterCount = 0;
+  let alignedCount = 0;
+  let totalBias100 = 0;
+
+  const tiers = [
+    { id: 'masterpiece', label: '9.000 – 10.0', title: 'Obras-Primas', icon: '💎', min: 9, max: 10.01, count: 0, rtSum: 0, rtCount: 0, barCls: 'from-amber-400 to-yellow-300', badgeCls: 'text-amber-300 border-amber-400/45 bg-amber-500/15' },
+    { id: 'excellent', label: '8.000 – 8.999', title: 'Excelentes', icon: '🥇', min: 8, max: 9, count: 0, rtSum: 0, rtCount: 0, barCls: 'from-emerald-400 to-teal-400', badgeCls: 'text-emerald-300 border-emerald-400/45 bg-emerald-500/15' },
+    { id: 'good', label: '7.000 – 7.999', title: 'Muito Bons', icon: '✅', min: 7, max: 8, count: 0, rtSum: 0, rtCount: 0, barCls: 'from-cyan-400 to-sky-400', badgeCls: 'text-cyan-300 border-cyan-400/45 bg-cyan-500/15' },
+    { id: 'mid', label: '5.000 – 6.999', title: 'Regulares', icon: '⚖️', min: 5, max: 7, count: 0, rtSum: 0, rtCount: 0, barCls: 'from-purple-400 to-indigo-400', badgeCls: 'text-purple-300 border-purple-400/45 bg-purple-500/15' },
+    { id: 'low', label: '< 5.000', title: 'Submundo / Baixas', icon: '💀', min: 0.001, max: 5, count: 0, rtSum: 0, rtCount: 0, barCls: 'from-rose-500 to-red-400', badgeCls: 'text-rose-300 border-rose-400/45 bg-rose-500/15' },
+  ];
+
+  const genresMap = new Map();
+  let totalRated = 0;
+
+  unique.forEach((m) => {
+    const r = extractNormalizedRatings(m);
+    const exts = [r.normImdb, r.normMeta, r.normRotten].filter((v) => v !== null);
+    const avgExt100 = exts.length > 0 ? exts.reduce((acc, cur) => acc + cur, 0) / exts.length : null;
+
+    if (r.hasUser) {
+      totalRated += 1;
+      const tier = tiers.find((t) => r.rawUser >= t.min && r.rawUser < t.max);
+      if (tier) {
+        tier.count += 1;
+        if (Number(m?.runtime) > 0) {
+          tier.rtSum += Number(m.runtime);
+          tier.rtCount += 1;
+        }
+      }
+    }
+
+    if (r.hasUser && avgExt100 !== null && exts.length >= 2) {
+      const delta100 = r.normUser - avgExt100;
+      totalBias100 += delta100;
+      if (delta100 > 5) warmerCount += 1;
+      else if (delta100 < -5) stricterCount += 1;
+      else alignedCount += 1;
+
+      divergencePool.push({
+        movie: m,
+        rawUser: r.rawUser,
+        avgExt100,
+        avgExt10: avgExt100 / 10,
+        delta100,
+        delta10: delta100 / 10,
+        absDelta100: Math.abs(delta100),
+        rawImdb: r.rawImdb,
+        rawMeta: r.rawMeta,
+        rawRotten: r.rawRotten,
+      });
+    }
+
+    splitCommaOrArray(m?.genres).forEach((gName) => {
+      if (!genresMap.has(gName)) {
+        genresMap.set(gName, {
+          name: gName,
+          count: 0,
+          totalMinutes: 0,
+          userSum: 0,
+          userCount: 0,
+          extSum100: 0,
+          extCount: 0,
+          masterpieces: 0,
+        });
+      }
+      const g = genresMap.get(gName);
+      g.count += 1;
+      g.totalMinutes += Number(m?.runtime) || 0;
+      if (r.hasUser) {
+        g.userSum += r.rawUser;
+        g.userCount += 1;
+        if (r.rawUser >= 9.0) g.masterpieces += 1;
+      }
+      if (avgExt100 !== null) {
+        g.extSum100 += avgExt100;
+        g.extCount += 1;
+      }
+    });
+  });
+
+  const userLovedMore = [...divergencePool]
+    .filter((d) => d.delta100 > 3)
+    .sort((a, b) => b.delta100 - a.delta100 || b.rawUser - a.rawUser)
+    .slice(0, 6);
+
+  const criticsLovedMore = [...divergencePool]
+    .filter((d) => d.delta100 < -3)
+    .sort((a, b) => a.delta100 - b.delta100 || a.rawUser - b.rawUser)
+    .slice(0, 6);
+
+  const closestSync = [...divergencePool]
+    .sort((a, b) => a.absDelta100 - b.absDelta100 || b.rawUser - a.rawUser)
+    .slice(0, 3);
+
+  const qualityTiers = tiers.map((t) => ({
+    ...t,
+    pct: totalRated > 0 ? Number(((t.count / totalRated) * 100).toFixed(1)) : 0,
+    avgRuntime: t.rtCount > 0 ? Math.round(t.rtSum / t.rtCount) : 0,
+  }));
+
+  const genreMatrix = Array.from(genresMap.values())
+    .map((g) => {
+      const avgUser = g.userCount > 0 ? g.userSum / g.userCount : 0;
+      const avgExt10 = g.extCount > 0 ? g.extSum100 / g.extCount / 10 : 0;
+      return {
+        name: g.name,
+        count: g.count,
+        pct: unique.length > 0 ? Number(((g.count / unique.length) * 100).toFixed(1)) : 0,
+        hours: Math.round(g.totalMinutes / 60),
+        userCount: g.userCount,
+        avgUser: Number(avgUser.toFixed(3)),
+        avgUserFormatted: g.userCount > 0 ? avgUser.toFixed(3) : '—',
+        avgExt10: Number(avgExt10.toFixed(2)),
+        bias10: g.userCount > 0 && g.extCount > 0 ? Number((avgUser - avgExt10).toFixed(2)) : 0,
+        masterpieces: g.masterpieces,
+      };
+    })
+    .sort((a, b) => b.count - a.count || b.avgUser - a.avgUser);
+
+  const comparedCount = divergencePool.length;
+  return {
+    userLovedMore,
+    criticsLovedMore,
+    closestSync,
+    agreementStats: {
+      comparedCount,
+      warmerCount,
+      stricterCount,
+      alignedCount,
+      warmerPct: comparedCount > 0 ? Math.round((warmerCount / comparedCount) * 100) : 0,
+      stricterPct: comparedCount > 0 ? Math.round((stricterCount / comparedCount) * 100) : 0,
+      alignedPct: comparedCount > 0 ? Math.round((alignedCount / comparedCount) * 100) : 0,
+      avgBias10: comparedCount > 0 ? Number((totalBias100 / comparedCount / 10).toFixed(2)) : 0,
+    },
+    qualityTiers,
+    totalRated,
+    genreMatrix,
+  };
+}
+
+/**
+ * 9. Guildas Completas & Interativas (Sem corte de Top 10 e com filmografia para inspeção)
+ */
+export function computeInteractiveGuilds(filteredMovies = []) {
+  const unique = deduplicateMovies(filteredMovies);
+
+  const recordItem = (map, rawName, movie, rating) => {
+    const clean = String(rawName || '').trim();
+    if (!clean) return;
+    if (!map.has(clean)) {
+      map.set(clean, {
+        name: clean,
+        count: 0,
+        ratingSum: 0,
+        ratingCount: 0,
+        totalMinutes: 0,
+        movies: [],
+      });
+    }
+    const g = map.get(clean);
+    g.count += 1;
+    g.totalMinutes += Number(movie?.runtime) || 0;
+    if (rating > 0) {
+      g.ratingSum += rating;
+      g.ratingCount += 1;
+    }
+    g.movies.push({
+      id: movie?.movie_id || movie?.id || movie?.title,
+      title: movie?.title,
+      poster_url: movie?.poster_url,
+      release_year: movie?.release_year,
+      year_seen: movie?.year_seen,
+      runtime: Number(movie?.runtime) || 0,
+      user_rating: rating > 0 ? rating : null,
+      imdb_rating: Number(movie?.imdb_rating) > 0 ? Number(movie.imdb_rating) : null,
+    });
+  };
+
+  const maps = {
+    directors: new Map(),
+    writers: new Map(),
+    studios: new Map(),
+    distributors: new Map(),
+    tags: new Map(),
+    platforms: new Map(),
+  };
+
+  unique.forEach((m) => {
+    const r = Number(m?.user_rating) || 0;
+    const dirs = Array.isArray(m?.directors) && m.directors.length > 0 ? m.directors : m?.director ? [m.director] : [];
+    dirs.forEach((d) => recordItem(maps.directors, d, m, r));
+    splitCommaOrArray(m?.writers).forEach((w) => recordItem(maps.writers, w, m, r));
+    splitCommaOrArray(m?.studios).forEach((s) => recordItem(maps.studios, normalizeStudioOrDist(s), m, r));
+    splitDistributors(m?.distributor).forEach((d) => recordItem(maps.distributors, d, m, r));
+    splitCommaOrArray(m?.tags).forEach((t) => recordItem(maps.tags, t, m, r));
+    if (m?.platform) recordItem(maps.platforms, m.platform, m, r);
+  });
+
+  const finalize = (map) =>
+    Array.from(map.values())
+      .map((item) => {
+        const avg = item.ratingCount > 0 ? item.ratingSum / item.ratingCount : 0;
+        const sortedMovies = [...item.movies].sort(
+          (a, b) => (b.user_rating || 0) - (a.user_rating || 0) || (b.release_year || 0) - (a.release_year || 0)
+        );
+        return {
+          name: item.name,
+          count: item.count,
+          ratedCount: item.ratingCount,
+          avgRating: avg,
+          avgFormatted: item.ratingCount > 0 ? avg.toFixed(2) : '—',
+          totalHours: Math.round(item.totalMinutes / 60),
+          movies: sortedMovies,
+        };
+      })
+      .sort((a, b) => b.count - a.count || b.avgRating - a.avgRating);
+
+  return {
+    directors: finalize(maps.directors),
+    writers: finalize(maps.writers),
+    studios: finalize(maps.studios),
+    distributors: finalize(maps.distributors),
+    tags: finalize(maps.tags),
+    platforms: finalize(maps.platforms),
+  };
+}
+
+/**
+ * 10. Laboratório de Idade do Cinema, Duração & Saúde/Backlog do Catálogo
+ */
+export function computeCatalogLabMetrics(filteredMovies = [], worldOriginMap = {}) {
+  const unique = deduplicateMovies(filteredMovies);
+  const currentYear = new Date().getFullYear();
+
+  const ageBuckets = [
+    { id: 'fresh', label: '0–1 ano', title: '🚀 Lançamentos / Recém-saídos', min: 0, max: 1, count: 0, sum: 0, rated: 0 },
+    { id: 'modern', label: '2–9 anos', title: '💿 Era Moderna Recente', min: 2, max: 9, count: 0, sum: 0, rated: 0 },
+    { id: 'mid', label: '10–24 anos', title: '📼 Século XXI / Anos 2000–2010', min: 10, max: 24, count: 0, sum: 0, rated: 0 },
+    { id: 'classic', label: '25–49 anos', title: '🎞️ Clássicos Consagrados', min: 25, max: 49, count: 0, sum: 0, rated: 0 },
+    { id: 'relic', label: '50+ anos', title: '🏺 Relíquias Históricas', min: 50, max: 999, count: 0, sum: 0, rated: 0 },
+  ];
+
+  const runtimeBuckets = [
+    { id: 'sprint', label: '< 90 min', title: '⚡ Curtos / Sprint', min: 1, max: 89, count: 0, sum: 0, rated: 0, totalMin: 0 },
+    { id: 'standard', label: '90–119 min', title: '🎬 Padrão Ouro (~2h)', min: 90, max: 119, count: 0, sum: 0, rated: 0, totalMin: 0 },
+    { id: 'long', label: '120–149 min', title: '🍿 Longos Densos', min: 120, max: 149, count: 0, sum: 0, rated: 0, totalMin: 0 },
+    { id: 'epic', label: '150+ min', title: '🐉 Épicos / Maratonas', min: 150, max: 9999, count: 0, sum: 0, rated: 0, totalMin: 0 },
+  ];
+
+  const platformStats = new Map();
+  let ageTotal = 0;
+  let ageCount = 0;
+  const releaseYearsList = [];
+
+  const healthBuckets = {
+    missingUserRating: [],
+    pendingOrigin: [],
+    missingTags: [],
+    missingPlatform: [],
+    missingAudio: [],
+    missingRuntime: [],
+    missingPoster: [],
+  };
+
+  const toPreview = (m) => ({
+    id: m?.movie_id || m?.id || m?.title,
+    title: m?.title || 'Sem título',
+    poster_url: m?.poster_url || null,
+    release_year: m?.release_year || null,
+    year_seen: m?.year_seen || null,
+  });
+
+  unique.forEach((m) => {
+    const r = Number(m?.user_rating) || 0;
+    const rt = Number(m?.runtime) || 0;
+    const rel = Number(m?.release_year) || 0;
+    const refSeen = Number(m?.year_seen) || currentYear;
+
+    if (rel > 1880) {
+      releaseYearsList.push(rel);
+      const gap = Math.max(0, refSeen - rel);
+      ageTotal += gap;
+      ageCount += 1;
+      const b = ageBuckets.find((ab) => gap >= ab.min && gap <= ab.max);
+      if (b) {
+        b.count += 1;
+        if (r > 0) {
+          b.sum += r;
+          b.rated += 1;
+        }
+      }
+    }
+
+    if (rt > 0) {
+      const rb = runtimeBuckets.find((x) => rt >= x.min && rt <= x.max);
+      if (rb) {
+        rb.count += 1;
+        rb.totalMin += rt;
+        if (r > 0) {
+          rb.sum += r;
+          rb.rated += 1;
+        }
+      }
+    } else {
+      healthBuckets.missingRuntime.push(toPreview(m));
+    }
+
+    const platName = String(m?.platform || '').trim();
+    if (platName) {
+      if (!platformStats.has(platName)) {
+        platformStats.set(platName, { name: platName, count: 0, totalMin: 0, rtCount: 0, rSum: 0, rCount: 0 });
+      }
+      const ps = platformStats.get(platName);
+      ps.count += 1;
+      if (rt > 0) {
+        ps.totalMin += rt;
+        ps.rtCount += 1;
+      }
+      if (r > 0) {
+        ps.rSum += r;
+        ps.rCount += 1;
+      }
+    } else {
+      healthBuckets.missingPlatform.push(toPreview(m));
+    }
+
+    if (r <= 0) healthBuckets.missingUserRating.push(toPreview(m));
+    if (!resolveOriginRarityForMovie(m, worldOriginMap)) {
+      healthBuckets.pendingOrigin.push(toPreview(m));
+    }
+    if (splitCommaOrArray(m?.tags).length === 0) healthBuckets.missingTags.push(toPreview(m));
+    if (!String(m?.audio_type || '').trim()) healthBuckets.missingAudio.push(toPreview(m));
+    if (!String(m?.poster_url || '').trim()) healthBuckets.missingPoster.push(toPreview(m));
+  });
+
+  releaseYearsList.sort((a, b) => a - b);
+  const medianReleaseYear =
+    releaseYearsList.length > 0 ? releaseYearsList[Math.floor(releaseYearsList.length / 2)] : null;
+
+  const finalizeBuckets = (arr, total) =>
+    arr.map((b) => ({
+      ...b,
+      pct: total > 0 ? Number(((b.count / total) * 100).toFixed(1)) : 0,
+      avgUser: b.rated > 0 ? (b.sum / b.rated).toFixed(3) : '—',
+      avgUserNum: b.rated > 0 ? b.sum / b.rated : 0,
+    }));
+
+  const healthItems = [
+    {
+      id: 'missingUserRating',
+      icon: '⭐',
+      label: 'Sem Nota Pessoal',
+      hint: 'Filmes cadastrados sem sua nota 0–10',
+      movies: healthBuckets.missingUserRating,
+    },
+    {
+      id: 'pendingOrigin',
+      icon: '🌍',
+      label: 'País Único Pendente',
+      hint: 'Co-produções ou obras sem país de origem único (Desafio 195)',
+      movies: healthBuckets.pendingOrigin,
+    },
+    {
+      id: 'missingTags',
+      icon: '🏷️',
+      label: 'Sem Minhas Tags',
+      hint: 'Obras sem etiquetas/temas personalizados',
+      movies: healthBuckets.missingTags,
+    },
+    {
+      id: 'missingPlatform',
+      icon: '📺',
+      label: 'Sem Plataforma / Mídia',
+      hint: 'Cinema, Blu-ray ou streaming não informado',
+      movies: healthBuckets.missingPlatform,
+    },
+    {
+      id: 'missingAudio',
+      icon: '🎙️',
+      label: 'Sem Faixa de Áudio',
+      hint: 'Dublado, Legendado ou Original não preenchido',
+      movies: healthBuckets.missingAudio,
+    },
+    {
+      id: 'missingRuntime',
+      icon: '⏱️',
+      label: 'Sem Duração',
+      hint: 'Filmes sem minutagem registrada',
+      movies: healthBuckets.missingRuntime,
+    },
+    {
+      id: 'missingPoster',
+      icon: '🖼️',
+      label: 'Sem Pôster',
+      hint: 'Obras sem capa vinculada',
+      movies: healthBuckets.missingPoster,
+    },
+  ].map((item) => ({
+    ...item,
+    count: item.movies.length,
+    pctOk: unique.length > 0 ? Math.round(((unique.length - item.movies.length) / unique.length) * 100) : 100,
+  }));
+
+  const completenessPct =
+    healthItems.length > 0
+      ? Math.round(healthItems.reduce((acc, it) => acc + it.pctOk, 0) / healthItems.length)
+      : 100;
+
+  return {
+    totalMovies: unique.length,
+    avgReleaseAge: ageCount > 0 ? Number((ageTotal / ageCount).toFixed(1)) : 0,
+    medianReleaseYear,
+    ageCohorts: finalizeBuckets(ageBuckets, ageCount),
+    runtimeBuckets: finalizeBuckets(runtimeBuckets, unique.length - healthBuckets.missingRuntime.length),
+    platformBenchmarks: Array.from(platformStats.values())
+      .map((p) => ({
+        name: p.name,
+        count: p.count,
+        pct: unique.length > 0 ? Number(((p.count / unique.length) * 100).toFixed(1)) : 0,
+        hours: Math.round(p.totalMin / 60),
+        avgRuntime: p.rtCount > 0 ? Math.round(p.totalMin / p.rtCount) : 0,
+        avgUser: p.rCount > 0 ? (p.rSum / p.rCount).toFixed(3) : '—',
+        avgUserNum: p.rCount > 0 ? Number((p.rSum / p.rCount).toFixed(3)) : 0,
+      }))
+      .sort((a, b) => b.count - a.count || b.avgUserNum - a.avgUserNum),
+    completenessPct,
+    healthItems,
+  };
+}

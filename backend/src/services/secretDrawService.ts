@@ -3961,7 +3961,7 @@ async function executeSecretSpecialEffect(params: {
         [target.id, awardXp, awardGold, JSON.stringify(updatedCard)]
       );
       if (awardGold > 0) {
-        await grantGuildBazaarCoins(awardGold);
+        await grantGuildBazaarCoins(awardGold, { skipLedger: true });
       }
       portalCompletedPick = mapPickRow(upd.rows[0]);
       const rewardStr = isGoldTarget
@@ -4168,7 +4168,10 @@ async function executeSecretSpecialEffect(params: {
 
     case 'valete_mao_leve': {
       const stolenGold = 20;
-      await grantGuildBazaarCoins(stolenGold);
+      await grantGuildBazaarCoins(stolenGold, {
+        source: 'special_card',
+        label: 'Valete Mão Leve (Sessão Secreta)',
+      });
 
       const ctx = await loadRoundAndPicked(params.roundId);
       if (!ctx) {
@@ -4988,7 +4991,7 @@ export async function claimSecretDrawPick(pickId: number): Promise<SecretDrawPic
   );
 
   if (awardGold > 0) {
-    await grantGuildBazaarCoins(awardGold);
+    await grantGuildBazaarCoins(awardGold, { skipLedger: true });
   }
 
   return mapPickRow(upd.rows[0]);

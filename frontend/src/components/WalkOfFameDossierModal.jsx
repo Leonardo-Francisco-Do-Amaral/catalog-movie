@@ -24,7 +24,14 @@ import {
   Play,
   Square,
   Volume2,
+  Tv,
+  Orbit,
 } from 'lucide-react';
+import {
+  GREYS_MULTIVERSE_STAR_ID,
+  GREYS_MULTIVERSE_VERSIONS,
+  mapOriginalActorNamesToTerra365X,
+} from '../data/greysMultiverse365';
 import {
   getUnlockRoadmapForStar,
   isDirectorStar,
@@ -64,8 +71,10 @@ function DossierFilmCardMeta({
   defaultCharacterClass,
   showMembers,
   memberIcon,
+  mapMembers,
 }) {
-  const members = showMembers && Array.isArray(film.memberNames) ? film.memberNames : [];
+  const rawMembers = showMembers && Array.isArray(film.memberNames) ? film.memberNames : [];
+  const members = mapMembers ? mapMembers(rawMembers) : rawMembers;
   return (
     <div className="p-2 flex-1 flex flex-col justify-start gap-1">
       <p className="text-[11.5px] font-bold text-zinc-100 leading-tight break-words">
@@ -122,6 +131,7 @@ export default function WalkOfFameDossierModal({
   const [uploadingSkin, setUploadingSkin] = useState(false);
   const [isBioOpen, setIsBioOpen] = useState(false);
   const [selectedMemberName, setSelectedMemberName] = useState(null);
+  const [multiverseIndex, setMultiverseIndex] = useState(0);
   const [playingClipId, setPlayingClipId] = useState(null);
   const [audioError, setAudioError] = useState(null);
   const audioRef = useRef(null);
@@ -185,6 +195,7 @@ export default function WalkOfFameDossierModal({
 
   useEffect(() => {
     setSelectedMemberName(null);
+    setMultiverseIndex(0);
     setIsBioOpen(false);
     setAudioError(null);
     stopVoiceClip();
@@ -204,6 +215,13 @@ export default function WalkOfFameDossierModal({
 
   if (!star) return null;
 
+  const isMultiverseCard = star.id === GREYS_MULTIVERSE_STAR_ID;
+  const activeVerse = isMultiverseCard
+    ? GREYS_MULTIVERSE_VERSIONS[multiverseIndex] || GREYS_MULTIVERSE_VERSIONS[0]
+    : GREYS_MULTIVERSE_VERSIONS[0];
+  const verseOverride =
+    isMultiverseCard && activeVerse.id !== 'original' ? activeVerse.overrideStar : null;
+
   const isDirector = isDirectorStar(star);
   const isDublador = !isDirector && isDubladorStar(star);
   const isRisingStar = isDirector && Boolean(star.isNewEraVisionary);
@@ -211,8 +229,8 @@ export default function WalkOfFameDossierModal({
   const roadmapForStar = getUnlockRoadmapForStar(star);
   const rewardHintByPct = Object.fromEntries(roadmapForStar.map((r) => [r.pct, r.short]));
   const roadmapByPct = Object.fromEntries(roadmapForStar.map((r) => [r.pct, r]));
-  const isDiamond = star.isDiamond;
-  const accentHex = star.accentHex || '#f59e0b';
+  const isDiamond = star.isDiamond && !verseOverride;
+  const accentHex = isMultiverseCard ? activeVerse.accentHex || star.accentHex || '#38bdf8' : star.accentHex || '#f59e0b';
   const pct = Number(star.percentage || 0);
   const unlocks = star.unlocks || resolveUnlocksForPct(pct, isDirector, isRisingStar, isDublador);
   const rawSkinOptions = Array.isArray(star.skinOptions) ? star.skinOptions : [];
@@ -226,44 +244,89 @@ export default function WalkOfFameDossierModal({
   const currentAura = resolveEffectiveImmortalAura(star.immortalAura || 'prism', extraStars).id;
   const rpgRank = star.rpgRank || resolveWalkRpgRank(pct, extraStars, isDirector, isRisingStar);
 
-  const groupMembers = Array.isArray(star.groupMembers) ? star.groupMembers : [];
+  const groupMembers = verseOverride
+    ? Array.isArray(verseOverride.members)
+      ? verseOverride.members
+      : []
+    : Array.isArray(star.groupMembers)
+    ? star.groupMembers
+    : [];
   const activeMember =
-    star.kind === 'group' && selectedMemberName
+    (star.kind === 'group' || Boolean(verseOverride)) && selectedMemberName
       ? groupMembers.find((m) => m.name === selectedMemberName) || null
       : null;
 
   const displayPortrait = activeMember
-    ? resolveWalkMediaUrl(activeMember.photoUrl) || activePortrait
-    : activePortrait;
-  const displayName = activeMember ? activeMember.name : star.name;
+    ? activeMember.photoUrl
+      ? resolveWalkMediaUrl(activeMember.photoUrl)
+      : activeMember.emojiAvatar
+      ? null
+      : activePortrait
+    : verseOverride?.portraitUrl || activePortrait;
+  const displayEmojiAvatar = activeMember?.emojiAvatar || null;
+  const displayName = activeMember ? activeMember.name : verseOverride?.name || star.name;
+  const displayKnownFor = verseOverride?.knownFor ?? star.knownFor;
+  const displayQuote = verseOverride?.quote ?? star.quote;
+  const displayCuriosities = verseOverride?.curiosities ?? star.curiosities;
   const displayClassLabel =
-    activeMember?.rpgClassLabel || star.rpgClassLabel || star.rpgTitle || star.tagline;
-  const displayBioSource = activeMember ? activeMember.bioSource || star.bioSource : star.bioSource;
-  const displayBiography = activeMember ? activeMember.biography || star.biography : star.biography;
-  const displayLifespan = activeMember ? activeMember.lifespanLabel : star.lifespanLabel;
-  const displayBirthdayBr = activeMember ? activeMember.birthdayBr : star.birthdayBr;
-  const displayDeathdayBr = activeMember ? activeMember.deathdayBr : star.deathdayBr;
-  const displayIsDeceased = activeMember ? Boolean(activeMember.isDeceased) : Boolean(star.isDeceased);
-  const displayPlaceOfBirth = activeMember ? activeMember.placeOfBirth : star.placeOfBirth;
-  const displayWatchedCount = activeMember ? Number(activeMember.watchedCount || 0) : Number(star.watchedCount || 0);
+    activeMember?.rpgClassLabel ||
+    verseOverride?.rpgClassLabel ||
+    star.rpgClassLabel ||
+    star.rpgTitle ||
+    star.tagline;
+  const displayBioSource = activeMember
+    ? activeMember.bioSource || verseOverride?.bioSource || star.bioSource
+    : verseOverride?.bioSource || star.bioSource;
+  const displayBiography = activeMember
+    ? activeMember.biography || verseOverride?.biography || star.biography
+    : verseOverride?.biography || star.biography;
+  const displayLifespan = activeMember
+    ? activeMember.lifespanLabel
+    : verseOverride?.lifespanLabel || star.lifespanLabel;
+  const displayBirthdayBr = activeMember ? activeMember.birthdayBr : verseOverride ? null : star.birthdayBr;
+  const displayDeathdayBr = activeMember ? activeMember.deathdayBr : verseOverride ? null : star.deathdayBr;
+  const displayIsDeceased = activeMember
+    ? Boolean(activeMember.isDeceased)
+    : verseOverride
+    ? false
+    : Boolean(star.isDeceased);
+  const displayPlaceOfBirth = activeMember
+    ? activeMember.placeOfBirth
+    : verseOverride?.placeOfBirth || star.placeOfBirth;
+  const displayWatchedCount = activeMember
+    ? Number(activeMember.watchedCount ?? (verseOverride ? 8 : 0))
+    : Number(star.watchedCount || 0);
   const displayAvgRating =
-    activeMember !== null ? activeMember.avgUserRating : star.avgUserRating;
+    activeMember !== null ? activeMember.avgUserRating : verseOverride ? null : star.avgUserRating;
   const displayTopFilm =
     activeMember !== null
       ? activeMember.topUserFilm
+      : verseOverride?.topFilmTitle
+      ? { title: verseOverride.topFilmTitle }
       : star.topUserFilm || (star.topUserFilmTitle ? { title: star.topUserFilmTitle } : null);
-  const displayWorstFilm = activeMember !== null ? activeMember.worstUserFilm : star.worstUserFilm;
+  const displayWorstFilm =
+    activeMember !== null
+      ? activeMember.worstUserFilm
+      : verseOverride?.worstFilmTitle
+      ? { title: verseOverride.worstFilmTitle }
+      : star.worstUserFilm;
   const displayOscarWins = activeMember
     ? Number(activeMember.oscarWins || 0)
+    : verseOverride
+    ? 0
     : Number(star.oscarWins || 0);
   const displayOscarNominations = activeMember
     ? Number(activeMember.oscarNominations || 0)
+    : verseOverride
+    ? 0
     : Number(star.oscarNominations || 0);
   const displayNatCodes = (
     activeMember && Array.isArray(activeMember.nationalityCodes) && activeMember.nationalityCodes.length > 0
       ? activeMember.nationalityCodes
       : activeMember?.nationalityCode
       ? [activeMember.nationalityCode]
+      : verseOverride && Array.isArray(verseOverride.nationalityCodes)
+      ? verseOverride.nationalityCodes
       : Array.isArray(star.nationalityCodes) && star.nationalityCodes.length > 0
       ? star.nationalityCodes
       : star.nationalityCode
@@ -273,7 +336,10 @@ export default function WalkOfFameDossierModal({
     .filter(Boolean)
     .slice(0, 3);
   const displayNatLabel =
-    (activeMember && activeMember.nationalityLabel) || star.nationalityLabel || '';
+    (activeMember && activeMember.nationalityLabel) ||
+    verseOverride?.nationalityLabel ||
+    star.nationalityLabel ||
+    '';
 
   const handleSaveUrlSkin = async (e) => {
     e.preventDefault();
@@ -351,6 +417,75 @@ export default function WalkOfFameDossierModal({
           <X className="w-5 h-5" />
         </button>
 
+        {isMultiverseCard && (
+          <div className="px-5 sm:px-8 pt-5 sm:pt-6 pb-0">
+            <div
+              className={`rounded-2xl bg-gradient-to-r ${activeVerse.customThemeClass} border p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-xl`}
+            >
+              <div className="flex flex-col gap-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-black/55 border border-white/20 text-[10px] font-mono font-black uppercase tracking-wider text-white">
+                    <Orbit className="w-3.5 h-3.5 text-amber-300 animate-spin" style={{ animationDuration: '9s' }} />
+                    <span>{activeVerse.bannerBadge}</span>
+                  </span>
+                  <span className="px-2 py-0.5 rounded-md bg-amber-400/20 border border-amber-300/45 text-[10px] font-black text-amber-200">
+                    3 em 1 • {multiverseIndex + 1}/3
+                  </span>
+                </div>
+                <p className="text-xs text-zinc-200/90 leading-snug">
+                  Carta Multiversal Especial: alterne entre a série original, a trajetória de{' '}
+                  <strong className="text-white">Leon &amp; Nilce</strong> e a versão{' '}
+                  <strong className="text-white">Terra 365-X</strong> (desbloqueios acompanham a carta principal).
+                </p>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2 shrink-0">
+                {pct < unlockFloor ? (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-black/55 border border-zinc-700/80 text-xs font-bold text-zinc-400">
+                    <Lock className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Multiverso bloqueado (alcance {unlockFloor}%)</span>
+                  </span>
+                ) : (
+                  <>
+                    <div className="flex items-center gap-1 flex-wrap">
+                      {GREYS_MULTIVERSE_VERSIONS.map((v, idx) => (
+                        <button
+                          key={v.id}
+                          type="button"
+                          onClick={() => {
+                            setMultiverseIndex(idx);
+                            setSelectedMemberName(null);
+                          }}
+                          className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                            multiverseIndex === idx
+                              ? 'bg-white text-zinc-950 border-white shadow font-black'
+                              : 'bg-black/45 text-zinc-200 border-white/15 hover:bg-black/70'
+                          }`}
+                        >
+                          {v.pillLabel}
+                        </button>
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMultiverseIndex((prev) => (prev + 1) % GREYS_MULTIVERSE_VERSIONS.length);
+                        setSelectedMemberName(null);
+                      }}
+                      title={activeVerse.nextHint}
+                      className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-300 to-cyan-300 hover:brightness-110 text-zinc-950 font-black text-xs shadow-lg flex items-center justify-center gap-1.5 transition-transform active:scale-95 cursor-pointer"
+                    >
+                      <Orbit className="w-4 h-4 shrink-0" />
+                      <span>{activeVerse.buttonText}</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
         <div className="p-5 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8">
           {/* ===============================================================
               COLUNA ESQUERDA: Retrato VIP + Dados Biográficos + Stats Pessoais
@@ -372,8 +507,18 @@ export default function WalkOfFameDossierModal({
                   }`}
                 />
               ) : (
-                <div className="w-full h-full flex flex-col items-center justify-center text-6xl bg-zinc-900">
-                  <span>{star.icon}</span>
+                <div
+                  className={`w-full h-full flex flex-col items-center justify-center gap-3 p-6 text-center bg-gradient-to-br from-fuchsia-950/80 via-zinc-900 to-cyan-950/80 ${
+                    pct < unlockFloor ? 'grayscale contrast-110 brightness-60' : ''
+                  }`}
+                >
+                  <span className="text-7xl drop-shadow-lg">{displayEmojiAvatar || verseOverride?.icon || star.icon}</span>
+                  <span className="text-sm font-black text-white">{displayName}</span>
+                  {activeMember?.roleLabel && (
+                    <span className="text-[11px] font-semibold text-fuchsia-200/90 leading-snug">
+                      {activeMember.roleLabel}
+                    </span>
+                  )}
                 </div>
               )}
 
@@ -925,8 +1070,8 @@ export default function WalkOfFameDossierModal({
                               className="w-10 h-10 rounded-full object-cover object-top border border-amber-500/40 shrink-0"
                             />
                           ) : (
-                            <div className="w-10 h-10 rounded-full bg-zinc-800 flex items-center justify-center text-sm shrink-0">
-                              🎬
+                            <div className="w-10 h-10 rounded-full bg-zinc-800 border border-fuchsia-400/35 flex items-center justify-center text-base shrink-0">
+                              {gm.emojiAvatar || '🎬'}
                             </div>
                           )}
                           <div className="min-w-0 flex-1">
@@ -940,21 +1085,35 @@ export default function WalkOfFameDossierModal({
                                 />
                               )}
                               <p className="text-xs font-bold text-zinc-100 truncate">{gm.name}</p>
-                              {isCardProtagonist && (
+                              {isCardProtagonist && !verseOverride && (
                                 <span className="px-1.5 py-0.2 rounded bg-amber-500/20 border border-amber-400/45 text-[9px] font-black text-amber-200 shrink-0">
                                   Carta
                                 </span>
                               )}
+                              {gm.isDeceased && (
+                                <span
+                                  className="px-1.5 py-0.2 rounded bg-zinc-800 border border-amber-400/40 text-[9px] font-bold text-amber-200 shrink-0"
+                                  title="Em Memória"
+                                >
+                                  🕊️ In Memoriam
+                                </span>
+                              )}
                             </div>
                             <p className="text-[11px] text-zinc-400 truncate">
-                              {gm.watchedCount ?? 0} {(gm.watchedCount ?? 0) === 1 ? 'filme' : 'filmes'}
-                              {typeof gm.avgUserRating === 'number' ? ` • ★ ${gm.avgUserRating.toFixed(1)}` : ''}
-                              {gm.age ? ` • ${gm.age} anos` : ''}
-                              {Number(gm.oscarWins || 0) > 0
-                                ? ` • 🏆 ${gm.oscarWins}W/${gm.oscarNominations || 0}N`
-                                : Number(gm.oscarNominations || 0) > 0
-                                  ? ` • 🎬 ${gm.oscarNominations} ind.`
-                                  : ''}
+                              {verseOverride ? (
+                                gm.roleLabel
+                              ) : (
+                                <>
+                                  {gm.watchedCount ?? 0} {(gm.watchedCount ?? 0) === 1 ? 'filme' : 'filmes'}
+                                  {typeof gm.avgUserRating === 'number' ? ` • ★ ${gm.avgUserRating.toFixed(1)}` : ''}
+                                  {gm.age ? ` • ${gm.age} anos` : ''}
+                                  {Number(gm.oscarWins || 0) > 0
+                                    ? ` • 🏆 ${gm.oscarWins}W/${gm.oscarNominations || 0}N`
+                                    : Number(gm.oscarNominations || 0) > 0
+                                      ? ` • 🎬 ${gm.oscarNominations} ind.`
+                                      : ''}
+                                </>
+                              )}
                             </p>
                           </div>
                           <span className="text-[10px] font-bold text-purple-300 shrink-0">
@@ -962,7 +1121,7 @@ export default function WalkOfFameDossierModal({
                           </span>
                         </button>
 
-                        {star.isStickerUnlocked && !isCardProtagonist && onUpdatePreferences && (
+                        {!verseOverride && star.isStickerUnlocked && !isCardProtagonist && onUpdatePreferences && (
                           <div className="px-2 pb-2 pt-0.5 flex justify-end">
                             <button
                               type="button"
@@ -996,7 +1155,9 @@ export default function WalkOfFameDossierModal({
             <div>
               <div className="flex items-center gap-2 flex-wrap mb-1.5">
                 <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-md bg-zinc-900 border border-zinc-800 text-amber-400">
-                  {star.kind === 'director' && star.isNewEraVisionary
+                  {verseOverride?.kindLabel
+                    ? verseOverride.kindLabel
+                    : star.kind === 'director' && star.isNewEraVisionary
                     ? '🌟 Visionário da Nova Era (Diretor & Roteirista)'
                     : star.kind === 'director'
                     ? '🎬✍️ Diretor & Roteirista'
@@ -1073,7 +1234,7 @@ export default function WalkOfFameDossierModal({
               </div>
               <div className="flex items-center justify-between gap-3 flex-wrap">
                 <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight flex items-center gap-2.5">
-                  <span>{star.icon}</span>
+                  <span>{displayEmojiAvatar || verseOverride?.icon || star.icon}</span>
                   <span>{displayName}</span>
                 </h2>
                 {activeMember && (
@@ -1082,15 +1243,15 @@ export default function WalkOfFameDossierModal({
                     onClick={() => setSelectedMemberName(null)}
                     className="px-3 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-purple-400/45 text-xs font-bold text-purple-200 cursor-pointer"
                   >
-                    ← Voltar para {star.name}
+                    ← Voltar para {verseOverride?.name || star.name}
                   </button>
                 )}
               </div>
               <p className="text-sm text-amber-300/90 font-semibold mt-0.5">
-                {activeMember ? activeMember.roleLabel : star.tagline}
+                {activeMember ? activeMember.roleLabel : verseOverride?.tagline || star.tagline}
               </p>
-              {!isDirector && star.knownFor && (
-                <p className="text-xs text-zinc-400 mt-1">{star.knownFor}</p>
+              {!isDirector && displayKnownFor && (
+                <p className="text-xs text-zinc-400 mt-1">{displayKnownFor}</p>
               )}
             </div>
 
@@ -1284,7 +1445,7 @@ export default function WalkOfFameDossierModal({
               {unlocks.quoteUnlocked ? (
                 <div className="flex items-start gap-2.5 text-sm italic text-amber-100 bg-amber-500/10 border border-amber-500/25 rounded-xl p-3.5">
                   <Quote className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                  <span>"{star.quote}"</span>
+                  <span>"{displayQuote}"</span>
                 </div>
               ) : (
                 <DossierLockBanner
@@ -1304,12 +1465,18 @@ export default function WalkOfFameDossierModal({
             {/* ===============================================================
                 CURIOSIDADES: DUBLADORES (30% TODAS) / ATORES (30% & 60%) / DIRETORES (40% & 80%)
                =============================================================== */}
-            {Array.isArray(star.curiosities) && star.curiosities.length > 0 && (
+            {Array.isArray(displayCuriosities) && displayCuriosities.length > 0 && (
               <div className="rounded-2xl bg-zinc-900/55 border border-zinc-800/90 p-4 flex flex-col gap-3">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <h3 className="text-xs font-black uppercase tracking-wider text-purple-300 flex items-center gap-1.5">
                     <Sparkles className="w-4 h-4 text-purple-400" />
-                    <span>Curiosidades de Bastidores</span>
+                    <span>
+                      {verseOverride
+                        ? activeVerse.id === 'terra_365_casal'
+                          ? 'História no YouTube & Homenagem (Terra 365)'
+                          : 'Crônicas Terra 365-X'
+                        : 'Curiosidades de Bastidores'}
+                    </span>
                   </h3>
                   <span className="text-[10px] font-mono font-bold text-zinc-400">
                     {isDublador
@@ -1324,11 +1491,11 @@ export default function WalkOfFameDossierModal({
 
                 <ul className="space-y-2">
                   {/* Curiosidade #1 (Dubladores 30%+ / Atores 30%+ / Diretores 40%+) */}
-                  {star.curiosities[0] && (
+                  {displayCuriosities[0] && (
                     unlocks.curiosity1Unlocked ? (
                       <li className="flex items-start gap-2.5 text-xs sm:text-sm text-zinc-200 bg-zinc-950/60 border border-zinc-800 rounded-xl p-3">
                         <span className="text-sky-300 font-black mt-0.5 shrink-0">🎬 #1</span>
-                        <span>{star.curiosities[0]}</span>
+                        <span>{displayCuriosities[0]}</span>
                       </li>
                     ) : (
                       <li>
@@ -1348,12 +1515,16 @@ export default function WalkOfFameDossierModal({
                   )}
 
                   {/* Curiosidades #2 e #3 (Dubladores 30%+ / Atores 60%+ / Diretores 80%+) */}
-                  {star.curiosities.length > 1 && (
+                  {displayCuriosities.length > 1 && (
                     unlocks.curiosities23Unlocked ? (
-                      star.curiosities.slice(1).map((fact, idx) => (
+                      displayCuriosities.slice(1).map((fact, idx) => (
                         <li
                           key={idx}
-                          className="flex items-start gap-2.5 text-xs sm:text-sm text-zinc-200 bg-zinc-950/60 border border-amber-500/20 rounded-xl p-3"
+                          className={`flex items-start gap-2.5 text-xs sm:text-sm rounded-xl p-3 border ${
+                            verseOverride && idx === displayCuriosities.slice(1).length - 1
+                              ? 'bg-gradient-to-r from-emerald-950/70 via-zinc-950/80 to-amber-950/60 border-emerald-400/40 text-emerald-50'
+                              : 'text-zinc-200 bg-zinc-950/60 border-amber-500/20'
+                          }`}
                         >
                           <span className="text-amber-400 font-black mt-0.5 shrink-0">
                             🌟 #{idx + 2}
@@ -1615,7 +1786,7 @@ export default function WalkOfFameDossierModal({
             {/* ===============================================================
                 ATORES/VOZES/CASAIS (75%+): LINHA DO TEMPO CINEMÁTICA & RAIO-X DAS DÉCADAS
                =============================================================== */}
-            {!isDirector && (
+            {!isDirector && !activeVerse.hideTimeline && (
               <div className="rounded-2xl bg-gradient-to-br from-sky-500/10 via-zinc-900/80 to-purple-500/10 border border-sky-400/35 p-4 sm:p-5 flex flex-col gap-4">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <h3 className="text-xs font-black uppercase tracking-wider text-sky-300 flex items-center gap-1.5">
@@ -1697,7 +1868,63 @@ export default function WalkOfFameDossierModal({
               </div>
             )}
 
-            {/* Filmografia no Catálogo + Sugestões */}
+            {/* Filmografia no Catálogo + Sugestões OU Canais do YouTube (Terra 365) */}
+            {activeVerse.filmMode === 'youtube_channels' && verseOverride?.channels ? (
+              <div className="rounded-2xl bg-gradient-to-br from-emerald-500/10 via-zinc-900/80 to-amber-500/10 border border-emerald-400/35 p-4 sm:p-5 flex flex-col gap-4">
+                <div className="flex items-center justify-between gap-2 border-b border-zinc-800 pb-3 flex-wrap">
+                  <h3 className="text-xs font-black uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
+                    <Tv className="w-4 h-4 text-emerald-400" />
+                    <span>📺 Canais, Quadros &amp; Participações (Leon &amp; Nilce)</span>
+                  </h3>
+                  <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-400/35 text-emerald-200">
+                    {verseOverride.channels.length} projetos na história da web
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {verseOverride.channels.map((ch) => (
+                    <div
+                      key={ch.id}
+                      className={`rounded-2xl bg-gradient-to-br ${ch.accent} border p-3.5 flex flex-col gap-2.5 shadow-md`}
+                    >
+                      <div className="flex items-start gap-2.5">
+                        <span className="w-10 h-10 rounded-xl bg-black/45 border border-white/15 flex items-center justify-center text-xl shrink-0">
+                          {ch.emoji}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <p className="text-sm font-black text-white leading-snug">
+                              {ch.title}
+                            </p>
+                            <span className="px-2 py-0.5 rounded-md bg-black/50 border border-white/15 text-[9.5px] font-bold text-amber-200 shrink-0">
+                              {ch.badge}
+                            </span>
+                          </div>
+                          <p className="text-[10.5px] font-mono text-zinc-300 mt-0.5">
+                            {ch.year}
+                          </p>
+                        </div>
+                      </div>
+
+                      <p className="text-xs text-zinc-100/90 leading-relaxed">{ch.role}</p>
+
+                      {Array.isArray(ch.members) && ch.members.length > 0 && (
+                        <div className="flex items-center gap-1 flex-wrap pt-0.5">
+                          {ch.members.map((mName) => (
+                            <span
+                              key={mName}
+                              className="px-1.5 py-0.5 rounded bg-black/40 border border-white/15 text-[10px] font-bold text-emerald-200"
+                            >
+                              🎬 {mName}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
             <div className="rounded-2xl bg-zinc-900/70 border border-zinc-800 p-4">
               <div className="flex items-center justify-between gap-2 border-b border-zinc-800 pb-3 mb-4 flex-wrap">
                 <div className="flex items-center gap-2">
@@ -1770,8 +1997,13 @@ export default function WalkOfFameDossierModal({
                           film={film}
                           yearFallback="—"
                           defaultCharacterClass="text-amber-300/85"
-                          showMembers={groupMembers.length > 0}
+                          showMembers={Boolean(film.memberNames?.length)}
                           memberIcon={isDublador ? '🎙️' : '🎭'}
+                          mapMembers={
+                            activeVerse.filmMode === 'original_parody'
+                              ? mapOriginalActorNamesToTerra365X
+                              : null
+                          }
                         />
                       </div>
                     ))}
@@ -1814,14 +2046,20 @@ export default function WalkOfFameDossierModal({
                         film={film}
                         yearFallback="Sugerido"
                         defaultCharacterClass="text-zinc-300/85"
-                        showMembers={groupMembers.length > 0}
+                        showMembers={Boolean(film.memberNames?.length)}
                         memberIcon={isDublador ? '🎙️' : '🎭'}
+                        mapMembers={
+                          activeVerse.filmMode === 'original_parody'
+                            ? mapOriginalActorNamesToTerra365X
+                            : null
+                        }
                       />
                     </div>
                   ))}
                 </div>
               )}
             </div>
+            )}
           </div>
         </div>
       </div>

@@ -221,6 +221,9 @@ export async function ensureWalkOfFameTables(): Promise<void> {
     'cf_kirsten_dunst',
     'cf_lazaro_ramos',
     'cf_alice_braga',
+    'cf_haley_joel_osment',
+    'cf_ray_milland',
+    'cf_farley_granger',
   ];
   await query(`DELETE FROM walk_of_fame_packs WHERE star_id = ANY($1)`, [retiredStarIds]).catch(() => {});
   await query(`DELETE FROM walk_of_fame_album_state WHERE star_id = ANY($1)`, [retiredStarIds]).catch(() => {});
@@ -628,6 +631,15 @@ async function resolvePersonMetadata(
         fresh.wikiThumbnail,
       ]
     );
+    existingMap.set(cacheKey, {
+      cache_key: cacheKey,
+      tmdb_person_id: fresh.profile.tmdbId,
+      profile_json: fresh.profile,
+      credits_json: fresh.credits,
+      wiki_extract: fresh.wikiExtract,
+      wiki_thumbnail: fresh.wikiThumbnail,
+      updated_at: new Date().toISOString(),
+    });
   }
 
   return fresh;
@@ -1477,6 +1489,7 @@ interface WalkOfFameBaseCache {
 }
 
 let cachedWalkBase: WalkOfFameBaseCache | null = null;
+let cachedPersonCacheRows: Map<string, any> | null = null;
 let walkCacheGeneration = 0;
 let inFlightWalkBase: Promise<{
   base: WalkOfFameBaseCache;
@@ -1759,6 +1772,7 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
 }> {
   await ensureWalkOfFameTables();
 
+  const shouldFetchPersonCache = forceRefresh || !cachedPersonCacheRows;
   const [moviesRes, cacheRes, albumStateRes, packsRes] = await Promise.all([
     query(`
       SELECT
@@ -1812,7 +1826,9 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
       ) mv ON TRUE
       ORDER BY m.id ASC
     `),
-    query(`SELECT cache_key, tmdb_person_id, profile_json, credits_json, wiki_extract, wiki_thumbnail, updated_at FROM walk_of_fame_person_cache`),
+    shouldFetchPersonCache
+      ? query(`SELECT cache_key, tmdb_person_id, profile_json, credits_json, wiki_extract, wiki_thumbnail, updated_at FROM walk_of_fame_person_cache`)
+      : Promise.resolve(null),
     query(ALBUM_STATE_SELECT_SQL),
     query(PENDING_PACKS_SELECT_SQL),
   ]);
@@ -1898,9 +1914,15 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
     };
   });
 
-  const cacheMap = new Map<string, any>();
-  for (const row of cacheRes.rows) {
-    cacheMap.set(String(row.cache_key), row);
+  let cacheMap: Map<string, any>;
+  if (cacheRes) {
+    cacheMap = new Map<string, any>();
+    for (const row of cacheRes.rows) {
+      cacheMap.set(String(row.cache_key), row);
+    }
+    cachedPersonCacheRows = cacheMap;
+  } else {
+    cacheMap = cachedPersonCacheRows!;
   }
 
   // Enrich all lead stars + group members with bounded concurrency
@@ -2371,7 +2393,7 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
 
       if (
         star.isNewEraVisionary ||
-        effectiveDirectorPool <= 7 ||
+        (!star.ceilingOverride && effectiveDirectorPool <= 7) ||
         (typeof star.ceilingOverride === 'number' && star.ceilingOverride <= 7)
       ) {
         isNewEraVisionary = true;
@@ -2812,6 +2834,52 @@ export async function buildWalkOfFamePayload(options?: { forceRefresh?: boolean;
 
   const computed = await inFlightWalkBase;
   return hydrateWalkOfFamePayload(computed.base, computed.albumRows, computed.packRows);
+}
+
+function summarizeWalkStar(s: any) {
+  return {
+    id: s.id,
+    albumNumber: s.albumNumber,
+    name: s.name,
+    alameda: s.alameda,
+    kind: s.kind,
+    icon: s.icon,
+    isNewEraVisionary: Boolean(s.isNewEraVisionary),
+    directorTier: s.directorTier || null,
+    oscarWins: s.oscarWins || 0,
+    oscarNominations: s.oscarNominations || 0,
+    nationalityCode: s.nationalityCode || null,
+    nationalityCodes: s.nationalityCodes || null,
+    rpgTitle: s.rpgTitle || null,
+    rpgRank: s.rpgRank,
+    rpgClassLabel: s.rpgClassLabel || null,
+    percentage: s.percentage,
+    watchedCount: s.watchedCount,
+    ceiling: s.ceiling,
+    extraStars: s.extraStars || 0,
+    isStickerUnlocked: Boolean(s.isStickerUnlocked),
+    isInaugurated: Boolean(s.isInaugurated),
+    isDiamond: Boolean(s.isDiamond),
+    statusTierKey: s.statusTierKey,
+    avgUserRating: s.avgUserRating ?? null,
+    isDeceased: Boolean(s.isDeceased),
+    photoUrl: s.photoUrl || null,
+    activePhotoUrl: s.activePhotoUrl || s.photoUrl || null,
+    rpgXp: s.rpgXp || 0,
+    claimedXp: s.claimedXp || 0,
+    isStuck: Boolean(s.isStuck),
+    stuckTier: s.stuckTier || null,
+    previousStuckTier: s.previousStuckTier || null,
+    stuckExtraStars: s.stuckExtraStars || 0,
+  };
+}
+
+export async function buildWalkOfFameSummaryPayload(options?: { forceRefresh?: boolean; bypassCache?: boolean }) {
+  const full = await buildWalkOfFamePayload(options);
+  return {
+    ...full,
+    stars: Array.isArray(full.stars) ? full.stars.map(summarizeWalkStar) : [],
+  };
 }
 
 export async function getWalkOfFamePendingPacksSummary() {

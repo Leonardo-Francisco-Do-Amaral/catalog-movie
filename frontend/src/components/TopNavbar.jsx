@@ -716,21 +716,6 @@ export default function TopNavbar({
           >
             📊 Estatísticas
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('retrospective');
-              setOpenDropdown(null);
-            }}
-            title="Retrospectiva Anual: Noite de Gala & Top 5 Maiores Notas"
-            className={`px-3 py-1.5 text-[10px] uppercase font-black tracking-widest rounded-lg transition-all duration-300 cursor-pointer whitespace-nowrap shrink-0 ${
-              activeTab === 'retrospective'
-                ? 'bg-gradient-to-r from-amber-400 via-rose-500 to-amber-400 text-slate-950 shadow-md shadow-rose-500/25'
-                : 'text-rose-300/90 hover:text-amber-200 hover:bg-rose-500/10'
-            }`}
-          >
-            🎞️ Retrospectiva
-          </button>
           {(() => {
             const pendingCoprodCount = Number(
               liveXpStatus?.sources?.countries?.pendingCoproductionsCount || 0
@@ -864,6 +849,21 @@ export default function TopNavbar({
               </button>
             );
           })()}
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('retrospective');
+              setOpenDropdown(null);
+            }}
+            title="Retrospectiva Anual: Noite de Gala, Guilda & Cartões Postáveis"
+            className={`px-3 py-1.5 text-[10px] uppercase font-black tracking-widest rounded-lg transition-all duration-300 cursor-pointer whitespace-nowrap shrink-0 ${
+              activeTab === 'retrospective'
+                ? 'bg-gradient-to-r from-amber-400 via-rose-500 to-amber-400 text-slate-950 shadow-md shadow-rose-500/25'
+                : 'text-rose-300/90 hover:text-amber-200 hover:bg-rose-500/10'
+            }`}
+          >
+            🎞️ Retrospectiva
+          </button>
         </div>
       </div>
 

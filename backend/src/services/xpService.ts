@@ -396,7 +396,7 @@ const EMPTY_UNIVERSE_XP_SUMMARY: UniverseXpSummary = {
   completedMegaSagas: {},
 };
 
-function isMovieCoproduction(m: any): boolean {
+export function isMovieCoproduction(m: any): boolean {
   const coprodLen = Array.isArray(m?.coproductionCountries) ? m.coproductionCountries.length : 0;
   const rawLen = Array.isArray(m?.countries) ? m.countries.length : 0;
   return coprodLen > 1 || (rawLen > 1 && coprodLen >= 1);

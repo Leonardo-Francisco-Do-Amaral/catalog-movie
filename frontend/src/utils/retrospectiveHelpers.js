@@ -277,6 +277,12 @@ export function buildYearRetrospectiveData(movies = [], selectedYear) {
   const worstRating = worstMovie ? Number(worstMovie.user_rating) || 0 : 0;
   const gapPoints = bestMovie && worstMovie ? Math.max(0, bestRating - worstRating) : 0;
 
+  const lowRatedMovies = ratedMovies.filter((m) => Number(m.user_rating) <= 5);
+  const lowRatedRuntimeMin = lowRatedMovies.reduce(
+    (acc, m) => acc + Math.max(0, Number(m?.runtime) || 0),
+    0
+  );
+
   const top5Avg =
     top5.length > 0
       ? top5.reduce((acc, m) => acc + (Number(m.user_rating) || 0), 0) / top5.length
@@ -308,6 +314,8 @@ export function buildYearRetrospectiveData(movies = [], selectedYear) {
       bottom5Avg,
       top5RuntimeMin,
       bottom5RuntimeMin,
+      lowRatedCount: lowRatedMovies.length,
+      lowRatedRuntimeMin,
     },
   };
 }
@@ -758,11 +766,34 @@ export function buildMonthlyReelData(movies = [], selectedYear) {
   }));
 
   let unassignedMonthCount = 0;
+  const yearUniqueMap = new Map();
   const yearTagMap = new Map();
   const yearGenreMap = new Map();
 
   (movies || []).forEach((m) => {
     if (String(m?.year_seen || '') !== String(selectedYear)) return;
+    const key = getMovieKey(m);
+
+    // Soma no balanço total do ano (sem duplicar o mesmo filme)
+    if (!yearUniqueMap.has(key)) {
+      yearUniqueMap.set(key, m);
+      const tags = Array.isArray(m?.tags) ? m.tags : [];
+      tags.forEach((raw) => {
+        const t = String(raw || '').trim();
+        if (t) yearTagMap.set(t, (yearTagMap.get(t) || 0) + 1);
+      });
+      const genres = Array.isArray(m?.genres) ? m.genres : [];
+      genres.forEach((raw) => {
+        const g = String(raw || '').trim();
+        if (g) yearGenreMap.set(g, (yearGenreMap.get(g) || 0) + 1);
+      });
+    } else {
+      const prev = yearUniqueMap.get(key);
+      if ((Number(m?.user_rating) || 0) > (Number(prev?.user_rating) || 0)) {
+        yearUniqueMap.set(key, m);
+      }
+    }
+
     const mNum = parseInt(String(m?.month_seen || ''), 10);
     if (!Number.isFinite(mNum) || mNum < 1 || mNum > 12) {
       unassignedMonthCount += 1;
@@ -770,7 +801,6 @@ export function buildMonthlyReelData(movies = [], selectedYear) {
     }
 
     const bucket = buckets[mNum - 1];
-    const key = getMovieKey(m);
     if (bucket.seenKeys.has(key)) return;
     bucket.seenKeys.add(key);
     bucket.movies.push(m);
@@ -778,17 +808,13 @@ export function buildMonthlyReelData(movies = [], selectedYear) {
     const tags = Array.isArray(m?.tags) ? m.tags : [];
     tags.forEach((raw) => {
       const t = String(raw || '').trim();
-      if (!t) return;
-      bucket.tagMap.set(t, (bucket.tagMap.get(t) || 0) + 1);
-      yearTagMap.set(t, (yearTagMap.get(t) || 0) + 1);
+      if (t) bucket.tagMap.set(t, (bucket.tagMap.get(t) || 0) + 1);
     });
 
     const genres = Array.isArray(m?.genres) ? m.genres : [];
     genres.forEach((raw) => {
       const g = String(raw || '').trim();
-      if (!g) return;
-      bucket.genreMap.set(g, (bucket.genreMap.get(g) || 0) + 1);
-      yearGenreMap.set(g, (yearGenreMap.get(g) || 0) + 1);
+      if (g) bucket.genreMap.set(g, (bucket.genreMap.get(g) || 0) + 1);
     });
   });
 
@@ -806,7 +832,7 @@ export function buildMonthlyReelData(movies = [], selectedYear) {
     const topTags = Array.from(b.tagMap.entries())
       .map(([name, count]) => ({ name, count }))
       .sort((a, c) => c.count - a.count || a.name.localeCompare(c.name, 'pt-BR'))
-      .slice(0, 4);
+      .slice(0, 6);
 
     // Em caso de empate na contagem do mês, prioriza gêneros mais característicos antes de "Drama"
     const topGenres = Array.from(b.genreMap.entries())
@@ -818,7 +844,7 @@ export function buildMonthlyReelData(movies = [], selectedYear) {
         if (aDrama !== cDrama) return aDrama - cDrama;
         return a.name.localeCompare(c.name, 'pt-BR');
       })
-      .slice(0, 4);
+      .slice(0, 6);
 
     const topTag = topTags[0]?.name || null;
     const topGenre = topGenres[0]?.name || null;
@@ -857,11 +883,19 @@ export function buildMonthlyReelData(movies = [], selectedYear) {
   const strictMonth =
     [...ratedMonthsPool].sort((a, b) => a.avgRating - b.avgRating || b.ratedCount - a.ratedCount)[0] || null;
 
-  const topYearTags = Array.from(yearTagMap.entries())
+  const uniqueYearMovies = Array.from(yearUniqueMap.values());
+  const ratedYearMovies = uniqueYearMovies.filter((m) => Number(m?.user_rating) > 0);
+  const totalRuntimeMin = uniqueYearMovies.reduce((acc, m) => acc + (Number(m?.runtime) || 0), 0);
+  const avgUserRating =
+    ratedYearMovies.length > 0
+      ? ratedYearMovies.reduce((acc, m) => acc + Number(m.user_rating), 0) / ratedYearMovies.length
+      : 0;
+
+  const allYearTags = Array.from(yearTagMap.entries())
     .map(([name, count]) => ({ name, count }))
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'pt-BR'));
 
-  const topYearGenres = Array.from(yearGenreMap.entries())
+  const allYearGenres = Array.from(yearGenreMap.entries())
     .map(([name, count]) => ({ name, count }))
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'pt-BR'));
 
@@ -870,12 +904,17 @@ export function buildMonthlyReelData(movies = [], selectedYear) {
     activeMonthsCount: activeMonths.length,
     unassignedMonthCount,
     maxMonthCount: activeMonths.reduce((mx, m) => Math.max(mx, m.count), 1),
+    totalMoviesCount: uniqueYearMovies.length,
+    totalRatedCount: ratedYearMovies.length,
+    totalRuntimeMin,
+    avgUserRating,
     marathonMonth,
     goldenMonth,
     strictMonth,
-    topYearTag: topYearTags[0] || null,
-    topYearGenre: topYearGenres[0] || null,
-    topYearGenres: topYearGenres.slice(0, 3),
+    topYearTag: allYearTags[0] || null,
+    topYearGenre: allYearGenres[0] || null,
+    allYearTags,
+    allYearGenres,
   };
 }
 
@@ -983,166 +1022,916 @@ export function resolveGenreAtmosphere(genreName) {
   };
 }
 
+function classifyPopularityBand(voteCount) {
+  const v = Number(voteCount) || 0;
+  if (v <= 0) return { key: 'unknown', label: 'Sem registros TMDB', emoji: '❔' };
+  if (v < 500) return { key: 'ultra_obscure', label: 'Ultra Obscuro', emoji: '🕳️' };
+  if (v < 3000) return { key: 'obscure', label: 'Subterrâneo / Cult', emoji: '🕯️' };
+  if (v < 15000) return { key: 'niche', label: 'Nicho Cinéfilo', emoji: '🎞️' };
+  if (v < 200000) return { key: 'common_mid', label: 'Circuito Popular', emoji: '🎬' };
+  if (v < 600000) return { key: 'popular', label: 'Grande Público', emoji: '🍿' };
+  return { key: 'blockbuster', label: 'Colosso Blockbuster', emoji: '🌋' };
+}
+
+function parseOptionalMetric(raw, { allowZero = false } = {}) {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw === 'string' && raw.trim() === '') return null;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return null;
+  if (allowZero ? n < 0 : n <= 0) return null;
+  return n;
+}
+
 /**
- * Agrupa os meses ativos do ano em 2 a 4 "Capítulos da Sua Mente" conforme mudança de gênero dominante (Opção 3).
+ * Ato III: Você vs. Os Críticos & Popularidade (IMDb, Metacritic, Rotten Tomatoes, Vote Count).
  */
-export function buildNarrativeChaptersData(reelData) {
-  const active = (reelData?.months || []).filter((m) => m.count > 0);
-  if (active.length === 0) return [];
+export function buildCriticsClashData(movies, selectedYear) {
+  const targetYear = Number(selectedYear);
+  const yearMovies = (movies || []).filter((m) => Number(m.year_seen) === targetYear);
 
-  // Divide em 2 a 4 arcos temporais naturais (respeitando grupos de gêneros consecutivos quando possível)
-  const targetChapters = active.length <= 2 ? active.length : active.length <= 5 ? 2 : active.length <= 9 ? 3 : 4;
-  const groups = [];
-  const chunkSize = Math.ceil(active.length / targetChapters);
-
-  for (let i = 0; i < active.length; i += chunkSize) {
-    groups.push(active.slice(i, i + chunkSize));
+  // Deduplica filmes assistidos mais de uma vez no mesmo ano, mantendo a maior nota pessoal
+  const dedupMap = new Map();
+  for (const m of yearMovies) {
+    const key = getMovieKey(m);
+    const existing = dedupMap.get(key);
+    const currRating = Number(m.user_rating) || 0;
+    const prevRating = existing ? Number(existing.user_rating) || 0 : -1;
+    if (!existing || currRating > prevRating) {
+      dedupMap.set(key, m);
+    }
   }
 
-  const chapterPrefixes = ['Prólogo', 'A Virada', 'O Clímax', 'Epílogo'];
+  const deduped = Array.from(dedupMap.values());
+  const ratedRaw = deduped.filter((m) => Number(m.user_rating) > 0);
 
-  return groups.map((slice, idx) => {
-    const movies = slice.flatMap((m) => m.movies);
-    const rated = movies.filter((m) => Number(m?.user_rating) > 0);
-    const avgRating =
-      rated.length > 0
-        ? rated.reduce((acc, m) => acc + Number(m.user_rating), 0) / rated.length
-        : 0;
-    const runtimeMin = movies.reduce((acc, m) => acc + (Number(m?.runtime) || 0), 0);
+  const entries = ratedRaw.map((m) => {
+    const key = getMovieKey(m);
+    const user10 = Number(m.user_rating);
+    const user100 = user10 * 10;
 
-    const genreCount = new Map();
-    movies.forEach((m) => {
-      (Array.isArray(m?.genres) ? m.genres : []).forEach((raw) => {
-        const g = String(raw || '').trim();
-        if (g) genreCount.set(g, (genreCount.get(g) || 0) + 1);
-      });
-    });
+    const rawImdb = parseOptionalMetric(m.imdb_rating, { allowZero: false });
+    const rawMeta = parseOptionalMetric(m.metacritic_score, { allowZero: false });
+    const rawRotten = parseOptionalMetric(m.rotten_tomatoes_score, { allowZero: true });
 
-    const topGenres = Array.from(genreCount.entries())
-      .map(([name, count]) => ({ name, count }))
-      .sort((a, b) => {
-        if (b.count !== a.count) return b.count - a.count;
-        const aD = stripAccentsLower(a.name) === 'drama' ? 1 : 0;
-        const bD = stripAccentsLower(b.name) === 'drama' ? 1 : 0;
-        if (aD !== bD) return aD - bD;
-        return a.name.localeCompare(b.name, 'pt-BR');
-      })
-      .slice(0, 3);
+    const imdb100 = rawImdb !== null ? Math.min(100, rawImdb * 10) : null;
+    const meta100 = rawMeta !== null ? Math.min(100, rawMeta) : null;
+    const rotten100 = rawRotten !== null ? Math.min(100, rawRotten) : null;
 
-    const leadGenre =
-      topGenres[0] &&
-      stripAccentsLower(topGenres[0].name) === 'drama' &&
-      topGenres[1] &&
-      topGenres[1].count >= Math.max(1, topGenres[0].count - 1)
-        ? topGenres[1].name
-        : topGenres[0]?.name || 'Cinema';
+    const criticScores = [imdb100, meta100, rotten100].filter((v) => v !== null);
+    const criticAvg100 =
+      criticScores.length > 0
+        ? criticScores.reduce((acc, v) => acc + v, 0) / criticScores.length
+        : null;
+    const criticAvg10 = criticAvg100 !== null ? criticAvg100 / 10 : null;
+    const gap100 = criticAvg100 !== null ? user100 - criticAvg100 : null;
+    const absGap100 = gap100 !== null ? Math.abs(gap100) : null;
 
-    const atmo = resolveGenreAtmosphere(leadGenre);
-    const sortedMovies = [...movies].sort(
-      (a, b) => (Number(b.user_rating) || 0) - (Number(a.user_rating) || 0)
-    );
-    const heroMovie = sortedMovies[0] || null;
-    const startMonth = slice[0];
-    const endMonth = slice[slice.length - 1];
-    const spanLabel =
-      startMonth.month === endMonth.month
-        ? startMonth.fullName
-        : `${startMonth.shortName} – ${endMonth.shortName}`;
+    let quadrant = null;
+    if (criticAvg100 !== null) {
+      if (user100 >= 70 && criticAvg100 >= 70) quadrant = 'gold_consensus';
+      else if (user100 >= 70 && criticAvg100 < 70) quadrant = 'diamond';
+      else if (user100 < 70 && criticAvg100 >= 70) quadrant = 'rebel';
+      else quadrant = 'tragedy';
+    }
 
-    const arcTitle = chapterPrefixes[idx] || `Capítulo ${idx + 1}`;
+    const voteCount = Math.max(0, Number(m.vote_count) || 0);
 
     return {
-      id: `chap_${idx + 1}`,
-      number: idx + 1,
-      roman: ['I', 'II', 'III', 'IV'][idx] || String(idx + 1),
-      arcTitle,
-      chapterTitle: `${arcTitle}: Era de ${leadGenre}`,
-      spanLabel,
-      leadGenre,
-      topGenres,
-      atmo,
-      movies: sortedMovies,
-      collagePosters: sortedMovies.slice(0, 3),
-      heroMovie,
-      count: movies.length,
-      avgRating,
-      runtimeMin,
+      key,
+      movie: m,
+      title: m.title || m.original_title || 'Sem título',
+      originalTitle: m.original_title || '',
+      releaseYear: m.release_year || '',
+      monthSeen: Number(m.month_seen) || null,
+      posterUrl: toWallPosterUrl(m.poster_url, true),
+      thumbUrl: toWallPosterUrl(m.poster_url, false),
+      user10,
+      user100,
+      imdb10: rawImdb,
+      imdb100,
+      meta100,
+      rotten100,
+      criticScoresCount: criticScores.length,
+      criticAvg100,
+      criticAvg10,
+      gap100,
+      absGap100,
+      voteCount,
+      popularityBand: classifyPopularityBand(voteCount),
+      quadrant,
     };
   });
+
+  const withCritics = entries.filter((e) => e.criticAvg100 !== null);
+  const withImdb = entries.filter((e) => e.imdb100 !== null);
+  const withMeta = entries.filter((e) => e.meta100 !== null);
+  const withRotten = entries.filter((e) => e.rotten100 !== null);
+  const withVotes = entries.filter((e) => e.voteCount > 0);
+
+  const avgOf = (list, getter) =>
+    list.length > 0 ? list.reduce((acc, item) => acc + getter(item), 0) / list.length : null;
+
+  const avgUser100 = avgOf(entries, (e) => e.user100);
+  const avgUser10 = avgUser100 !== null ? avgUser100 / 10 : null;
+  const avgCriticAll100 = avgOf(withCritics, (e) => e.criticAvg100);
+  const avgUserPaired100 = avgOf(withCritics, (e) => e.user100);
+  const avgGapYear =
+    avgUserPaired100 !== null && avgCriticAll100 !== null ? avgUserPaired100 - avgCriticAll100 : null;
+
+  const avgImdb100 = avgOf(withImdb, (e) => e.imdb100);
+  const avgMeta100 = avgOf(withMeta, (e) => e.meta100);
+  const avgRotten100 = avgOf(withRotten, (e) => e.rotten100);
+
+  // Diferença pareada em relação a cada juiz (só nos filmes em que ambos têm nota)
+  const buildExternalJudge = (id, label, shortLabel, emoji, accentHex, ringClass, list, field) => {
+    const avgScore100 = avgOf(list, (e) => e[field]);
+    const userOnSame100 = avgOf(list, (e) => e.user100);
+    const pairedDiff =
+      avgScore100 !== null && userOnSame100 !== null ? userOnSame100 - avgScore100 : null;
+    const meanAbsDiff =
+      list.length > 0
+        ? list.reduce((acc, e) => acc + Math.abs(e.user100 - e[field]), 0) / list.length
+        : null;
+    return {
+      id,
+      label,
+      shortLabel,
+      emoji,
+      accentHex,
+      ringClass,
+      count: list.length,
+      avgScore100,
+      userOnSame100,
+      pairedDiff,
+      meanAbsDiff,
+    };
+  };
+
+  const judges = [
+    {
+      id: 'user',
+      label: 'Você (Sala Escura)',
+      shortLabel: 'Você',
+      emoji: '🎭',
+      accentHex: '#fbbf24',
+      ringClass: 'border-amber-400/50 bg-amber-500/15 text-amber-200',
+      count: entries.length,
+      avgScore100: avgUser100,
+      userOnSame100: avgUser100,
+      pairedDiff: 0,
+      meanAbsDiff: 0,
+    },
+    buildExternalJudge(
+      'imdb',
+      'IMDb (Voto Popular)',
+      'IMDb',
+      '⭐',
+      '#facc15',
+      'border-yellow-400/45 bg-yellow-500/10 text-yellow-200',
+      withImdb,
+      'imdb100'
+    ),
+    buildExternalJudge(
+      'metacritic',
+      'Metacritic (Crítica Pesada)',
+      'Metacritic',
+      '🎯',
+      '#10b981',
+      'border-emerald-400/45 bg-emerald-500/10 text-emerald-200',
+      withMeta,
+      'meta100'
+    ),
+    buildExternalJudge(
+      'rotten',
+      'Rotten Tomatoes',
+      'Rotten',
+      '🍅',
+      '#f43f5e',
+      'border-rose-400/45 bg-rose-500/10 text-rose-200',
+      withRotten,
+      'rotten100'
+    ),
+  ];
+
+  const activeJudges = judges.filter((j) => j.avgScore100 !== null);
+  const externalJudges = judges.filter((j) => j.id !== 'user' && j.meanAbsDiff !== null);
+
+  const soulmateJudge =
+    externalJudges.length > 0
+      ? [...externalJudges].sort((a, b) => a.meanAbsDiff - b.meanAbsDiff)[0]
+      : null;
+
+  const strictestJudge =
+    activeJudges.length > 0
+      ? [...activeJudges].sort((a, b) => a.avgScore100 - b.avgScore100)[0]
+      : null;
+
+  const mostGenerousJudge =
+    activeJudges.length > 0
+      ? [...activeJudges].sort((a, b) => b.avgScore100 - a.avgScore100)[0]
+      : null;
+
+  // Destaques de choque Você x Crítica
+  const sortedByGapDesc = [...withCritics].sort((a, b) => b.gap100 - a.gap100);
+  const diamondInRough = sortedByGapDesc[0] || null;
+
+  const sortedByGapAsc = [...withCritics].sort((a, b) => a.gap100 - b.gap100);
+  const emperorNoClothes =
+    sortedByGapAsc.find((e) => e.key !== diamondInRough?.key) || sortedByGapAsc[0] || null;
+
+  const sortedByAbsGap = [...withCritics].sort((a, b) => a.absGap100 - b.absGap100);
+  const closestAgreement = sortedByAbsGap[0] || null;
+
+  // Popularidade: Relíquia Subterrânea & Colosso Popular
+  const likedWithVotes = withVotes.filter((e) => e.user10 >= 6.0);
+  const obscurePool = likedWithVotes.length > 0 ? likedWithVotes : withVotes;
+  const mostObscureGem =
+    obscurePool.length > 0
+      ? [...obscurePool].sort((a, b) => a.voteCount - b.voteCount)[0]
+      : null;
+
+  const sortedByVotesDesc = [...withVotes].sort((a, b) => b.voteCount - a.voteCount);
+  const mostPopularColossus =
+    sortedByVotesDesc.find((e) => e.key !== mostObscureGem?.key) || sortedByVotesDesc[0] || null;
+
+  const sortedVotesNum = withVotes.map((e) => e.voteCount).sort((a, b) => a - b);
+  const medianVoteCount =
+    sortedVotesNum.length > 0 ? sortedVotesNum[Math.floor(sortedVotesNum.length / 2)] : 0;
+  const obscureCount = withVotes.filter((e) => e.voteCount < 15000).length;
+
+  // Arquétipo pessoal diante da crítica
+  let archetype = {
+    title: 'Observador Misterioso',
+    emoji: '🎞️',
+    badge: 'Sem dados críticos suficientes',
+    description: 'Adicione avaliações externas (IMDb, Metacritic ou Rotten) para calcular seu choque com a crítica.',
+    accentClass: 'text-zinc-200 border-zinc-600/40 bg-zinc-800/40',
+  };
+
+  if (avgGapYear !== null) {
+    if (avgGapYear <= -10) {
+      archetype = {
+        title: 'Lâmina da Crítica',
+        emoji: '🗡️',
+        badge: `${avgGapYear.toFixed(1)} pts abaixo do consenso`,
+        description: 'Você cobra mais caro que qualquer júri: sua régua derruba hype sem piedade.',
+        accentClass: 'text-rose-200 border-rose-400/45 bg-rose-500/15',
+      };
+    } else if (avgGapYear < -3.5) {
+      archetype = {
+        title: 'Olhar Criterioso',
+        emoji: '🧐',
+        badge: `${avgGapYear.toFixed(1)} pts abaixo do consenso`,
+        description: 'Mais rigoroso que a média dos críticos — elogio seu vale ouro pesado.',
+        accentClass: 'text-orange-200 border-orange-400/45 bg-orange-500/15',
+      };
+    } else if (avgGapYear <= 3.5) {
+      archetype = {
+        title: 'Termômetro de Precisão',
+        emoji: '⚖️',
+        badge: `${avgGapYear >= 0 ? '+' : ''}${avgGapYear.toFixed(1)} pts do consenso`,
+        description: 'Seu faro acompanha o pulso da crítica mundial, mas sem perder voz própria.',
+        accentClass: 'text-emerald-200 border-emerald-400/45 bg-emerald-500/15',
+      };
+    } else if (avgGapYear < 10) {
+      archetype = {
+        title: 'Coração Cinéfilo',
+        emoji: '❤️‍🔥',
+        badge: `+${avgGapYear.toFixed(1)} pts acima do consenso`,
+        description: 'Você enxerga alma, diversão e brilho onde os críticos foram burocráticos.',
+        accentClass: 'text-amber-200 border-amber-400/45 bg-amber-500/15',
+      };
+    } else {
+      archetype = {
+        title: 'Alquimista de Diamantes',
+        emoji: '💎',
+        badge: `+${avgGapYear.toFixed(1)} pts acima do consenso`,
+        description: 'Você resgata obras subestimadas da lama e transforma filmes esnobados em tesouros.',
+        accentClass: 'text-cyan-200 border-cyan-400/45 bg-cyan-500/15',
+      };
+    }
+  }
+
+  let popularityTag = 'Circuito Misto';
+  if (withVotes.length > 0) {
+    if (medianVoteCount < 15000) popularityTag = 'Explorador Underground';
+    else if (medianVoteCount > 200000) popularityTag = 'Radar de Blockbusters';
+  }
+
+  const quadrantCounts = {
+    gold_consensus: withCritics.filter((e) => e.quadrant === 'gold_consensus').length,
+    diamond: withCritics.filter((e) => e.quadrant === 'diamond').length,
+    rebel: withCritics.filter((e) => e.quadrant === 'rebel').length,
+    tragedy: withCritics.filter((e) => e.quadrant === 'tragedy').length,
+  };
+
+  // Pool curado para duelos e juízes por filme específico
+  const spotlightCandidates = [
+    diamondInRough && { id: 'diamond', tag: '💎 Diamante na Lama', entry: diamondInRough },
+    emperorNoClothes && { id: 'emperor', tag: '👑 O Rei Está Nu', entry: emperorNoClothes },
+    closestAgreement && { id: 'sync', tag: '🎯 Sintonia Máxima', entry: closestAgreement },
+    mostObscureGem && { id: 'obscure', tag: '🕳️ Relíquia Subterrânea', entry: mostObscureGem },
+    mostPopularColossus && { id: 'colossus', tag: '🌋 Colosso Popular', entry: mostPopularColossus },
+  ].filter(Boolean);
+
+  // Deduplica mantendo a primeira função mais marcante de cada filme no pool de duelos
+  const seenSpotlight = new Set();
+  const spotlightList = [];
+  for (const item of spotlightCandidates) {
+    if (!seenSpotlight.has(item.entry.key)) {
+      seenSpotlight.add(item.entry.key);
+      spotlightList.push(item);
+    }
+  }
+
+  return {
+    selectedYear: targetYear,
+    totalYearMovies: deduped.length,
+    ratedCount: entries.length,
+    withCriticsCount: withCritics.length,
+    withVotesCount: withVotes.length,
+    entries,
+    radarPoints: withCritics,
+    quadrantCounts,
+    averages: {
+      user10: avgUser10,
+      user100: avgUser100,
+      criticAll100: avgCriticAll100,
+      userPaired100: avgUserPaired100,
+      gapYear: avgGapYear,
+      imdb100: avgImdb100,
+      meta100: avgMeta100,
+      rotten100: avgRotten100,
+      medianVoteCount,
+      obscureCount,
+    },
+    judges,
+    soulmateJudge,
+    strictestJudge,
+    mostGenerousJudge,
+    archetype,
+    popularityTag,
+    highlights: {
+      diamondInRough,
+      emperorNoClothes,
+      closestAgreement,
+      mostObscureGem,
+      mostPopularColossus,
+    },
+    spotlightList,
+  };
+}
+
+function toCleanList(val) {
+  if (Array.isArray(val)) {
+    return val.map((x) => String(x || '').trim()).filter(Boolean);
+  }
+  if (typeof val === 'string') {
+    return val
+      .split(',')
+      .map((x) => x.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
+function buildFrequencyRanking(moviesList, extractor) {
+  const map = new Map();
+  for (const m of moviesList) {
+    const items = extractor(m);
+    const uniquePerMovie = new Set(items);
+    for (const label of uniquePerMovie) {
+      if (!label) continue;
+      if (!map.has(label)) {
+        map.set(label, { name: label, count: 0, ratingSum: 0, ratedCount: 0, movies: [] });
+      }
+      const bucket = map.get(label);
+      bucket.count += 1;
+      bucket.movies.push(m);
+      const r = Number(m.user_rating);
+      if (r > 0) {
+        bucket.ratingSum += r;
+        bucket.ratedCount += 1;
+      }
+    }
+  }
+
+  return Array.from(map.values())
+    .map((b) => ({
+      name: b.name,
+      count: b.count,
+      avgRating: b.ratedCount > 0 ? b.ratingSum / b.ratedCount : 0,
+      movies: [...b.movies].sort(
+        (a, b2) => Number(b2.user_rating || 0) - Number(a.user_rating || 0)
+      ),
+    }))
+    .sort((a, b) => b.count - a.count || b.avgRating - a.avgRating || a.name.localeCompare(b.name));
+}
+
+export function isUsaCountryName(name) {
+  const n = stripAccentsLower(name);
+  return (
+    n === 'estados unidos' ||
+    n === 'united states' ||
+    n === 'united states of america' ||
+    n === 'usa' ||
+    n === 'eua'
+  );
+}
+
+function resolveImdbVotes(m) {
+  const vc = Number(m?.vote_count);
+  if (Number.isFinite(vc) && vc > 0) return vc;
+  const rawStr = m?.raw_api_data?.omdb?.imdbVotes;
+  if (rawStr && rawStr !== 'N/A') {
+    const parsed = parseInt(String(rawStr).replace(/,/g, ''), 10);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return 0;
 }
 
 /**
- * Monta os dados da "Guerra dos Gêneros" do ano (Opção 4).
+ * Ato IV: Passaporte (país único via Desafio 195), Diretores, Roteiristas, Estúdios, Décadas, Plataformas, Áudio & Relíquias.
  */
-export function buildGenreWarData(movies = [], selectedYear) {
-  const byMovie = new Map();
-  (movies || []).forEach((m) => {
-    if (String(m?.year_seen || '') !== String(selectedYear)) return;
+export function buildYearDnaData(movies, selectedYear, worldOriginMap = {}) {
+  const targetYear = Number(selectedYear);
+  const yearMovies = (movies || []).filter((m) => Number(m.year_seen) === targetYear);
+
+  // Deduplica filmes assistidos mais de uma vez no mesmo ano, guardando contagem de sessões
+  const dedupMap = new Map();
+  const sessionCounts = new Map();
+  for (const m of yearMovies) {
     const key = getMovieKey(m);
-    const prev = byMovie.get(key);
-    const curRating = Number(m?.user_rating) || 0;
-    const prevRating = Number(prev?.user_rating) || 0;
-    if (!prev || curRating > prevRating) {
-      byMovie.set(key, m);
+    sessionCounts.set(key, (sessionCounts.get(key) || 0) + 1);
+    const existing = dedupMap.get(key);
+    const currRating = Number(m.user_rating) || 0;
+    const prevRating = existing ? Number(existing.user_rating) || 0 : -1;
+    if (!existing || currRating > prevRating) {
+      dedupMap.set(key, m);
     }
-  });
+  }
 
-  const genreMap = new Map();
-  Array.from(byMovie.values()).forEach((m) => {
-    const genres = Array.isArray(m?.genres) ? m.genres : [];
-    genres.forEach((raw) => {
-      const name = String(raw || '').trim();
-      if (!name) return;
-      if (!genreMap.has(name)) {
-        genreMap.set(name, { name, movies: [] });
+  const deduped = Array.from(dedupMap.values());
+  const totalMovies = deduped.length;
+  const rated = deduped.filter((m) => Number(m.user_rating) > 0);
+  const avgUserRating =
+    rated.length > 0
+      ? rated.reduce((acc, m) => acc + Number(m.user_rating), 0) / rated.length
+      : 0;
+  const totalRuntimeMin = deduped.reduce((acc, m) => acc + Math.max(0, Number(m.runtime) || 0), 0);
+
+  // Diretores, Roteiristas, Estúdios, Gêneros & País Único por filme (Desafio 195)
+  const directors = buildFrequencyRanking(deduped, (m) => toCleanList(m.directors));
+  const writers = buildFrequencyRanking(deduped, (m) => toCleanList(m.writers));
+  const studios = buildFrequencyRanking(deduped, (m) => toCleanList(m.studios));
+  const genres = buildFrequencyRanking(deduped, (m) => toCleanList(m.genres));
+  const originIsoHints = new Map();
+  const countriesRaw = buildFrequencyRanking(deduped, (m) => {
+    const mapped = m?.movie_id != null ? worldOriginMap[String(m.movie_id)] : null;
+    if (mapped?.name) {
+      if (mapped.iso && !originIsoHints.has(mapped.name)) {
+        originIsoHints.set(mapped.name, mapped.iso);
       }
-      genreMap.get(name).movies.push(m);
-    });
+      return [mapped.name];
+    }
+    // Fallback local sem inflar co-produções: só conta se o filme tiver 1 país único
+    const list = toCleanList(m.countries);
+    return list.length === 1 ? [list[0]] : [];
   });
+  const countries = countriesRaw.map((c) => ({
+    ...c,
+    iso: originIsoHints.get(c.name) || null,
+  }));
+  const topCountry = countries[0] || null;
+  const topCountryIsUsa = Boolean(topCountry && isUsaCountryName(topCountry.name));
+  const nonUsaCountries = countries.filter((c) => !isUsaCountryName(c.name));
+  const passportChampionCountry =
+    topCountryIsUsa ? countries[1] || topCountry : nonUsaCountries[0] || topCountry;
 
-  const allGenres = Array.from(genreMap.values())
-    .map((entry) => {
-      const sorted = [...entry.movies].sort(
-        (a, b) => (Number(b.user_rating) || 0) - (Number(a.user_rating) || 0)
+  // Décadas de lançamento
+  const decadeMap = new Map();
+  for (const m of deduped) {
+    const ry = Number(m.release_year);
+    if (!ry || ry < 1880) continue;
+    const decadeNum = Math.floor(ry / 10) * 10;
+    if (!decadeMap.has(decadeNum)) {
+      decadeMap.set(decadeNum, {
+        decadeNum,
+        label: `${decadeNum}s`,
+        count: 0,
+        ratingSum: 0,
+        ratedCount: 0,
+        movies: [],
+      });
+    }
+    const bucket = decadeMap.get(decadeNum);
+    bucket.count += 1;
+    bucket.movies.push(m);
+    const r = Number(m.user_rating);
+    if (r > 0) {
+      bucket.ratingSum += r;
+      bucket.ratedCount += 1;
+    }
+  }
+
+  const decades = Array.from(decadeMap.values())
+    .map((d) => {
+      const sorted = [...d.movies].sort(
+        (a, b) => Number(b.user_rating || 0) - Number(a.user_rating || 0)
       );
-      const rated = sorted.filter((m) => Number(m?.user_rating) > 0);
-      const avgRating =
-        rated.length > 0
-          ? rated.reduce((acc, m) => acc + Number(m.user_rating), 0) / rated.length
-          : 0;
-      const runtimeMin = sorted.reduce((acc, m) => acc + (Number(m?.runtime) || 0), 0);
       return {
-        name: entry.name,
+        decadeNum: d.decadeNum,
+        label: d.label,
+        count: d.count,
+        avgRating: d.ratedCount > 0 ? d.ratingSum / d.ratedCount : 0,
+        bestMovie: sorted[0] || null,
         movies: sorted,
-        count: sorted.length,
-        ratedCount: rated.length,
-        avgRating,
-        runtimeMin,
-        bestMovie: rated[0] || sorted[0] || null,
-        worstMovie: rated.length >= 2 ? rated[rated.length - 1] : null,
-        atmo: resolveGenreAtmosphere(entry.name),
       };
     })
-    .sort((a, b) => b.count - a.count || b.avgRating - a.avgRating);
+    .sort((a, b) => a.decadeNum - b.decadeNum);
 
-  const kingOfVolume = allGenres[0] || null;
+  const favoriteDecade =
+    decades.length > 0
+      ? [...decades].sort((a, b) => b.count - a.count || b.avgRating - a.avgRating)[0]
+      : null;
 
-  // Para médias (Queridinho vs Traidor), prioriza gêneros com >= 2 filmes avaliados
-  const multiRated = allGenres.filter((g) => g.ratedCount >= 2);
-  const ratedPool = multiRated.length >= 2 ? multiRated : allGenres.filter((g) => g.ratedCount >= 1);
+  // Plataformas
+  const platformsRaw = buildFrequencyRanking(deduped, (m) =>
+    m.platform && String(m.platform).trim() ? [String(m.platform).trim()] : []
+  );
+  const platforms = platformsRaw.map((p) => ({
+    ...p,
+    pct: totalMovies > 0 ? Math.round((p.count / totalMovies) * 100) : 0,
+  }));
 
-  const hiddenDarling =
-    [...ratedPool].sort((a, b) => b.avgRating - a.avgRating || b.count - a.count)[0] || null;
-  const traitorCandidates = ratedPool.filter((g) => g.name !== hiddenDarling?.name);
-  const traitorPool = traitorCandidates.length > 0 ? traitorCandidates : ratedPool;
-  const traitorGenre =
-    [...traitorPool].sort((a, b) => a.avgRating - b.avgRating || b.count - a.count)[0] || null;
+  // Filmes assistidos no Cinema e em Blu-ray (destaque criativo no final do Ato IV)
+  const sortByRatingThenTitle = (a, b) =>
+    Number(b.user_rating || 0) - Number(a.user_rating || 0) ||
+    String(a.title || '').localeCompare(String(b.title || ''), 'pt-BR');
+
+  const cinemaMovies = deduped
+    .filter((m) => {
+      const p = stripAccentsLower(m.platform || '');
+      return /cinema|imax|telona|sala de cinema/.test(p);
+    })
+    .sort(sortByRatingThenTitle);
+
+  const blurayMovies = deduped
+    .filter((m) => {
+      const compact = stripAccentsLower(m.platform || '').replace(/[^a-z0-9]/g, '');
+      return compact.includes('bluray');
+    })
+    .sort(sortByRatingThenTitle);
+
+  // Áudio (Dublado vs Legendado vs Outros + nota média em cada modo)
+  let dubbedCount = 0;
+  let dubbedSum = 0;
+  let dubbedRated = 0;
+  let subtitledCount = 0;
+  let subtitledSum = 0;
+  let subtitledRated = 0;
+  let otherAudioCount = 0;
+  for (const m of deduped) {
+    const audio = stripAccentsLower(m.audio_type || '');
+    if (!audio) continue;
+    const r = Number(m.user_rating);
+    if (audio.includes('dubl')) {
+      dubbedCount += 1;
+      if (r > 0) {
+        dubbedSum += r;
+        dubbedRated += 1;
+      }
+    } else if (audio.includes('legen')) {
+      subtitledCount += 1;
+      if (r > 0) {
+        subtitledSum += r;
+        subtitledRated += 1;
+      }
+    } else {
+      otherAudioCount += 1;
+    }
+  }
+  const audioTagged = dubbedCount + subtitledCount + otherAudioCount;
+
+  // Relíquias e Recordes do Ano
+  const withYear = deduped
+    .filter((m) => Number(m.release_year) > 1880)
+    .sort(
+      (a, b) =>
+        Number(a.release_year) - Number(b.release_year) ||
+        Number(b.user_rating || 0) - Number(a.user_rating || 0)
+    );
+  const oldestMovie = withYear[0] || null;
+  const newestMovie =
+    withYear.length > 0
+      ? [...withYear].sort(
+          (a, b) =>
+            Number(b.release_year) - Number(a.release_year) ||
+            Number(b.user_rating || 0) - Number(a.user_rating || 0)
+        )[0]
+      : null;
+  const spanYears =
+    oldestMovie && newestMovie
+      ? Number(newestMovie.release_year) - Number(oldestMovie.release_year)
+      : 0;
+
+  const withRuntime = deduped
+    .filter((m) => Number(m.runtime) > 0)
+    .sort(
+      (a, b) =>
+        Number(b.runtime) - Number(a.runtime) ||
+        Number(b.user_rating || 0) - Number(a.user_rating || 0)
+    );
+  const longestMovie = withRuntime[0] || null;
+  const shortestMovie =
+    withRuntime.length > 0
+      ? [...withRuntime].sort(
+          (a, b) =>
+            Number(a.runtime) - Number(b.runtime) ||
+            Number(b.user_rating || 0) - Number(a.user_rating || 0)
+        )[0]
+      : null;
+
+  const withVotes = deduped
+    .map((m) => ({ movie: m, votes: resolveImdbVotes(m) }))
+    .filter((item) => item.votes > 0)
+    .sort(
+      (a, b) =>
+        a.votes - b.votes ||
+        Number(b.movie.user_rating || 0) - Number(a.movie.user_rating || 0)
+    );
+  const leastVotedEntry = withVotes[0] || null;
+  const mostVotedEntry =
+    withVotes.length > 0
+      ? [...withVotes].sort(
+          (a, b) =>
+            b.votes - a.votes ||
+            Number(b.movie.user_rating || 0) - Number(a.movie.user_rating || 0)
+        )[0]
+      : null;
+  const rarestMovie = leastVotedEntry?.movie || null;
+  const blockbusterMovie = mostVotedEntry?.movie || null;
+
+  // Filme mais re-assistido no próprio ano (se houver 2+ sessões no mesmo ano)
+  const rewatchedEntry =
+    deduped
+      .map((m) => ({ movie: m, sessions: sessionCounts.get(getMovieKey(m)) || 1 }))
+      .filter((item) => item.sessions > 1)
+      .sort(
+        (a, b) =>
+          b.sessions - a.sessions ||
+          Number(b.movie.user_rating || 0) - Number(a.movie.user_rating || 0)
+      )[0] || null;
+
+  // Filme mais complexo (maior soma de gêneros + tags combinados)
+  const mostComplexEntry =
+    deduped
+      .map((m) => {
+        const gCount = toCleanList(m.genres).length;
+        const tCount = toCleanList(m.tags).length;
+        return { movie: m, gCount, tCount, score: gCount + tCount };
+      })
+      .filter((item) => item.score > 0)
+      .sort(
+        (a, b) =>
+          b.score - a.score ||
+          Number(b.movie.user_rating || 0) - Number(a.movie.user_rating || 0)
+      )[0] || null;
+
+  // Filme fora da bolha com maior nota do público IMDb que não seja repetido facilmente
+  const highestImdbEntry =
+    deduped
+      .filter((m) => Number(m.imdb_rating) > 0)
+      .sort(
+        (a, b) =>
+          Number(b.imdb_rating) - Number(a.imdb_rating) ||
+          Number(b.user_rating || 0) - Number(a.user_rating || 0)
+      )[0] || null;
+
+  const withOscar = deduped
+    .filter((m) => Number(m.oscar_wins) > 0 || Number(m.oscar_nominations) > 0)
+    .sort(
+      (a, b) =>
+        Number(b.oscar_wins || 0) - Number(a.oscar_wins || 0) ||
+        Number(b.oscar_nominations || 0) - Number(a.oscar_nominations || 0) ||
+        Number(b.user_rating || 0) - Number(a.user_rating || 0)
+    );
+  const oscarKingMovie = withOscar[0] || null;
+
+  const totalOscarWinsSeen = deduped.reduce(
+    (acc, m) => acc + Math.max(0, Number(m.oscar_wins) || 0),
+    0
+  );
+
+  // Relíquias em lista ordenada para vitrines/envelopes
+  const relics = [
+    oldestMovie && {
+      id: 'oldest',
+      emoji: '🏺',
+      badge: 'Relíquia do Tempo',
+      title: 'Mais Antigo do Ano',
+      statLabel: `Ano ${oldestMovie.release_year}`,
+      detail: `${targetYear - Number(oldestMovie.release_year)} anos antes desta sessão`,
+      accentClass: 'border-amber-400/50 bg-amber-500/15 text-amber-200',
+      movie: oldestMovie,
+    },
+    longestMovie && {
+      id: 'longest',
+      emoji: '⏳',
+      badge: 'Épico de Resistência',
+      title: 'Maior Maratona',
+      statLabel: `${longestMovie.runtime} min`,
+      detail: `Nota pessoal ${Number(longestMovie.user_rating || 0).toFixed(2)}`,
+      accentClass: 'border-purple-400/50 bg-purple-500/15 text-purple-200',
+      movie: longestMovie,
+    },
+    shortestMovie && {
+      id: 'shortest',
+      emoji: '⚡',
+      badge: 'Tiro Curto',
+      title: 'Sessão Mais Rápida',
+      statLabel: `${shortestMovie.runtime} min`,
+      detail: `Direto ao ponto (${shortestMovie.release_year || '?'})`,
+      accentClass: 'border-sky-400/50 bg-sky-500/15 text-sky-200',
+      movie: shortestMovie,
+    },
+    rarestMovie && {
+      id: 'rarest',
+      emoji: '🕳️',
+      badge: 'Joia Subterrânea',
+      title: 'Mais Raro (Menos Votos)',
+      statLabel: `${Number(rarestMovie.vote_count).toLocaleString('pt-BR')} votos`,
+      detail: 'Garimpado fora do radar comum',
+      accentClass: 'border-cyan-400/50 bg-cyan-500/15 text-cyan-200',
+      movie: rarestMovie,
+    },
+    blockbusterMovie && {
+      id: 'blockbuster',
+      emoji: '🌋',
+      badge: 'Colosso de Público',
+      title: 'Mais Popular (TMDB)',
+      statLabel: `${Number(blockbusterMovie.vote_count).toLocaleString('pt-BR')} votos`,
+      detail: `Nota ${Number(blockbusterMovie.user_rating || 0).toFixed(2)}`,
+      accentClass: 'border-orange-400/50 bg-orange-500/15 text-orange-200',
+      movie: blockbusterMovie,
+    },
+    oscarKingMovie && {
+      id: 'oscar',
+      emoji: '🏆',
+      badge: 'Realeza da Academia',
+      title: 'Mais Oscarizado',
+      statLabel:
+        Number(oscarKingMovie.oscar_wins) > 0
+          ? `${oscarKingMovie.oscar_wins} ${Number(oscarKingMovie.oscar_wins) === 1 ? 'Oscar' : 'Oscars'}`
+          : `${oscarKingMovie.oscar_nominations} indicações`,
+      detail:
+        Number(oscarKingMovie.oscar_wins) > 0
+          ? `${oscarKingMovie.oscar_nominations || oscarKingMovie.oscar_wins} indicações oficiais`
+          : 'Destaque nas votações da Academia',
+      accentClass: 'border-yellow-400/50 bg-yellow-500/15 text-yellow-200',
+      movie: oscarKingMovie,
+    },
+    newestMovie &&
+      (!oldestMovie || getMovieKey(newestMovie) !== getMovieKey(oldestMovie)) && {
+        id: 'newest',
+        emoji: '🚀',
+        badge: 'Estreia Recente',
+        title: 'Mais Novo Assistido',
+        statLabel: `Ano ${newestMovie.release_year}`,
+        detail: `Salto de ${spanYears} anos do mais antigo ao mais novo`,
+        accentClass: 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200',
+        movie: newestMovie,
+      },
+  ]
+    .filter(Boolean)
+    .slice(0, 6);
+
+  // Título / Passaporte do Cinéfilo no Ano
+  const pre1990Count = deduped.filter(
+    (m) => Number(m.release_year) > 1880 && Number(m.release_year) < 1990
+  ).length;
+  const classicPct = totalMovies > 0 ? Math.round((pre1990Count / totalMovies) * 100) : 0;
+
+  let passportTitle = {
+    emoji: '🎞️',
+    title: 'Curador Eclético da Temporada',
+    subtitle: 'Equilíbrio entre épocas, territórios e novas descobertas.',
+  };
+  if (countries.length >= 10) {
+    passportTitle = {
+      emoji: '🧭',
+      title: 'Viajante Sem Fronteiras',
+      subtitle: `${countries.length} países carimbados no seu passaporte de ${selectedYear}.`,
+    };
+  } else if (classicPct >= 35) {
+    passportTitle = {
+      emoji: '🏺',
+      title: 'Arqueólogo da Sétima Arte',
+      subtitle: `${classicPct}% dos seus filmes viajaram para antes de 1990.`,
+    };
+  } else if (subtitledCount > dubbedCount && subtitledCount >= 5) {
+    passportTitle = {
+      emoji: '🎙️',
+      title: 'Purista da Voz Original',
+      subtitle: `${Math.round((subtitledCount / Math.max(1, audioTagged)) * 100)}% das sessões no áudio original legendado.`,
+    };
+  } else if (directors[0]?.count >= 3) {
+    passportTitle = {
+      emoji: '🎬',
+      title: `Devoto de ${directors[0].name}`,
+      subtitle: `Você acompanhou ${directors[0].count} obras desse mesmo comando de direção.`,
+    };
+  }
 
   return {
-    genres: allGenres.slice(0, 10),
-    totalGenresCount: allGenres.length,
-    kingOfVolume,
-    hiddenDarling,
-    traitorGenre,
+    selectedYear: targetYear,
+    totalMovies,
+    ratedCount: rated.length,
+    avgUserRating,
+    totalRuntimeMin,
+    directors,
+    topDirector: directors[0] || null,
+    genres,
+    topGenre: genres[0] || null,
+    writers,
+    topWriter: writers[0] || null,
+    studios,
+    topStudio: studios[0] || null,
+    countries,
+    topCountry,
+    topCountryIsUsa,
+    secondCountry: countries[1] || null,
+    passportChampionCountry,
+    decades,
+    favoriteDecade,
+    platforms,
+    topPlatform: platforms[0] || null,
+    cinemaMovies,
+    blurayMovies,
+    audio: {
+      dubbedCount,
+      dubbedAvgRating: dubbedRated > 0 ? dubbedSum / dubbedRated : 0,
+      subtitledCount,
+      subtitledAvgRating: subtitledRated > 0 ? subtitledSum / subtitledRated : 0,
+      otherAudioCount,
+      audioTagged,
+      dubbedPct: audioTagged > 0 ? Math.round((dubbedCount / audioTagged) * 100) : 0,
+      subtitledPct: audioTagged > 0 ? Math.round((subtitledCount / audioTagged) * 100) : 0,
+    },
+    relics,
+    oldestMovie,
+    newestMovie,
+    longestMovie,
+    shortestMovie,
+    rarestMovie,
+    leastVotedEntry,
+    blockbusterMovie,
+    mostVotedEntry,
+    oscarKingMovie,
+    rewatchedEntry,
+    mostComplexEntry,
+    highestImdbEntry,
+    totalOscarWinsSeen,
+    spanYears,
+    classicPct,
+    passportTitle,
   };
 }
+
+export const RETRO_GUILD_TIER_META = {
+  platinum: { label: 'Platina', badgeClass: 'border-cyan-300/60 bg-cyan-500/20 text-cyan-200', dot: '🏆' },
+  infinite: {
+    label: 'Infinito',
+    badgeClass:
+      'border-cyan-300/75 bg-gradient-to-r from-cyan-500/20 via-fuchsia-500/20 to-amber-500/20 text-cyan-100',
+    dot: '🌟',
+  },
+  diamond: { label: 'Diamante', badgeClass: 'border-sky-300/60 bg-sky-500/20 text-sky-200', dot: '💎' },
+  adamantium: { label: 'Adamantium', badgeClass: 'border-fuchsia-300/60 bg-fuchsia-500/20 text-fuchsia-200', dot: '💠' },
+  relic: { label: 'Relíquia', badgeClass: 'border-amber-300/65 bg-amber-500/25 text-amber-200', dot: '🏺' },
+  legendary: { label: 'Lendário', badgeClass: 'border-amber-400/60 bg-amber-500/20 text-amber-200', dot: '👑' },
+  mythic: { label: 'Mítico', badgeClass: 'border-rose-400/60 bg-rose-500/20 text-rose-200', dot: '💎' },
+  exotic: { label: 'Exótico', badgeClass: 'border-rose-400/60 bg-rose-500/20 text-rose-200', dot: '💎' },
+  very_hard: { label: 'Muito Difícil', badgeClass: 'border-amber-400/60 bg-amber-500/20 text-amber-200', dot: '🔥' },
+  hard: { label: 'Difícil', badgeClass: 'border-purple-400/60 bg-purple-500/20 text-purple-200', dot: '💜' },
+  gold: { label: 'Ouro', badgeClass: 'border-amber-400/60 bg-amber-500/20 text-amber-200', dot: '🥇' },
+  epic: { label: 'Épico', badgeClass: 'border-purple-400/60 bg-purple-500/20 text-purple-200', dot: '💜' },
+  rare: { label: 'Raro', badgeClass: 'border-cyan-400/50 bg-cyan-500/15 text-cyan-200', dot: '✨' },
+  silver: { label: 'Prata', badgeClass: 'border-zinc-300/50 bg-zinc-400/15 text-zinc-200', dot: '🥈' },
+  medium: { label: 'Mediano', badgeClass: 'border-sky-400/50 bg-sky-500/15 text-sky-200', dot: '🔵' },
+  bronze: { label: 'Bronze', badgeClass: 'border-orange-400/50 bg-orange-500/15 text-orange-200', dot: '🥉' },
+  common: { label: 'Comum', badgeClass: 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200', dot: '🟢' },
+};
+
+export const RETRO_WALK_KIND_META = {
+  director: { label: 'Diretores', singular: 'Diretor', icon: '🎬', accent: 'text-cyan-300' },
+  actor: { label: 'Atores', singular: 'Ator/Atriz', icon: '🌟', accent: 'text-amber-300' },
+  dublador: { label: 'Dubladores', singular: 'Dublador(a)', icon: '🎙️', accent: 'text-fuchsia-300' },
+  group: { label: 'Elencos & Casais', singular: 'Elenco/Casal', icon: '👥', accent: 'text-emerald-300' },
+};
+
+export function formatGuildTierMeta(tier) {
+  const k = String(tier || 'common').toLowerCase();
+  return RETRO_GUILD_TIER_META[k] || RETRO_GUILD_TIER_META.common;
+}
+

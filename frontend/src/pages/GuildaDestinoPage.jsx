@@ -78,7 +78,7 @@ export default function GuildaDestinoPage({
         const [xpRes, trRes, wofRes, secretRes] = await Promise.allSettled([
           axios.get(`${API_BASE_URL}/xp`),
           axios.get(`${API_BASE_URL}/trophies`),
-          axios.get(`${API_BASE_URL}/walk-of-fame`),
+          axios.get(`${API_BASE_URL}/walk-of-fame?view=summary`),
           axios.get(`${API_BASE_URL}/secret-draw/status`),
         ]);
         if (!mounted) return;

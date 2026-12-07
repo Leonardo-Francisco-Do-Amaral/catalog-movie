@@ -2660,7 +2660,7 @@ export async function claimChimeraContract(chimeraId: number): Promise<ChimeraCo
   );
 
   if (awardGold > 0) {
-    await grantGuildBazaarCoins(awardGold);
+    await grantGuildBazaarCoins(awardGold, { skipLedger: true });
   }
 
   return mapChimeraRow(upd.rows[0]);
