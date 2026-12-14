@@ -19,6 +19,7 @@ import { dispatchHarlequinProfileSync } from '../utils/harlequinEvents';
 const SecretDrawPage = React.lazy(() => import('./SecretDrawPage'));
 const ChimeraPage = React.lazy(() => import('./ChimeraPage'));
 const BingoPage = React.lazy(() => import('./BingoPage'));
+const ObservatoryPage = React.lazy(() => import('./ObservatoryPage'));
 const GuildBazaarPage = React.lazy(() => import('./GuildBazaarPage'));
 
 const SUB_TABS = [
@@ -26,10 +27,11 @@ const SUB_TABS = [
   { id: 'secret_draw', label: '🃏 Sessão Secreta', accent: 'fuchsia' },
   { id: 'chimera', label: '🧬 Quimera Cinéfila', accent: 'emerald' },
   { id: 'bingo', label: '📜 Pergaminhos da Guilda', accent: 'amber' },
+  { id: 'observatory', label: '🔭 Observatório Astral', accent: 'cyan' },
   { id: 'bazaar', label: '🏪 Bazar do Arlequim', accent: 'rose' },
 ];
 
-const VALID_GUILD_TABS = ['class', 'secret_draw', 'chimera', 'bingo', 'bazaar'];
+const VALID_GUILD_TABS = ['class', 'secret_draw', 'chimera', 'bingo', 'observatory', 'bazaar'];
 
 export default function GuildaDestinoPage({
   movies = [],
@@ -43,10 +45,13 @@ export default function GuildaDestinoPage({
   onChimeraReadyCountChange,
   bingoReadyCount = 0,
   onBingoReadyCountChange,
+  observatoryReadyCount = 0,
+  onObservatoryReadyCountChange,
   onRefreshGuildCounts,
   onXpStatusChange,
   onOpenAddMovieForSecretCard,
   onOpenAddMovieForChimera,
+  onOpenAddMovieForObservatory,
 }) {
   const [subTab, setSubTab] = useState(
     VALID_GUILD_TABS.includes(initialSubTab) ? initialSubTab : 'class'
@@ -210,7 +215,8 @@ export default function GuildaDestinoPage({
                 Gerencie sua Classe Cinéfila e Pontos de Atributo, sorteie cartas na{' '}
                 <strong className="text-fuchsia-300">Sessão Secreta</strong>, forje contratos na{' '}
                 <strong className="text-emerald-300">Quimera Cinéfila</strong>, lacre missões nos{' '}
-                <strong className="text-amber-300">Pergaminhos da Guilda 4×4</strong> e equipe cosméticos ou suprimentos mensais no{' '}
+                <strong className="text-amber-300">Pergaminhos da Guilda 4×4</strong>, explore sagas no{' '}
+                <strong className="text-cyan-300">Observatório Astral</strong> e equipe itens no{' '}
                 <strong className="text-rose-300">Bazar do Arlequim</strong>.
               </p>
             </div>
@@ -258,6 +264,8 @@ export default function GuildaDestinoPage({
                   ? 'bg-gradient-to-r from-violet-500 to-fuchsia-500 text-white shadow-md shadow-fuchsia-500/25'
                   : tab.accent === 'emerald'
                   ? 'bg-gradient-to-r from-emerald-400 to-amber-300 text-zinc-950 shadow-md shadow-emerald-400/25'
+                  : tab.accent === 'cyan'
+                  ? 'bg-gradient-to-r from-cyan-400 via-sky-400 to-indigo-400 text-zinc-950 shadow-md shadow-cyan-400/25'
                   : tab.accent === 'rose'
                   ? 'bg-gradient-to-r from-rose-500 via-amber-400 to-yellow-300 text-zinc-950 shadow-md shadow-rose-500/25'
                   : 'bg-gradient-to-r from-amber-400 to-yellow-300 text-zinc-950 shadow-md shadow-amber-400/25';
@@ -269,6 +277,8 @@ export default function GuildaDestinoPage({
                   ? chimeraReadyCount
                   : tab.id === 'bingo'
                   ? bingoReadyCount
+                  : tab.id === 'observatory'
+                  ? observatoryReadyCount
                   : 0;
 
               return (
@@ -315,7 +325,7 @@ export default function GuildaDestinoPage({
           />
 
           {/* Portais Rápidos para os Desafios Separados */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
             <button
               type="button"
               onClick={() => handleSelectSubTab('secret_draw')}
@@ -336,7 +346,7 @@ export default function GuildaDestinoPage({
                     )}
                   </div>
                   <p className="text-xs text-zinc-400 mt-0.5">
-                    Cartas misteriosas da sua lista • 3 fichas nos dias 1 e 15 do mês (máx. 5) e Bumerangue.
+                    Cartas misteriosas da sua lista • 1 ficha nos dias 1 e 15 do mês (máx. 5) e Bumerangue.
                   </p>
                 </div>
               </div>
@@ -363,7 +373,7 @@ export default function GuildaDestinoPage({
                     )}
                   </div>
                   <p className="text-xs text-zinc-400 mt-0.5">
-                    Forja D20 de 4 pilares + 5 Cartas de Tarô ocultas • 3 fichas nos dias 1 e 15 (máx. 5) &amp; Declínios.
+                    Forja D20 de 4 pilares + 5 Cartas de Tarô ocultas • 2 fichas nos dias 1 e 15 (máx. 8) &amp; Declínios.
                   </p>
                 </div>
               </div>
@@ -395,6 +405,33 @@ export default function GuildaDestinoPage({
                 </div>
               </div>
               <ChevronRight className="w-5 h-5 text-amber-300 group-hover:translate-x-1 transition-transform shrink-0" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleSelectSubTab('observatory')}
+              className="group text-left rounded-3xl border border-cyan-500/40 bg-gradient-to-br from-cyan-950/35 via-zinc-950 to-zinc-950 hover:border-cyan-400/75 p-5 flex items-center justify-between gap-4 transition-all cursor-pointer"
+            >
+              <div className="flex items-center gap-3.5">
+                <div className="w-12 h-12 rounded-2xl bg-cyan-500/15 border border-cyan-400/40 flex items-center justify-center text-2xl shrink-0">
+                  🔭
+                </div>
+                <div>
+                  <div className="text-sm font-black text-white flex items-center gap-2 flex-wrap">
+                    <span>Observatório Astral</span>
+                    <Sparkles className="w-3.5 h-3.5 text-cyan-300" />
+                    {observatoryReadyCount > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-amber-400 text-zinc-950 text-[10px] font-black animate-pulse">
+                        ✨ {observatoryReadyCount} Pronta
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-zinc-400 mt-0.5">
+                    5 Mundos • 14 Constelações com Poderes Únicos • Cartas Astrais, Prisma &amp; Centelha em Ordem Canônica.
+                  </p>
+                </div>
+              </div>
+              <ChevronRight className="w-5 h-5 text-cyan-300 group-hover:translate-x-1 transition-transform shrink-0" />
             </button>
 
             <button
@@ -454,6 +491,17 @@ export default function GuildaDestinoPage({
                 }
               }}
               onOpenAddMovieForChimera={onOpenAddMovieForChimera}
+            />
+          ) : subTab === 'observatory' ? (
+            <ObservatoryPage
+              onXpStatusChange={onXpStatusChange}
+              onRefreshGuildCounts={onRefreshGuildCounts}
+              onStatusLoaded={(data) => {
+                if (onObservatoryReadyCountChange) {
+                  onObservatoryReadyCountChange(Number(data?.readyToClaimCount || 0));
+                }
+              }}
+              onOpenAddMovieForObservatory={onOpenAddMovieForObservatory}
             />
           ) : subTab === 'bazaar' ? (
             <GuildBazaarPage

@@ -26,16 +26,25 @@ import {
   Volume2,
   Tv,
   Orbit,
+  Pin,
 } from 'lucide-react';
+import {
+  getCurrentFloatingTrack,
+  playUniverseMusicTrack,
+  stopUniverseMusicPlayer,
+  UNIVERSE_MUSIC_STATE_EVENT,
+} from '../utils/universeAudio';
 import {
   GREYS_MULTIVERSE_STAR_ID,
   GREYS_MULTIVERSE_VERSIONS,
   mapOriginalActorNamesToTerra365X,
 } from '../data/greysMultiverse365';
 import {
+  ENABLE_SPOTIFY_EMBED_PLAYER,
   getUnlockRoadmapForStar,
   isDirectorStar,
   isDubladorStar,
+  isComposerStar,
   IMMORTAL_AURA_LIST,
   resolveEffectiveImmortalAura,
   resolveUnlocksForPct,
@@ -133,6 +142,8 @@ export default function WalkOfFameDossierModal({
   const [selectedMemberName, setSelectedMemberName] = useState(null);
   const [multiverseIndex, setMultiverseIndex] = useState(0);
   const [playingClipId, setPlayingClipId] = useState(null);
+  const [selectedSpotifyKey, setSelectedSpotifyKey] = useState('track:0');
+  const [floatingTrackSnapshot, setFloatingTrackSnapshot] = useState(() => getCurrentFloatingTrack());
   const [audioError, setAudioError] = useState(null);
   const audioRef = useRef(null);
 
@@ -186,23 +197,33 @@ export default function WalkOfFameDossierModal({
   );
 
   const watchedCount = star?.watchedFilms?.length || 0;
+  const isDubladorEarly = Boolean(star && !isDirectorStar(star) && isDubladorStar(star));
   useEffect(() => {
-    setFilmTab(watchedCount > 0 ? 'watched' : 'pending');
+    setFilmTab(isDubladorEarly || watchedCount > 0 ? 'watched' : 'pending');
     setShowCustomSkinBox(false);
     setCustomUrlInput('');
     setCustomLabelInput('');
-  }, [star?.id, watchedCount]);
+  }, [star?.id, watchedCount, isDubladorEarly]);
 
   useEffect(() => {
     setSelectedMemberName(null);
     setMultiverseIndex(0);
     setIsBioOpen(false);
+    setSelectedSpotifyKey('track:0');
     setAudioError(null);
     stopVoiceClip();
     return () => {
       stopVoiceClip();
     };
   }, [star?.id, stopVoiceClip]);
+
+  useEffect(() => {
+    const syncFloatingState = (e) => {
+      setFloatingTrackSnapshot(e?.detail?.track ?? getCurrentFloatingTrack());
+    };
+    window.addEventListener(UNIVERSE_MUSIC_STATE_EVENT, syncFloatingState);
+    return () => window.removeEventListener(UNIVERSE_MUSIC_STATE_EVENT, syncFloatingState);
+  }, []);
 
   useEffect(() => {
     if (!star) return;
@@ -224,6 +245,7 @@ export default function WalkOfFameDossierModal({
 
   const isDirector = isDirectorStar(star);
   const isDublador = !isDirector && isDubladorStar(star);
+  const isComposer = !isDirector && !isDublador && isComposerStar(star);
   const isRisingStar = isDirector && Boolean(star.isNewEraVisionary);
   const unlockFloor = isDirector ? (isRisingStar ? 40 : 20) : 15;
   const roadmapForStar = getUnlockRoadmapForStar(star);
@@ -598,7 +620,7 @@ export default function WalkOfFameDossierModal({
 
             {!star.isSimulated && star.isStickerUnlocked && (onStick || onUnstick) && (
               <div className="flex flex-wrap items-center gap-2">
-                {!star.isStuck && onStick && (
+                {!star.isStuck && !star.pendingPackId && onStick && (
                   <button
                     type="button"
                     onClick={() => onStick(star.id)}
@@ -608,7 +630,7 @@ export default function WalkOfFameDossierModal({
                     <span>Colar figurinha no álbum</span>
                   </button>
                 )}
-                {star.isStuck && star.hasRarityUpgradeToStick && onStick && (
+                {star.isStuck && !star.pendingPackId && star.hasRarityUpgradeToStick && onStick && (
                   <button
                     type="button"
                     onClick={() => onStick(star.id)}
@@ -708,6 +730,10 @@ export default function WalkOfFameDossierModal({
                   {isDirector ? (
                     <>
                       Alcance <strong className="text-purple-300">40%</strong> (Take 2: Corte do Diretor) para enviar uma foto do seu computador ou link!
+                    </>
+                  ) : isComposer ? (
+                    <>
+                      Alcance <strong className="text-purple-300">45%</strong> (Disco Prateado • Timbre) para escolher visuais ou subir foto do seu computador!
                     </>
                   ) : (
                     <>
@@ -812,6 +838,8 @@ export default function WalkOfFameDossierModal({
                     ? '🌟 Rank X+ (80%) & Rank X++ (100%)'
                     : isDirector
                     ? '🌟 Take 4 & Take 5 — Gala & Cânone'
+                    : isComposer
+                    ? '💎 Maestro Imortal • Edição da Orquestra'
                     : '💎 Edição Assinada da Carta'}
                 </span>
                 <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-zinc-950 border border-sky-500/35 text-sky-200">
@@ -823,6 +851,8 @@ export default function WalkOfFameDossierModal({
                     ? '⚡ Rank X+ Ativo (Auras em 100%)'
                     : isDirector && unlocks.galaUnlocked
                     ? '🎞️ Gala 80% Ativa (Auras 90%)'
+                    : isComposer && unlocks.timelineUnlocked
+                    ? '💿 Vinil 75% Ativo (Auras 90%)'
                     : `🔒 ${isRisingStar ? '100' : '90'}%`}
                 </span>
               </div>
@@ -888,16 +918,21 @@ export default function WalkOfFameDossierModal({
                 </div>
               </div>
 
-              {/* Selo Obra-Prima Favorita na Carta */}
+              {/* Selo Obra-Prima Favorita / Disco de Ouro na Carta */}
               <div>
                 <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block mb-1">
-                  🏆 Obra-Prima Fixada na Figurinha{' '}
-                  {isRisingStar ? '(Rank X+ • 80%+)' : isDirector ? '(Take 4 • 80%+)' : ''}
+                  {isComposer
+                    ? '💿 Capa do Vinil LP na Figurinha (75%+)'
+                    : `🏆 Obra-Prima Fixada na Figurinha ${
+                        isRisingStar ? '(Rank X+ • 80%+)' : isDirector ? '(Take 4 • 80%+)' : ''
+                      }`}
                 </span>
                 <select
                   disabled={
                     !(isDirector
                       ? unlocks.galaUnlocked || unlocks.immortalUnlocked
+                      : isComposer
+                      ? unlocks.timelineUnlocked || unlocks.immortalUnlocked
                       : unlocks.immortalUnlocked) || star.watchedFilms.length === 0
                   }
                   value={star.signatureMovieId || ''}
@@ -1163,6 +1198,8 @@ export default function WalkOfFameDossierModal({
                     ? '🎬✍️ Diretor & Roteirista'
                     : star.kind === 'dublador'
                     ? '🎙️ Lenda da Dublagem'
+                    : isComposer
+                    ? '🎼 Maestro & Trilhas Sonoras'
                     : star.alameda === 'casais'
                     ? '💑 Casal Icônico'
                     : star.kind === 'group'
@@ -1265,6 +1302,8 @@ export default function WalkOfFameDossierModal({
                       ? 'Estrela em Ascensão — 3 Degraus (40% Rank X → 80% Rank X+ → 100% Rank X++)'
                       : isDirector
                       ? 'As 5 Tomadas do Diretor (Take 1: 20% → Take 5: 90%/100%)'
+                      : isComposer
+                      ? 'Partitura do Maestro (15% → 90%)'
                       : 'Jornada na Calçada da Fama (15% → 90%)'}
                   </span>
                 </span>
@@ -1433,6 +1472,8 @@ export default function WalkOfFameDossierModal({
                       ? '🌟 Desbloqueada (Rank X • 40%+)'
                       : isDirector
                       ? '🎬 Desbloqueada (20%+)'
+                      : isComposer
+                      ? '🎼 Desbloqueada (15%+)'
                       : '🎟️ Desbloqueada (15%+)'
                     : isRisingStar
                     ? '🔒 40%'
@@ -1455,6 +1496,8 @@ export default function WalkOfFameDossierModal({
                       ? 'Estágio 1: Rank X (40%)'
                       : isDirector
                       ? 'Take 1: Claquete Inicial'
+                      : isComposer
+                      ? '1º Compasso • Prelúdio'
                       : 'Teste de Elenco'
                   }
                   rewardLabel={isDirector ? 'Frase de Set' : 'Frase Marcante'}
@@ -1463,7 +1506,7 @@ export default function WalkOfFameDossierModal({
             </div>
 
             {/* ===============================================================
-                CURIOSIDADES: DUBLADORES (30% TODAS) / ATORES (30% & 60%) / DIRETORES (40% & 80%)
+                CURIOSIDADES: DUBLADORES (30% ÚNICA) / ATORES (30% & 60%) / DIRETORES (40% & 80%)
                =============================================================== */}
             {Array.isArray(displayCuriosities) && displayCuriosities.length > 0 && (
               <div className="rounded-2xl bg-zinc-900/55 border border-zinc-800/90 p-4 flex flex-col gap-3">
@@ -1475,26 +1518,63 @@ export default function WalkOfFameDossierModal({
                         ? activeVerse.id === 'terra_365_casal'
                           ? 'História no YouTube & Homenagem (Terra 365)'
                           : 'Crônicas Terra 365-X'
+                        : isDublador
+                        ? 'Curiosidade de Dublagem'
                         : 'Curiosidades de Bastidores'}
                     </span>
                   </h3>
                   <span className="text-[10px] font-mono font-bold text-zinc-400">
-                    {isDublador
+                    {isComposer
+                      ? unlocks.curiosity1Unlocked
+                        ? displayCuriosities.length === 1
+                          ? '🎼 Liberada (30%+)'
+                          : `🎼 ${displayCuriosities.length} liberadas (30%+)`
+                        : '🔒 Libera em 30%'
+                      : isDublador
                       ? pct >= 30
-                        ? '🔍 Todas as 3 liberadas (30%+)'
-                        : '🔒 Libera todas as 3 aos 30%'
+                        ? '🔍 Liberada (30%+)'
+                        : '🔒 Libera em 30%'
                       : isDirector
                       ? '🎬 40% (#1) • 80% (#2–#3)'
                       : '🎭 30% (#1) • 60% (#2–#3)'}
                   </span>
                 </div>
 
+                {isComposer ? (
+                  unlocks.curiosity1Unlocked ? (
+                    <ul className="space-y-2">
+                      {displayCuriosities.slice(0, 3).map((fact, idx) => (
+                        <li
+                          key={idx}
+                          className="flex items-start gap-2.5 text-xs sm:text-sm text-zinc-200 bg-zinc-950/60 border border-indigo-500/25 rounded-xl p-3"
+                        >
+                          <span className="text-amber-300 font-black mt-0.5 shrink-0">
+                            {displayCuriosities.length === 1 ? '🎹' : `🎼 #${idx + 1}`}
+                          </span>
+                          <span>{fact}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <DossierLockBanner
+                      requiredPct={30}
+                      tierTitle="Fita Demo (30%)"
+                      rewardLabel={
+                        displayCuriosities.length === 1
+                          ? 'Curiosidade do Maestro'
+                          : 'Curiosidades de Bastidores'
+                      }
+                    />
+                  )
+                ) : (
                 <ul className="space-y-2">
                   {/* Curiosidade #1 (Dubladores 30%+ / Atores 30%+ / Diretores 40%+) */}
                   {displayCuriosities[0] && (
                     unlocks.curiosity1Unlocked ? (
                       <li className="flex items-start gap-2.5 text-xs sm:text-sm text-zinc-200 bg-zinc-950/60 border border-zinc-800 rounded-xl p-3">
-                        <span className="text-sky-300 font-black mt-0.5 shrink-0">🎬 #1</span>
+                        <span className="text-sky-300 font-black mt-0.5 shrink-0">
+                          {isDublador ? '🎙️' : '🎬 #1'}
+                        </span>
                         <span>{displayCuriosities[0]}</span>
                       </li>
                     ) : (
@@ -1508,14 +1588,14 @@ export default function WalkOfFameDossierModal({
                               ? 'Take 2: Corte do Diretor'
                               : 'Rouba-Cena'
                           }
-                          rewardLabel={isDublador ? 'Todas as 3 Curiosidades' : 'Curiosidade #1'}
+                          rewardLabel={isDublador ? 'Curiosidade de Dublagem' : 'Curiosidade #1'}
                         />
                       </li>
                     )
                   )}
 
-                  {/* Curiosidades #2 e #3 (Dubladores 30%+ / Atores 60%+ / Diretores 80%+) */}
-                  {displayCuriosities.length > 1 && (
+                  {/* Curiosidades #2 e #3 (Atores 60%+ / Diretores 80%+; dubladores usam apenas a 1ª) */}
+                  {!isDublador && displayCuriosities.length > 1 && (
                     unlocks.curiosities23Unlocked ? (
                       displayCuriosities.slice(1).map((fact, idx) => (
                         <li
@@ -1535,11 +1615,9 @@ export default function WalkOfFameDossierModal({
                     ) : (
                       <li>
                         <DossierLockBanner
-                          requiredPct={isDublador ? 30 : isDirector ? 80 : 60}
+                          requiredPct={isDirector ? 80 : 60}
                           tierTitle={
-                            isDublador
-                              ? 'Rouba-Cena'
-                              : isRisingStar
+                            isRisingStar
                               ? 'Estágio 2: Rank X+ (80%)'
                               : isDirector
                               ? 'Take 4: Sessão de Gala 70mm'
@@ -1551,6 +1629,7 @@ export default function WalkOfFameDossierModal({
                     )
                   )}
                 </ul>
+                )}
               </div>
             )}
 
@@ -1661,6 +1740,415 @@ export default function WalkOfFameDossierModal({
                       )}
                     </>
                   )}
+                </div>
+              );
+            })()}
+
+            {/* ===============================================================
+                COMPOSITORES: SPOTIFY EMBED + ASSINATURA SONORA + EQUALIZADOR
+               =============================================================== */}
+            {isComposer && (() => {
+              const watchedList = Array.isArray(star.watchedFilms) ? star.watchedFilms : [];
+              const chosenVinylFilm =
+                (star.signatureFilm &&
+                  watchedList.find((wf) => Number(wf.movieId) === Number(star.signatureFilm.movieId))) ||
+                star.signatureFilm ||
+                watchedList[0] ||
+                null;
+              const activeVinylTitle = chosenVinylFilm?.title || star.knownFor?.split('•')?.[0]?.trim() || star.name;
+              const searchSoundtrackQuery = encodeURIComponent(`${star.name} ${activeVinylTitle} soundtrack`);
+              const compStats = star.composerStats || null;
+              const genreChannels = Array.isArray(compStats?.genreChannels) ? compStats.genreChannels : [];
+              const signatures = Array.isArray(star.composerSignatures) ? star.composerSignatures.slice(0, 3) : [];
+              const spotifyTracks = (Array.isArray(star.spotifyTracks) ? star.spotifyTracks : []).slice(0, 3);
+              const spotifyArtistId = star.spotifyArtistId || null;
+              const hasSpotifyEmbedData =
+                ENABLE_SPOTIFY_EMBED_PLAYER && spotifyTracks.length > 0;
+
+              const resolveSpotifyTrackPayload = (targetKey) => {
+                const rawIdx = String(targetKey || '').startsWith('track:')
+                  ? Number(String(targetKey).split(':')[1] || 0)
+                  : 0;
+                const tIdx =
+                  Number.isFinite(rawIdx) && rawIdx >= 0 && rawIdx < spotifyTracks.length ? rawIdx : 0;
+                const trObj = spotifyTracks[tIdx] || spotifyTracks[0] || null;
+                const embedSrc = trObj?.id
+                  ? `https://open.spotify.com/embed/track/${trObj.id}?utm_source=generator&theme=0`
+                  : null;
+                const extHref = trObj?.id
+                  ? `https://open.spotify.com/track/${trObj.id}`
+                  : spotifyArtistId
+                  ? `https://open.spotify.com/artist/${spotifyArtistId}`
+                  : `https://open.spotify.com/search/${searchSoundtrackQuery}`;
+                return {
+                  tIdx,
+                  trObj,
+                  embedSrc,
+                  extHref,
+                  payload: embedSrc
+                    ? {
+                        kind: 'spotify',
+                        sourceStarId: star.id,
+                        spotifyEmbedUrl: embedSrc,
+                        externalUrl: extHref,
+                        title: `${trObj?.title || star.name}${trObj?.movie ? ` (${trObj.movie})` : ''}`,
+                        universeTitle: star.name,
+                        universeIcon: '🎼',
+                        tier: star.statusTierKey || 'gold',
+                      }
+                    : null,
+                };
+              };
+
+              const activeSpotifyData = resolveSpotifyTrackPayload(selectedSpotifyKey);
+              const selectedTrackIdx = activeSpotifyData.tIdx;
+              const spotifyEmbedSrc = activeSpotifyData.embedSrc;
+              const spotifyExternalHref = activeSpotifyData.extHref;
+              const isPinnedInGlobalPlayer = Boolean(
+                floatingTrackSnapshot?.kind === 'spotify' &&
+                  floatingTrackSnapshot?.sourceStarId
+              );
+
+              const handleSelectComposerTrack = (nextKey) => {
+                setSelectedSpotifyKey(nextKey);
+                if (isPinnedInGlobalPlayer) {
+                  const nextInfo = resolveSpotifyTrackPayload(nextKey);
+                  if (nextInfo.payload) {
+                    playUniverseMusicTrack(nextInfo.payload);
+                  }
+                }
+              };
+
+              const eqPalette = [
+                { bar: '#34d399', text: 'text-emerald-300', border: 'border-emerald-400/35' },
+                { bar: '#38bdf8', text: 'text-sky-300', border: 'border-sky-400/35' },
+                { bar: '#fbbf24', text: 'text-amber-300', border: 'border-amber-400/35' },
+                { bar: '#c084fc', text: 'text-purple-300', border: 'border-purple-400/35' },
+                { bar: '#fb7185', text: 'text-rose-300', border: 'border-rose-400/35' },
+                { bar: '#818cf8', text: 'text-indigo-300', border: 'border-indigo-400/35' },
+              ];
+
+              return (
+                <div className="flex flex-col gap-4">
+                  {/* 1. Estúdio do Maestro — Tocador Spotify + Links (30%+) */}
+                  <div className="rounded-2xl bg-gradient-to-br from-emerald-500/10 via-zinc-900/90 to-indigo-500/15 border border-emerald-400/35 p-4 sm:p-5 flex flex-col gap-3">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <h3 className="text-xs font-black uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
+                        <Volume2 className="w-4 h-4 text-emerald-300" />
+                        <span>
+                          {hasSpotifyEmbedData
+                            ? '🎧 Estúdio do Maestro — Player Spotify & Links'
+                            : '🎧 Estúdio do Maestro — Links Musicais'}
+                        </span>
+                      </h3>
+                      <span className="text-[10px] font-mono font-bold text-zinc-400">
+                        {unlocks.curiosity1Unlocked ? '🎼 Liberado (30%+)' : '🔒 Libera em 30%'}
+                      </span>
+                    </div>
+
+                    {unlocks.curiosity1Unlocked ? (
+                      <div className="flex flex-col gap-3">
+                        {hasSpotifyEmbedData && spotifyEmbedSrc && (
+                          <div className="rounded-2xl bg-zinc-950/90 border border-emerald-500/30 p-3 flex flex-col gap-2.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {spotifyTracks.map((tr, idx) => {
+                                const key = `track:${idx}`;
+                                const isActive = selectedTrackIdx === idx;
+                                return (
+                                  <button
+                                    key={tr.id}
+                                    type="button"
+                                    onClick={() => handleSelectComposerTrack(key)}
+                                    className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                                      isActive
+                                        ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200 shadow'
+                                        : 'bg-zinc-900/90 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-600'
+                                    }`}
+                                  >
+                                    <span>🎵 {tr.title}</span>
+                                    {tr.movie && (
+                                      <span className="text-[10px] opacity-75 font-normal">
+                                        ({tr.movie})
+                                      </span>
+                                    )}
+                                  </button>
+                                );
+                              })}
+                            </div>
+
+                            <iframe
+                              key={spotifyEmbedSrc}
+                              title={`Spotify Player - ${star.name}`}
+                              src={spotifyEmbedSrc}
+                              width="100%"
+                              height={152}
+                              frameBorder="0"
+                              allowFullScreen
+                              allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+                              loading="lazy"
+                              className="w-full rounded-xl bg-black"
+                            />
+                          </div>
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-between gap-2.5 px-1">
+                          <span className="text-[11px] text-zinc-400">
+                            Se aparecer <strong className="text-zinc-200">Prévia</strong>, o player depende da sessão logada no Spotify sem bloqueio de cookies de terceiros.
+                          </span>
+                          <div className="flex flex-wrap items-center gap-2 shrink-0 ml-auto">
+                            {hasSpotifyEmbedData && spotifyEmbedSrc && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (isPinnedInGlobalPlayer && floatingTrackSnapshot?.sourceStarId === star.id) {
+                                    stopUniverseMusicPlayer();
+                                  } else if (activeSpotifyData.payload) {
+                                    playUniverseMusicTrack(activeSpotifyData.payload);
+                                  }
+                                }}
+                                title={
+                                  isPinnedInGlobalPlayer && floatingTrackSnapshot?.sourceStarId === star.id
+                                    ? 'Fixado: ao trocar de trilha acima ela atualiza automaticamente no player flutuante. Clique para desafixar.'
+                                    : 'Fixa esta trilha no player flutuante global (o mesmo usado nos Universos) para continuar visível pelo resto do app'
+                                }
+                                className={`px-3 py-1.5 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                                  isPinnedInGlobalPlayer && floatingTrackSnapshot?.sourceStarId === star.id
+                                    ? 'bg-amber-400 text-zinc-950 border-amber-300 shadow'
+                                    : 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-400/45 text-amber-200'
+                                }`}
+                              >
+                                <Pin className="w-3 h-3 shrink-0" />
+                                <span>
+                                  {isPinnedInGlobalPlayer && floatingTrackSnapshot?.sourceStarId === star.id
+                                    ? '✓ Fixado (Troca Auto)'
+                                    : 'Fixar no Player do Site'}
+                                </span>
+                              </button>
+                            )}
+                            <a
+                              href={spotifyExternalHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/45 text-emerald-200 text-[11px] font-bold inline-flex items-center gap-1 transition-colors"
+                            >
+                              <Link2 className="w-3 h-3 text-emerald-400" />
+                              <span>Abrir no Spotify ↗</span>
+                            </a>
+                            <a
+                              href={`https://music.youtube.com/search?q=${searchSoundtrackQuery}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="px-3 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 text-[11px] font-bold inline-flex items-center gap-1 transition-colors"
+                            >
+                              <Link2 className="w-3 h-3 text-rose-400" />
+                              <span>YouTube Music ↗</span>
+                            </a>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <DossierLockBanner
+                        requiredPct={30}
+                        tierTitle="Fita Demo (30%)"
+                        rewardLabel="Estúdio Spotify & Links Musicais"
+                      />
+                    )}
+                  </div>
+
+                  {/* 2. Imagem 1: Assinatura Sonora & Instrumentos (45%+, 1 a 3 cards adaptáveis) */}
+                  {signatures.length > 0 && (
+                    <div className="rounded-2xl bg-gradient-to-br from-purple-500/10 via-zinc-900/85 to-indigo-500/10 border border-purple-400/35 p-4 sm:p-5 flex flex-col gap-3">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <h3 className="text-xs font-black uppercase tracking-wider text-purple-300 flex items-center gap-1.5">
+                          <span>🎹 Assinatura Sonora &amp; Instrumentos</span>
+                        </h3>
+                        <span className="text-[10px] font-mono font-bold text-zinc-400">
+                          {unlocks.skinsUnlocked ? '🎹 Liberado (45%+)' : '🔒 Libera em 45%'}
+                        </span>
+                      </div>
+
+                      {unlocks.skinsUnlocked ? (
+                        signatures.length === 1 ? (
+                          <div className="rounded-xl bg-zinc-950/85 border border-purple-500/30 p-3.5 flex flex-col sm:flex-row sm:items-center gap-3.5">
+                            <span className="w-12 h-12 rounded-2xl bg-purple-500/15 border border-purple-400/40 flex items-center justify-center text-2xl shrink-0">
+                              {signatures[0].icon || '🎹'}
+                            </span>
+                            <div className="min-w-0 flex-1 flex flex-col gap-1.5">
+                              <span className="text-xs sm:text-sm font-black text-purple-200 leading-tight">
+                                {signatures[0].title}
+                              </span>
+                              <p className="text-xs text-zinc-300 leading-relaxed">
+                                {signatures[0].description}
+                              </p>
+                              {Array.isArray(signatures[0].tags) && signatures[0].tags.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                                  {signatures[0].tags.map((tg) => (
+                                    <span
+                                      key={tg}
+                                      className="px-2 py-0.5 rounded-md bg-zinc-900 border border-purple-400/30 text-[10px] font-bold text-purple-200"
+                                    >
+                                      {tg}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        ) : (
+                          <div
+                            className={`grid grid-cols-1 ${
+                              signatures.length === 2 ? 'sm:grid-cols-2' : 'sm:grid-cols-3'
+                            } gap-2.5`}
+                          >
+                            {signatures.map((sig, idx) => (
+                              <div
+                                key={idx}
+                                className="rounded-xl bg-zinc-950/85 border border-purple-500/25 p-3 flex flex-col gap-1.5"
+                              >
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-base">{sig.icon || '🎹'}</span>
+                                  <span className="text-xs font-black text-purple-200 leading-tight">
+                                    {sig.title}
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-zinc-300 leading-relaxed">
+                                  {sig.description}
+                                </p>
+                              </div>
+                            ))}
+                          </div>
+                        )
+                      ) : (
+                        <DossierLockBanner
+                          requiredPct={45}
+                          tierTitle="Disco Prateado (45%)"
+                          rewardLabel="Assinatura Sonora & Instrumentos"
+                        />
+                      )}
+                    </div>
+                  )}
+
+                  {/* 3. Imagem 2 (NOVA • 60%+): Mesa Equalizadora — Climas Sonoros no Catálogo */}
+                  <div className="rounded-2xl bg-gradient-to-br from-amber-500/10 via-zinc-900/90 to-cyan-500/10 border border-amber-400/35 p-4 sm:p-5 flex flex-col gap-3">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <h3 className="text-xs font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                        <BarChart3 className="w-4 h-4 text-amber-400" />
+                        <span>🎚️ Mesa Equalizadora — Climas Sonoros no Seu Catálogo</span>
+                      </h3>
+                      <span className="text-[10px] font-mono font-bold text-zinc-400">
+                        {unlocks.curiosities23Unlocked ? '🎚️ Liberado (60%+)' : '🔒 Libera em 60%'}
+                      </span>
+                    </div>
+
+                    {unlocks.curiosities23Unlocked ? (
+                      <div className="flex flex-col gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                          <div className="rounded-xl bg-zinc-950/85 border border-zinc-800 p-2.5">
+                            <span className="text-[10px] font-mono uppercase text-zinc-500 block">
+                              Alcance da Carreira
+                            </span>
+                            <span className="text-xs sm:text-sm font-black text-cyan-200 font-mono">
+                              {compStats?.careerStartYear && compStats?.careerEndYear
+                                ? `${compStats.careerStartYear} → ${compStats.careerEndYear}`
+                                : 'Carreira Ativa'}
+                              {star.tmdbTotalFeatureCount
+                                ? ` • ${star.tmdbTotalFeatureCount} trilhas`
+                                : ''}
+                            </span>
+                          </div>
+                          <div className="rounded-xl bg-zinc-950/85 border border-zinc-800 p-2.5">
+                            <span className="text-[10px] font-mono uppercase text-zinc-500 block">
+                              Clima Dominante
+                            </span>
+                            <span className="text-xs sm:text-sm font-black text-purple-200 truncate block">
+                              {genreChannels[0]?.genre || star.dominantGenre || 'Trilha Épica'}
+                              {genreChannels[0] ? ` (${genreChannels[0].watchedCount}x)` : ''}
+                            </span>
+                          </div>
+                          <div className="rounded-xl bg-zinc-950/85 border border-zinc-800 p-2.5">
+                            <span className="text-[10px] font-mono uppercase text-zinc-500 block">
+                              Pico no Seu Catálogo
+                            </span>
+                            <span className="text-xs sm:text-sm font-black text-amber-300 truncate block">
+                              {compStats?.topWatchedScore?.title
+                                ? `${compStats.topWatchedScore.title}${
+                                    typeof compStats.topWatchedScore.userRating === 'number'
+                                      ? ` ★${compStats.topWatchedScore.userRating.toFixed(1)}`
+                                      : ''
+                                  }`
+                                : '—'}
+                            </span>
+                          </div>
+                        </div>
+
+                        {genreChannels.length > 0 ? (
+                          <div className="rounded-xl bg-zinc-950/90 border border-zinc-800/90 p-3">
+                            <div
+                              className="grid gap-2.5"
+                              style={{
+                                gridTemplateColumns: `repeat(${Math.min(6, genreChannels.length)}, minmax(0, 1fr))`,
+                              }}
+                            >
+                              {genreChannels.map((ch, idx) => {
+                                const pal = eqPalette[idx % eqPalette.length];
+                                const activeLeds = Math.max(1, Math.min(8, Math.round((ch.sharePct / 100) * 8)));
+                                return (
+                                  <div
+                                    key={ch.genre}
+                                    className={`rounded-xl bg-zinc-900/80 border ${pal.border} p-2 flex flex-col items-center gap-1.5 text-center`}
+                                    title={
+                                      ch.topTitle
+                                        ? `${ch.genre}: ${ch.watchedCount} no catálogo (${ch.careerCount} na carreira) • Destaque: ${ch.topTitle}`
+                                        : ch.genre
+                                    }
+                                  >
+                                    <span className={`font-mono text-[10px] font-black ${pal.text}`}>
+                                      {ch.avgRating !== null ? `★${ch.avgRating.toFixed(1)}` : '—'}
+                                    </span>
+
+                                    {/* Coluna vertical de LEDs estilo mixer/equalizador */}
+                                    <div className="w-5 h-20 rounded-md bg-zinc-950 border border-zinc-800 p-1 flex flex-col-reverse gap-[2px]">
+                                      {Array.from({ length: 8 }).map((_, ledIdx) => {
+                                        const isLit = ledIdx < activeLeds;
+                                        return (
+                                          <span
+                                            key={ledIdx}
+                                            className="w-full flex-1 rounded-[2px] transition-all"
+                                            style={{
+                                              backgroundColor: isLit ? pal.bar : 'rgba(63,63,70,0.35)',
+                                              boxShadow: isLit ? `0 0 6px ${pal.bar}88` : undefined,
+                                              opacity: isLit ? 0.95 : 0.4,
+                                            }}
+                                          />
+                                        );
+                                      })}
+                                    </div>
+
+                                    <span className="text-[10px] font-black text-white leading-tight line-clamp-1">
+                                      {ch.genre}
+                                    </span>
+                                    <span className="text-[9px] font-mono text-zinc-400">
+                                      {ch.watchedCount}x • {ch.careerCount} car.
+                                    </span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ) : (
+                          <p className="text-xs text-zinc-400">
+                            Assista filmes musicados por {star.name} para ativar os canais do equalizador de gêneros do catálogo.
+                          </p>
+                        )}
+                      </div>
+                    ) : (
+                      <DossierLockBanner
+                        requiredPct={60}
+                        tierTitle="Ouro Sinfônico (60%)"
+                        rewardLabel="Mesa Equalizadora — Climas Sonoros do Catálogo"
+                      />
+                    )}
+                  </div>
                 </div>
               );
             })()}
@@ -1784,9 +2272,122 @@ export default function WalkOfFameDossierModal({
             })()}
 
             {/* ===============================================================
+                COMPOSITORS (75%+): PARTITURA DAS ERAS & MOVIMENTOS DA SINFONIA
+               =============================================================== */}
+            {isComposer && !activeVerse.hideTimeline && (() => {
+              const romanNumerals = ['I', 'II', 'III', 'IV', 'V', 'VI'];
+              const decadesList = Array.isArray(star.decadeBreakdown?.decades)
+                ? star.decadeBreakdown.decades
+                : [];
+              const favDecade = star.decadeBreakdown?.favoriteDecade?.decade;
+              return (
+                <div className="rounded-2xl bg-gradient-to-br from-indigo-500/12 via-zinc-900/90 to-amber-500/10 border border-indigo-400/40 p-4 sm:p-5 flex flex-col gap-3.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <h3 className="text-xs font-black uppercase tracking-wider text-indigo-300 flex items-center gap-1.5">
+                      <span>🎼 Partitura das Eras &amp; Movimentos da Carreira</span>
+                    </h3>
+                    <span className="text-[10px] font-mono font-bold text-zinc-400">
+                      {unlocks.timelineUnlocked ? '🎼 Liberado (75%+)' : '🔒 75%'}
+                    </span>
+                  </div>
+
+                  {unlocks.timelineUnlocked ? (
+                    <div className="flex flex-col gap-3.5">
+                      <button
+                        type="button"
+                        onClick={() => onOpenTimeline?.(star)}
+                        className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-indigo-500 via-purple-500 to-amber-400 hover:brightness-110 text-white font-black text-xs sm:text-sm shadow-xl flex items-center justify-center gap-2 transition-transform active:scale-[0.99] cursor-pointer border border-white/20"
+                      >
+                        <span>🎼 Abrir Partitura Cinemática (Modo Pauta Musical)</span>
+                      </button>
+
+                      {decadesList.length > 0 ? (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          {decadesList.map((dec, idx) => {
+                            const roman = romanNumerals[idx] || String(idx + 1);
+                            const isApogeu = dec.decade === favDecade;
+                            const dynamicLabel = isApogeu
+                              ? 'ff Apogeu'
+                              : (dec.avgRating ?? 0) >= 8
+                              ? 'f Fortíssimo'
+                              : dec.count >= 3
+                              ? 'mf Crescendo'
+                              : 'p Prelúdio';
+                            const thumbUrl = resolveWalkMediaUrl(dec.topPosterUrl || null);
+                            return (
+                              <div
+                                key={dec.decade}
+                                className={`rounded-xl p-2.5 border flex items-center gap-3 ${
+                                  isApogeu
+                                    ? 'bg-amber-500/10 border-amber-400/45 shadow'
+                                    : 'bg-zinc-950/85 border-zinc-800'
+                                }`}
+                              >
+                                {thumbUrl ? (
+                                  <img
+                                    src={thumbUrl}
+                                    alt={dec.topTitle || dec.label}
+                                    className="w-10 h-14 rounded-lg object-cover border border-white/15 shrink-0"
+                                  />
+                                ) : (
+                                  <div className="w-10 h-14 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center text-base shrink-0">
+                                    🎼
+                                  </div>
+                                )}
+                                <div className="min-w-0 flex-1 flex flex-col gap-1">
+                                  <div className="flex items-center justify-between gap-1.5">
+                                    <span className="text-[11px] font-black text-indigo-200 font-mono">
+                                      Mov. {roman} • {dec.label}
+                                    </span>
+                                    <span
+                                      className={`px-1.5 py-0.2 rounded text-[9px] font-mono font-bold border ${
+                                        isApogeu
+                                          ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
+                                          : 'bg-zinc-900 border-zinc-700 text-zinc-400'
+                                      }`}
+                                    >
+                                      {dynamicLabel}
+                                    </span>
+                                  </div>
+                                  <p className="text-xs font-bold text-white truncate">
+                                    {dec.topTitle || 'Obra catalogada'}
+                                  </p>
+                                  <div className="flex items-center gap-2 text-[10px] font-mono text-zinc-400">
+                                    <span>
+                                      {dec.count} {dec.count === 1 ? 'trilha' : 'trilhas'}
+                                    </span>
+                                    {dec.avgRating !== null && (
+                                      <span className="text-amber-300 font-bold">
+                                        ★ {dec.avgRating.toFixed(1)} média
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <p className="text-[11px] text-zinc-400">
+                          Assista e avalie trilhas deste compositor para montar os Movimentos da Sinfonia!
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <DossierLockBanner
+                      requiredPct={75}
+                      tierTitle="Vinil de Platina (75%)"
+                      rewardLabel="Partitura das Eras & Pauta Musical"
+                    />
+                  )}
+                </div>
+              );
+            })()}
+
+            {/* ===============================================================
                 ATORES/VOZES/CASAIS (75%+): LINHA DO TEMPO CINEMÁTICA & RAIO-X DAS DÉCADAS
                =============================================================== */}
-            {!isDirector && !activeVerse.hideTimeline && (
+            {!isDirector && !isComposer && !activeVerse.hideTimeline && (
               <div className="rounded-2xl bg-gradient-to-br from-sky-500/10 via-zinc-900/80 to-purple-500/10 border border-sky-400/35 p-4 sm:p-5 flex flex-col gap-4">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <h3 className="text-xs font-black uppercase tracking-wider text-sky-300 flex items-center gap-1.5">
@@ -1932,7 +2533,7 @@ export default function WalkOfFameDossierModal({
                     type="button"
                     onClick={() => setFilmTab('watched')}
                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                      filmTab === 'watched'
+                      (isDublador ? 'watched' : filmTab) === 'watched'
                         ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                         : 'bg-zinc-950 text-zinc-400 border border-zinc-800 hover:text-zinc-200'
                     }`}
@@ -1940,33 +2541,41 @@ export default function WalkOfFameDossierModal({
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     <span>Assistidos no Catálogo ({star.watchedFilms.length})</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setFilmTab('pending')}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                      filmTab === 'pending'
-                        ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                        : 'bg-zinc-950 text-zinc-400 border border-zinc-800 hover:text-zinc-200'
-                    }`}
-                  >
-                    <Lock className="w-3.5 h-3.5" />
-                    <span>Para Completar ({star.pendingFilms.length})</span>
-                  </button>
-                </div>
-              </div>
-
-              {filmTab === 'watched' ? (
-                star.watchedFilms.length === 0 ? (
-                  <div className="text-center py-8 text-zinc-400 text-sm">
-                    Nenhum filme desta estrela encontrado no seu catálogo ainda. Veja a aba{' '}
+                  {!isDublador && (
                     <button
                       type="button"
                       onClick={() => setFilmTab('pending')}
-                      className="text-amber-400 underline font-bold cursor-pointer"
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                        filmTab === 'pending'
+                          ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                          : 'bg-zinc-950 text-zinc-400 border border-zinc-800 hover:text-zinc-200'
+                      }`}
                     >
-                      Para Completar
-                    </button>{' '}
-                    para começar!
+                      <Lock className="w-3.5 h-3.5" />
+                      <span>Para Completar ({star.pendingFilms.length})</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {(isDublador ? 'watched' : filmTab) === 'watched' ? (
+                star.watchedFilms.length === 0 ? (
+                  <div className="text-center py-8 text-zinc-400 text-sm">
+                    {isDublador ? (
+                      'Nenhum filme deste dublador encontrado no seu catálogo ainda. Ao cadastrar novos filmes ou sincronizar a API do Fandom, eles aparecerão aqui.'
+                    ) : (
+                      <>
+                        Nenhum filme desta estrela encontrado no seu catálogo ainda. Veja a aba{' '}
+                        <button
+                          type="button"
+                          onClick={() => setFilmTab('pending')}
+                          className="text-amber-400 underline font-bold cursor-pointer"
+                        >
+                          Para Completar
+                        </button>{' '}
+                        para começar!
+                      </>
+                    )}
                   </div>
                 ) : (
                   <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">

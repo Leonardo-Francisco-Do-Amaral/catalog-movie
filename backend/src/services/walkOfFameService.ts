@@ -1,6 +1,13 @@
 import { query } from '../config/database';
 import { matchCuratedCandidate } from './trophyService';
 import {
+  FandomWorkCandidate,
+  fetchFandomDubladorPage,
+  matchesFandomWorkStrictly,
+  upsertFandomDubladorCacheRow,
+} from './fandomDublagemService';
+import {
+  COMPOSER_WALK_MILESTONES,
   DIRECTOR_WALK_MILESTONES,
   RISING_STAR_MILESTONES,
   WALK_ALAMEDAS,
@@ -36,7 +43,7 @@ interface CachedPersonCredit {
   vote_count: number;
   order: number;
   genre_ids: number[];
-  roleType?: 'both' | 'director' | 'writer';
+  roleType?: 'both' | 'director' | 'writer' | 'composer';
   _normTitles?: string[];
 }
 
@@ -178,6 +185,16 @@ export async function ensureWalkOfFameTables(): Promise<void> {
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       opened_at TIMESTAMP NULL
     );
+
+    CREATE TABLE IF NOT EXISTS walk_of_fame_fandom_credits (
+      star_id VARCHAR(80) PRIMARY KEY,
+      fandom_page VARCHAR(200) NOT NULL,
+      fandom_image_url TEXT NULL,
+      birth_date_text VARCHAR(120) NULL,
+      death_date_text VARCHAR(120) NULL,
+      works_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
   `);
 
   // Migração única: estrelas já coladas sem pacote pendente herdam seu XP já desbloqueado no álbum
@@ -228,7 +245,7 @@ export async function ensureWalkOfFameTables(): Promise<void> {
   await query(`DELETE FROM walk_of_fame_packs WHERE star_id = ANY($1)`, [retiredStarIds]).catch(() => {});
   await query(`DELETE FROM walk_of_fame_album_state WHERE star_id = ANY($1)`, [retiredStarIds]).catch(() => {});
   await query(
-    `DELETE FROM walk_of_fame_person_cache WHERE cache_key = ANY($1) OR cache_key LIKE 'cf_stellan_renate::%'`,
+    `DELETE FROM walk_of_fame_person_cache WHERE cache_key = ANY($1) OR cache_key LIKE 'cf_stellan_renate::%' OR cache_key = 'cf_futuro_fora_eua::levi_miller'`,
     [retiredStarIds]
   ).catch(() => {});
 
@@ -308,7 +325,7 @@ function filterEligibleFeatureCredits(rawCast: any[]): { eligible: CachedPersonC
   });
 
   return {
-    eligible: eligible.slice(0, 75),
+    eligible: eligible.slice(0, 400),
     totalCount: eligible.length,
   };
 }
@@ -407,7 +424,98 @@ function filterEligibleDirectorCrewCredits(rawCrew: any[]): { eligible: CachedPe
   });
 
   return {
-    eligible: eligible.slice(0, 75),
+    eligible: eligible.slice(0, 400),
+    totalCount: eligible.length,
+  };
+}
+
+function isCrewComposerJob(job: string, department?: string): boolean {
+  const cleanJob = String(job || '').trim().toLowerCase();
+  const cleanDept = String(department || '').trim().toLowerCase();
+  if (!cleanJob) return false;
+  if (
+    cleanJob.includes('sound designer') ||
+    cleanJob.includes('sound mixer') ||
+    cleanJob.includes('sound editor') ||
+    cleanJob.includes('music supervisor') ||
+    cleanJob.includes('music editor')
+  ) {
+    return false;
+  }
+  return (
+    cleanJob === 'original music composer' ||
+    cleanJob === 'composer' ||
+    cleanJob === 'music' ||
+    cleanJob === 'theme music' ||
+    cleanJob === 'songs' ||
+    (cleanDept === 'sound' && cleanJob.includes('composer'))
+  );
+}
+
+function filterEligibleComposerCrewCredits(rawCrew: any[]): { eligible: CachedPersonCredit[]; totalCount: number } {
+  if (!Array.isArray(rawCrew)) return { eligible: [], totalCount: 0 };
+  const currentMaxYear = new Date().getFullYear() + 1;
+  const byMovieId = new Map<number, { raw: any; jobLabel: string; releaseDate: string; year: number }>();
+
+  for (const c of rawCrew) {
+    const id = Number(c?.id || 0);
+    if (!id || c.adult || c.video) continue;
+    const job = String(c.job || '').trim();
+    if (!isCrewComposerJob(job, String(c.department || ''))) continue;
+
+    const releaseDate = String(c.release_date || '').trim();
+    const year = releaseDate.length >= 4 ? Number(releaseDate.slice(0, 4)) : null;
+    if (!year || year < 1920 || year > currentMaxYear) continue;
+
+    const genres: number[] = Array.isArray(c.genre_ids) ? c.genre_ids.map(Number) : [];
+    const titleLower = String(c.title || c.original_title || '').toLowerCase();
+    if (genres.includes(99) && (titleLower.includes('making') || titleLower.includes('behind the scenes'))) {
+      continue;
+    }
+
+    if (!byMovieId.has(id)) {
+      byMovieId.set(id, {
+        raw: c,
+        jobLabel:
+          job.toLowerCase() === 'songs' || job.toLowerCase() === 'theme music'
+            ? `🎼 ${job}`
+            : '🎼 Trilha Sonora Original',
+        releaseDate,
+        year,
+      });
+    }
+  }
+
+  const eligible: CachedPersonCredit[] = [];
+  for (const [id, entry] of byMovieId.entries()) {
+    const c = entry.raw;
+    const genres: number[] = Array.isArray(c.genre_ids) ? c.genre_ids.map(Number) : [];
+    eligible.push({
+      id,
+      title: String(c.title || c.original_title || ''),
+      original_title: String(c.original_title || c.title || ''),
+      poster_path: c.poster_path ? String(c.poster_path) : null,
+      backdrop_path: c.backdrop_path ? String(c.backdrop_path) : null,
+      release_date: entry.releaseDate,
+      release_year: entry.year,
+      character: entry.jobLabel,
+      popularity: Number(c.popularity || 0),
+      vote_average: Number(c.vote_average || 0),
+      vote_count: Number(c.vote_count || 0),
+      order: 0,
+      genre_ids: genres,
+      roleType: 'composer',
+    });
+  }
+
+  eligible.sort((a, b) => {
+    const scoreA = a.popularity * 2 + Math.min(2000, a.vote_count) * 0.03;
+    const scoreB = b.popularity * 2 + Math.min(2000, b.vote_count) * 0.03;
+    return scoreB - scoreA;
+  });
+
+  return {
+    eligible: eligible.slice(0, 400),
     totalCount: eligible.length,
   };
 }
@@ -447,7 +555,8 @@ async function fetchPersonFromApis(
   cacheKey: string,
   searchQuery: string,
   wikiTitle: string,
-  starKind: WalkStarKind | string = 'actor'
+  starKind: WalkStarKind | string = 'actor',
+  tmdbIdOverride?: number
 ): Promise<PersonLookupResult> {
   const headers = { ...getTmdbHeaders(), Accept: 'application/json' };
   let tmdbId: number | null = null;
@@ -462,24 +571,37 @@ async function fetchPersonFromApis(
     popularity: null,
     imdbId: null,
     tmdbTotalFeatureCount: 0,
-    hasCrewCredits: starKind === 'director',
+    hasCrewCredits: starKind === 'director' || starKind === 'composer',
   };
   let credits: CachedPersonCredit[] = [];
 
   if (process.env.TMDB_BEARER_TOKEN) {
-    const searchUrl = `${TMDB_BASE}/search/person?query=${encodeURIComponent(searchQuery)}&language=pt-BR&include_adult=false`;
-    const searchData = await fetchJsonSafe(searchUrl, headers);
-    const results: any[] = searchData?.results || [];
-    const targetDepartments = starKind === 'director' ? ['Directing', 'Writing'] : ['Acting'];
-    const best =
-      results.find(
-        (r) =>
-          normalizeLookupText(r.name) === normalizeLookupText(searchQuery) &&
-          targetDepartments.includes(String(r.known_for_department || ''))
-      ) ||
-      results.find((r) => normalizeLookupText(r.name) === normalizeLookupText(searchQuery)) ||
-      results.find((r) => targetDepartments.includes(String(r.known_for_department || ''))) ||
-      results[0];
+    let best: any = tmdbIdOverride ? { id: tmdbIdOverride, profile_path: null } : null;
+    if (!best) {
+      const searchUrl = `${TMDB_BASE}/search/person?query=${encodeURIComponent(searchQuery)}&language=pt-BR&include_adult=false`;
+      const searchData = await fetchJsonSafe(searchUrl, headers);
+      const results: any[] = searchData?.results || [];
+      const targetDepartments =
+        starKind === 'director'
+          ? ['Directing', 'Writing']
+          : starKind === 'composer'
+          ? ['Sound']
+          : ['Acting'];
+      best =
+        results.find(
+          (r) =>
+            (normalizeLookupText(r.name) === normalizeLookupText(searchQuery) ||
+              normalizeLookupText(r.original_name) === normalizeLookupText(searchQuery)) &&
+            targetDepartments.includes(String(r.known_for_department || ''))
+        ) ||
+        results.find((r) => targetDepartments.includes(String(r.known_for_department || ''))) ||
+        results.find(
+          (r) =>
+            normalizeLookupText(r.name) === normalizeLookupText(searchQuery) ||
+            normalizeLookupText(r.original_name) === normalizeLookupText(searchQuery)
+        ) ||
+        results[0];
+    }
 
     if (best?.id) {
       tmdbId = Number(best.id);
@@ -493,6 +615,8 @@ async function fetchPersonFromApis(
         const filtered =
           starKind === 'director'
             ? filterEligibleDirectorCrewCredits(d.movie_credits?.crew || [])
+            : starKind === 'composer'
+            ? filterEligibleComposerCrewCredits(d.movie_credits?.crew || [])
             : filterEligibleFeatureCredits(d.movie_credits?.cast || []);
         credits = filtered.eligible;
 
@@ -553,7 +677,7 @@ async function fetchPersonFromApis(
           popularity: d.popularity != null ? Number(d.popularity) : null,
           imdbId: d.imdb_id || null,
           tmdbTotalFeatureCount: filtered.totalCount,
-          hasCrewCredits: starKind === 'director',
+          hasCrewCredits: starKind === 'director' || starKind === 'composer',
           extraImages,
           extraImagesChecked: true,
         };
@@ -578,22 +702,30 @@ async function resolvePersonMetadata(
   wikiTitle: string,
   existingMap: Map<string, any>,
   forceRefresh: boolean,
-  starKind: WalkStarKind | string = 'actor'
+  starKind: WalkStarKind | string = 'actor',
+  tmdbIdOverride?: number
 ): Promise<PersonLookupResult> {
   const existing = existingMap.get(cacheKey);
+  const existingHasTmdb = Boolean(existing?.tmdb_person_id);
+  const matchesTmdbOverride = !tmdbIdOverride || Number(existing?.tmdb_person_id) === Number(tmdbIdOverride);
+  const hasCrewMatch =
+    (starKind !== 'director' && starKind !== 'composer') ||
+    Boolean(existing?.profile_json?.hasCrewCredits);
+  const existingHasValidTmdb = Boolean(existingHasTmdb && matchesTmdbOverride && hasCrewMatch);
+
   if (existing && !forceRefresh) {
     const updatedMs = existing.updated_at ? new Date(existing.updated_at).getTime() : 0;
     const isFresh = updatedMs > 0 && Date.now() - updatedMs < CACHE_TTL_MS;
     const hasTmdbOrNotNeeded = Boolean(!process.env.TMDB_BEARER_TOKEN || existing.tmdb_person_id);
     const hasExtraChecked = Boolean(!process.env.TMDB_BEARER_TOKEN || existing.profile_json?.extraImagesChecked);
-    const hasCrewMatch = starKind !== 'director' || Boolean(existing.profile_json?.hasCrewCredits);
     const hasUsefulData = Boolean(
-      hasTmdbOrNotNeeded &&
+      matchesTmdbOverride &&
+        hasTmdbOrNotNeeded &&
         hasExtraChecked &&
         hasCrewMatch &&
         (existing.profile_json?.profilePath || existing.wiki_thumbnail || existing.wiki_extract)
     );
-    if (isFresh && hasUsefulData) {
+    if ((isFresh && hasUsefulData) || (!process.env.TMDB_BEARER_TOKEN && existingHasValidTmdb)) {
       return {
         cacheKey,
         profile: existing.profile_json || {},
@@ -604,45 +736,134 @@ async function resolvePersonMetadata(
     }
   }
 
-  const fresh = await fetchPersonFromApis(cacheKey, searchQuery, wikiTitle, starKind);
+  const fresh = await fetchPersonFromApis(cacheKey, searchQuery, wikiTitle, starKind, tmdbIdOverride);
+  // Nunca sobrescrever tmdb_person_id / credits_json válidos com vazio se o TMDB falhar ou não houver token
+  const preserveExistingTmdb = Boolean(!fresh.profile.tmdbId && existingHasValidTmdb);
+
+  const mergedProfile = preserveExistingTmdb
+    ? existing.profile_json || fresh.profile
+    : fresh.profile;
+  const mergedCredits = preserveExistingTmdb
+    ? (Array.isArray(existing.credits_json) ? existing.credits_json : [])
+    : fresh.credits;
+  const mergedWikiExtract = fresh.wikiExtract ?? existing?.wiki_extract ?? null;
+  const mergedWikiThumbnail = fresh.wikiThumbnail ?? existing?.wiki_thumbnail ?? null;
+
+  const result: PersonLookupResult = {
+    cacheKey,
+    profile: mergedProfile,
+    credits: mergedCredits,
+    wikiExtract: mergedWikiExtract,
+    wikiThumbnail: mergedWikiThumbnail,
+  };
+
   const hasAnyData = Boolean(
-    fresh.profile.tmdbId || fresh.profile.profilePath || fresh.wikiThumbnail || fresh.wikiExtract
+    mergedProfile.tmdbId || mergedProfile.profilePath || mergedWikiThumbnail || mergedWikiExtract
   );
   if (hasAnyData) {
-    await query(
-      `
-        INSERT INTO walk_of_fame_person_cache
-          (cache_key, tmdb_person_id, profile_json, credits_json, wiki_extract, wiki_thumbnail, updated_at)
-        VALUES ($1, $2, $3::jsonb, $4::jsonb, $5, $6, CURRENT_TIMESTAMP)
-        ON CONFLICT (cache_key) DO UPDATE SET
-          tmdb_person_id = EXCLUDED.tmdb_person_id,
-          profile_json = EXCLUDED.profile_json,
-          credits_json = EXCLUDED.credits_json,
-          wiki_extract = EXCLUDED.wiki_extract,
-          wiki_thumbnail = EXCLUDED.wiki_thumbnail,
-          updated_at = CURRENT_TIMESTAMP
-      `,
-      [
-        cacheKey,
-        fresh.profile.tmdbId,
-        JSON.stringify(fresh.profile),
-        JSON.stringify(fresh.credits),
-        fresh.wikiExtract,
-        fresh.wikiThumbnail,
-      ]
-    );
-    existingMap.set(cacheKey, {
-      cache_key: cacheKey,
-      tmdb_person_id: fresh.profile.tmdbId,
-      profile_json: fresh.profile,
-      credits_json: fresh.credits,
-      wiki_extract: fresh.wikiExtract,
-      wiki_thumbnail: fresh.wikiThumbnail,
-      updated_at: new Date().toISOString(),
-    });
+    if (preserveExistingTmdb) {
+      if (
+        mergedWikiExtract !== (existing?.wiki_extract ?? null) ||
+        mergedWikiThumbnail !== (existing?.wiki_thumbnail ?? null)
+      ) {
+        await query(
+          `
+            UPDATE walk_of_fame_person_cache
+            SET wiki_extract = COALESCE($2, wiki_extract),
+                wiki_thumbnail = COALESCE($3, wiki_thumbnail)
+            WHERE cache_key = $1
+          `,
+          [cacheKey, mergedWikiExtract, mergedWikiThumbnail]
+        );
+        existingMap.set(cacheKey, {
+          ...existing,
+          wiki_extract: mergedWikiExtract,
+          wiki_thumbnail: mergedWikiThumbnail,
+        });
+      }
+    } else {
+      await query(
+        `
+          INSERT INTO walk_of_fame_person_cache
+            (cache_key, tmdb_person_id, profile_json, credits_json, wiki_extract, wiki_thumbnail, updated_at)
+          VALUES ($1, $2, $3::jsonb, $4::jsonb, $5, $6, CURRENT_TIMESTAMP)
+          ON CONFLICT (cache_key) DO UPDATE SET
+            tmdb_person_id = COALESCE(EXCLUDED.tmdb_person_id, walk_of_fame_person_cache.tmdb_person_id),
+            profile_json = CASE
+              WHEN EXCLUDED.tmdb_person_id IS NULL AND walk_of_fame_person_cache.tmdb_person_id IS NOT NULL
+                THEN walk_of_fame_person_cache.profile_json
+              ELSE EXCLUDED.profile_json
+            END,
+            credits_json = CASE
+              WHEN EXCLUDED.tmdb_person_id IS NULL AND walk_of_fame_person_cache.tmdb_person_id IS NOT NULL
+                THEN walk_of_fame_person_cache.credits_json
+              ELSE EXCLUDED.credits_json
+            END,
+            wiki_extract = COALESCE(EXCLUDED.wiki_extract, walk_of_fame_person_cache.wiki_extract),
+            wiki_thumbnail = COALESCE(EXCLUDED.wiki_thumbnail, walk_of_fame_person_cache.wiki_thumbnail),
+            updated_at = CASE
+              WHEN EXCLUDED.tmdb_person_id IS NULL AND walk_of_fame_person_cache.tmdb_person_id IS NOT NULL
+                THEN walk_of_fame_person_cache.updated_at
+              ELSE CURRENT_TIMESTAMP
+            END
+        `,
+        [
+          cacheKey,
+          mergedProfile.tmdbId,
+          JSON.stringify(mergedProfile),
+          JSON.stringify(mergedCredits),
+          mergedWikiExtract,
+          mergedWikiThumbnail,
+        ]
+      );
+      existingMap.set(cacheKey, {
+        cache_key: cacheKey,
+        tmdb_person_id: mergedProfile.tmdbId,
+        profile_json: mergedProfile,
+        credits_json: mergedCredits,
+        wiki_extract: mergedWikiExtract,
+        wiki_thumbnail: mergedWikiThumbnail,
+        updated_at: new Date().toISOString(),
+      });
+    }
   }
 
-  return fresh;
+  return result;
+}
+
+const PT_MONTH_TO_NUM: Record<string, string> = {
+  janeiro: '01',
+  fevereiro: '02',
+  marco: '03',
+  abril: '04',
+  maio: '05',
+  junho: '06',
+  julho: '07',
+  agosto: '08',
+  setembro: '09',
+  outubro: '10',
+  novembro: '11',
+  dezembro: '12',
+};
+
+function parseBrazilianDateTextToIso(raw?: string | null): string | null {
+  const txt = String(raw || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+  if (!txt) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(txt)) return txt;
+  const brSlash = txt.match(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/);
+  if (brSlash) {
+    return `${brSlash[3]}-${brSlash[2].padStart(2, '0')}-${brSlash[1].padStart(2, '0')}`;
+  }
+  const ext = txt.match(/\b(\d{1,2})\s+de\s+([a-z]+)\s+de\s+(\d{4})\b/);
+  if (ext) {
+    const mNum = PT_MONTH_TO_NUM[ext[2]];
+    if (mNum) return `${ext[3]}-${mNum}-${ext[1].padStart(2, '0')}`;
+  }
+  return null;
 }
 
 function formatDateBr(isoDate: string | null | undefined): string | null {
@@ -746,7 +967,8 @@ export function resolveWalkMilestones(
   watchedCount: number,
   ceiling: number,
   isDirector = false,
-  isNewEraVisionary = false
+  isNewEraVisionary = false,
+  isComposer = false
 ) {
   const safeCeiling = Math.max(1, ceiling);
   const percentage = Math.min(100, Math.round((watchedCount / safeCeiling) * 100));
@@ -806,7 +1028,11 @@ export function resolveWalkMilestones(
     };
   }
 
-  const milestoneList = isDirector ? DIRECTOR_WALK_MILESTONES : WALK_MILESTONES;
+  const milestoneList = isDirector
+    ? DIRECTOR_WALK_MILESTONES
+    : isComposer
+    ? COMPOSER_WALK_MILESTONES
+    : WALK_MILESTONES;
   const unlockThreshold = isDirector ? 20 : 15;
 
   const milestones = mapMilestonesWithProgress(
@@ -1011,7 +1237,7 @@ function findPosterForCuratedReq(
   tmdbYear: number | null;
   character: string | null;
   imdbRating: number | null;
-  roleType: 'both' | 'director' | 'writer' | null;
+  roleType: 'both' | 'director' | 'writer' | 'composer' | null;
 } {
   const cleanPatterns = (req.patterns || []).map(normalizeLookupText).filter(Boolean);
   const cleanExcludes = (req.exclude || []).map(normalizeLookupText).filter(Boolean);
@@ -1415,7 +1641,13 @@ function buildSkinOptions(options: {
 }
 
 function buildDecadeBreakdown(watchedFilms: any[]) {
-  type DecadeAcc = { count: number; ratings: number[]; topTitle: string | null; topRating: number };
+  type DecadeAcc = {
+    count: number;
+    ratings: number[];
+    topTitle: string | null;
+    topPosterUrl: string | null;
+    topRating: number;
+  };
   const byDecade = new Map<number, DecadeAcc>();
   for (const f of watchedFilms) {
     const year = Number(f.releaseYear);
@@ -1425,6 +1657,7 @@ function buildDecadeBreakdown(watchedFilms: any[]) {
       count: 0,
       ratings: [],
       topTitle: f.title ? String(f.title) : null,
+      topPosterUrl: f.posterUrl ? String(f.posterUrl) : null,
       topRating: -1,
     };
     entry.count++;
@@ -1433,9 +1666,11 @@ function buildDecadeBreakdown(watchedFilms: any[]) {
       if (f.userRating > entry.topRating) {
         entry.topRating = f.userRating;
         entry.topTitle = f.title;
+        entry.topPosterUrl = f.posterUrl ? String(f.posterUrl) : null;
       }
     } else if (!entry.topTitle) {
       entry.topTitle = f.title;
+      entry.topPosterUrl = f.posterUrl ? String(f.posterUrl) : null;
     }
     byDecade.set(dec, entry);
   }
@@ -1451,6 +1686,8 @@ function buildDecadeBreakdown(watchedFilms: any[]) {
           ? Number((info.ratings.reduce((acc, r) => acc + r, 0) / info.ratings.length).toFixed(1))
           : null,
       topTitle: info.topTitle,
+      topPosterUrl: info.topPosterUrl,
+      topRating: info.topRating >= 0 ? Number(info.topRating.toFixed(1)) : null,
     }));
 
   const favoriteDecade =
@@ -1507,7 +1744,8 @@ function hydrateStarWithState(
   baseStar: any,
   internal: WalkStarInternalMeta,
   albumRow: any | null,
-  pendingPackRow: any | null
+  pendingPackRow: any | null,
+  earliestPendingPackRow: any | null = null
 ) {
   const isDirector = baseStar.kind === 'director';
   const isRisingDir = isDirector && Boolean(baseStar.isNewEraVisionary);
@@ -1515,8 +1753,9 @@ function hydrateStarWithState(
   const stuckRank = stuckTier ? WALK_TIER_RANK[stuckTier] || 0 : 0;
   const currRank = WALK_TIER_RANK[baseStar.statusTierKey] || 0;
   const isStuck = Boolean(stuckTier && baseStar.isStickerUnlocked);
+  const hasPendingPack = Boolean(pendingPackRow);
   const hasRarityUpgradeToStick = Boolean(
-    isStuck && currRank > stuckRank
+    !hasPendingPack && isStuck && currRank > stuckRank
   );
 
   const rawFeaturedMemberName = albumRow?.featured_member_name
@@ -1609,6 +1848,12 @@ function hydrateStarWithState(
     hasRarityUpgradeToStick,
     pendingPackId: pendingPackRow ? Number(pendingPackRow.id) : null,
     pendingPackType: pendingPackRow ? String(pendingPackRow.pack_type) : null,
+    pendingPackFromTier: earliestPendingPackRow?.from_tier
+      ? String(earliestPendingPackRow.from_tier)
+      : null,
+    pendingPackFromPct: earliestPendingPackRow
+      ? Number(earliestPendingPackRow.from_pct || 0)
+      : null,
   };
 }
 
@@ -1622,11 +1867,13 @@ function hydrateWalkOfFamePayload(
     albumStateMap.set(String(row.star_id), row);
   }
   const pendingPackByStar = new Map<string, any>();
+  const earliestPendingPackByStar = new Map<string, any>();
   for (const row of packRows) {
     const sid = String(row.star_id);
     if (!pendingPackByStar.has(sid)) {
       pendingPackByStar.set(sid, row);
     }
+    earliestPendingPackByStar.set(sid, row);
   }
 
   const starsPayload = base.baseStars.map((baseStar) => {
@@ -1635,7 +1882,8 @@ function hydrateWalkOfFamePayload(
       baseStar,
       internal,
       albumStateMap.get(baseStar.id) || null,
-      pendingPackByStar.get(baseStar.id) || null
+      pendingPackByStar.get(baseStar.id) || null,
+      earliestPendingPackByStar.get(baseStar.id) || null
     );
   });
 
@@ -1732,6 +1980,7 @@ function hydrateWalkOfFamePayload(
     alamedas: WALK_ALAMEDAS,
     milestones: WALK_MILESTONES,
     directorMilestones: DIRECTOR_WALK_MILESTONES,
+    composerMilestones: COMPOSER_WALK_MILESTONES,
     summary: {
       totalStars: starsPayload.length,
       inauguratedCount,
@@ -1773,8 +2022,7 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
   await ensureWalkOfFameTables();
 
   const shouldFetchPersonCache = forceRefresh || !cachedPersonCacheRows;
-  const [moviesRes, cacheRes, albumStateRes, packsRes] = await Promise.all([
-    query(`
+  const moviesRes = await query(`
       SELECT
         m.id AS movie_id,
         m.title,
@@ -1825,15 +2073,23 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
         LIMIT 1
       ) mv ON TRUE
       ORDER BY m.id ASC
-    `),
-    shouldFetchPersonCache
-      ? query(`SELECT cache_key, tmdb_person_id, profile_json, credits_json, wiki_extract, wiki_thumbnail, updated_at FROM walk_of_fame_person_cache`)
-      : Promise.resolve(null),
+    `);
+  const cacheRes = shouldFetchPersonCache
+    ? await query(
+        `SELECT cache_key, tmdb_person_id, profile_json, credits_json, wiki_extract, wiki_thumbnail, updated_at FROM walk_of_fame_person_cache`
+      )
+    : null;
+  const [albumStateRes, packsRes, fandomRes] = await Promise.all([
     query(ALBUM_STATE_SELECT_SQL),
     query(PENDING_PACKS_SELECT_SQL),
+    query(`SELECT star_id, fandom_page, fandom_image_url, birth_date_text, death_date_text, works_json, updated_at FROM walk_of_fame_fandom_credits`),
   ]);
 
   const albumStateSet = new Set<string>(albumStateRes.rows.map((r: any) => String(r.star_id)));
+  const fandomByStarId = new Map<string, any>();
+  for (const row of fandomRes?.rows || []) {
+    fandomByStarId.set(String(row.star_id), row);
+  }
 
   const catalogMovies: CatalogMovieJoined[] = moviesRes.rows.map((r: any) => {
     const title = String(r.title || '');
@@ -1926,13 +2182,14 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
   }
 
   // Enrich all lead stars + group members with bounded concurrency
-  const lookupJobs: Array<{ cacheKey: string; searchQuery: string; wikiTitle: string; starKind: WalkStarKind }> = [];
+  const lookupJobs: Array<{ cacheKey: string; searchQuery: string; wikiTitle: string; starKind: WalkStarKind; tmdbId?: number }> = [];
   for (const star of WALK_OF_FAME_STARS) {
     lookupJobs.push({
       cacheKey: star.id,
       searchQuery: star.searchQuery,
       wikiTitle: star.wikiTitle,
       starKind: star.kind,
+      tmdbId: star.tmdbId,
     });
     if (Array.isArray(star.groupMembers)) {
       for (const gm of star.groupMembers) {
@@ -1940,14 +2197,19 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
           cacheKey: `${star.id}::${normalizeLookupText(gm.name).replace(/\s+/g, '_')}`,
           searchQuery: gm.searchQuery,
           wikiTitle: gm.wikiTitle,
-          starKind: star.kind === 'director' ? 'director' : 'actor',
+          starKind:
+            star.kind === 'director'
+              ? 'director'
+              : star.kind === 'composer'
+              ? 'composer'
+              : 'actor',
         });
       }
     }
   }
 
   const resolvedList = await runInChunks(lookupJobs, 3, (job) =>
-    resolvePersonMetadata(job.cacheKey, job.searchQuery, job.wikiTitle, cacheMap, forceRefresh, job.starKind)
+    resolvePersonMetadata(job.cacheKey, job.searchQuery, job.wikiTitle, cacheMap, forceRefresh, job.starKind, job.tmdbId)
   );
 
   const resolvedByKey = new Map<string, PersonLookupResult>();
@@ -2115,6 +2377,10 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
     // 1. Curated list matching (guarantees compatibility with catalog entries, dubladores & directors)
     const isBrazilianDublador =
       star.kind === 'dublador' && String(star.nationalityCode || '').toLowerCase() === 'br';
+    const fandomRow = isBrazilianDublador ? fandomByStarId.get(star.id) || null : null;
+    const fandomWorks: FandomWorkCandidate[] = Array.isArray(fandomRow?.works_json)
+      ? fandomRow.works_json
+      : [];
     const matchedCatalogIds = new Set<number>();
     const matchedCatalogMovies: CatalogMovieJoined[] = [];
     const watchedFilms: any[] = [];
@@ -2152,7 +2418,8 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
         matchedCatalogIds.add(hit.movie_id);
         matchedCatalogMovies.push(hit);
         const creditMatch = hit.tmdb_id ? creditByTmdbId.get(Number(hit.tmdb_id)) || null : null;
-        let roleType: 'both' | 'director' | 'writer' | null = null;
+        let roleType: 'both' | 'director' | 'writer' | 'composer' | null = null;
+        let dirRoleType: 'both' | 'director' | 'writer' = 'director';
         if (star.kind === 'director') {
           const dirInfo = resolveDirectorRoleForCatalogMovie(
             hit,
@@ -2162,11 +2429,20 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
             creditByTmdbId,
             starNormNames
           );
-          roleType = req.roleType || dirInfo.roleType || creditMatch?.roleType || 'director';
+          const candidateRole = req.roleType || dirInfo.roleType || creditMatch?.roleType || 'director';
+          dirRoleType =
+            candidateRole === 'both' || candidateRole === 'director' || candidateRole === 'writer'
+              ? candidateRole
+              : 'director';
+          roleType = dirRoleType;
+        } else if (star.kind === 'composer') {
+          roleType = creditMatch?.roleType || 'composer';
         }
         const char =
           star.kind === 'director'
-            ? req.character || formatDirectorRoleLabel(roleType || 'director')
+            ? req.character || formatDirectorRoleLabel(dirRoleType)
+            : star.kind === 'composer'
+            ? req.character || creditMatch?.character || '🎼 Trilha Sonora Original'
             : req.character ||
               resolveGroupWatchedCharacter(
                 hit,
@@ -2206,6 +2482,10 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
           Array.isArray(req.memberNames) && req.memberNames.length > 0
             ? req.memberNames
             : pendingGroupMeta.memberNames;
+        const safePendingDirRole: 'both' | 'director' | 'writer' =
+          enriched.roleType === 'both' || enriched.roleType === 'director' || enriched.roleType === 'writer'
+            ? enriched.roleType
+            : 'director';
         pendingFilms.push({
           title: req.name,
           releaseYear: enriched.tmdbYear,
@@ -2213,9 +2493,14 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
           imdbRating: enriched.imdbRating,
           character:
             star.kind === 'director'
-              ? req.character || formatDirectorRoleLabel(enriched.roleType || 'director')
+              ? req.character || formatDirectorRoleLabel(safePendingDirRole)
               : req.character || pendingGroupMeta.combinedCharacter || enriched.character,
-          roleType: star.kind === 'director' ? enriched.roleType || 'director' : null,
+          roleType:
+            star.kind === 'director'
+              ? safePendingDirRole
+              : star.kind === 'composer'
+                ? 'composer'
+                : null,
           memberNames: pendingMembers,
           source: 'curated',
         });
@@ -2264,25 +2549,30 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
         if (matchedCatalogIds.has(m.movie_id)) continue;
         const matchViaTmdbId = Boolean(m.tmdb_id && creditMovieIds.has(m.tmdb_id));
         let matchViaRawCast = false;
-        if (personIds.size > 0 && m._castIdSet) {
-          for (const pid of personIds) {
-            if (m._castIdSet.has(pid)) {
-              matchViaRawCast = true;
-              break;
+        if (star.kind !== 'composer') {
+          if (personIds.size > 0 && m._castIdSet) {
+            for (const pid of personIds) {
+              if (m._castIdSet.has(pid)) {
+                matchViaRawCast = true;
+                break;
+              }
             }
+          } else if (Array.isArray(m.cast_json) && personIds.size > 0) {
+            matchViaRawCast = m.cast_json.some((c: any) => personIds.has(Number(c?.id)));
           }
-        } else if (Array.isArray(m.cast_json) && personIds.size > 0) {
-          matchViaRawCast = m.cast_json.some((c: any) => personIds.has(Number(c?.id)));
         }
 
         if (matchViaTmdbId || matchViaRawCast) {
           matchedCatalogIds.add(m.movie_id);
           matchedCatalogMovies.push(m);
-          const char = resolveGroupWatchedCharacter(
-            m,
-            findCharacterForCatalogMovie(m, combinedCredits, personIds, creditByTmdbId)
-          );
           const creditMatch = m.tmdb_id ? creditByTmdbId.get(Number(m.tmdb_id)) || null : null;
+          const char =
+            star.kind === 'composer'
+              ? creditMatch?.character || '🎼 Trilha Sonora Original'
+              : resolveGroupWatchedCharacter(
+                  m,
+                  findCharacterForCatalogMovie(m, combinedCredits, personIds, creditByTmdbId)
+                );
           const rawBd = m.backdrop_path || creditMatch?.backdrop_path || null;
           watchedFilms.push({
             movieId: m.movie_id,
@@ -2298,11 +2588,52 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
             monthSeen: m.month_seen,
             yearSeen: m.year_seen,
             character: char,
-            roleType: null,
+            roleType: star.kind === 'composer' ? creditMatch?.roleType || 'composer' : null,
             memberNames: resolveMemberNamesForMovie(m, false),
-            source: 'tmdb_cast',
+            source: star.kind === 'composer' ? 'tmdb_crew' : 'tmdb_cast',
           });
         }
+      }
+    } else if (isBrazilianDublador && fandomWorks.length > 0) {
+      const isCuratedExcluded = (m: CatalogMovieJoined) =>
+        curatedReqs.some(
+          (req) =>
+            Array.isArray(req.exclude) &&
+            req.exclude.length > 0 &&
+            (req.patterns || []).some((p) =>
+              (m._normTitles || []).some((t) => t.includes(normalizeLookupText(p)))
+            ) &&
+            !matchCuratedCandidate(m, req)
+        );
+
+      for (const m of catalogMovies) {
+        if (matchedCatalogIds.has(m.movie_id) || isCuratedExcluded(m)) continue;
+        const fHit = fandomWorks.find((w) => matchesFandomWorkStrictly(m, w));
+        if (!fHit) continue;
+
+        matchedCatalogIds.add(m.movie_id);
+        matchedCatalogMovies.push(m);
+        watchedFilms.push({
+          movieId: m.movie_id,
+          title: m.title,
+          originalTitle: m.original_title,
+          releaseYear: m.release_year,
+          posterUrl: m.poster_url,
+          backdropUrl: m.backdrop_path ? `${TMDB_IMG_W500}${m.backdrop_path}` : null,
+          userRating: m.user_rating,
+          imdbRating: m.imdb_rating,
+          viewId: m.view_id,
+          watchedAt: m.watched_at,
+          monthSeen: m.month_seen,
+          yearSeen: m.year_seen,
+          character: fHit.character || '🎙️ Dublagem BR (API Fandom)',
+          roleType: null,
+          memberNames:
+            Array.isArray((fHit as any).memberNames) && (fHit as any).memberNames.length > 0
+              ? (fHit as any).memberNames
+              : resolveMemberNamesForMovie(m, true),
+          source: 'fandom_api',
+        });
       }
     }
 
@@ -2341,6 +2672,35 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
           });
         }
         if (pendingFilms.length >= 10) break;
+      }
+    } else if (isBrazilianDublador && fandomWorks.length > 0 && pendingFilms.length < 10) {
+      const seenPendingNorm = new Set([
+        ...pendingFilms.map((p) => normalizeLookupText(p.title)),
+        ...watchedFilms.map((w) => normalizeLookupText(w.title)),
+        ...watchedFilms.map((w) => normalizeLookupText(w.originalTitle)),
+      ]);
+      const prioritizedFandomWorks = [
+        ...fandomWorks.filter(
+          (w) => !/(s[eé]rie|anime|desenho|dorama|novela|game|jogo|youtub|alcateia|bdn|vera cruz)/i.test(w.section || '')
+        ),
+        ...fandomWorks,
+      ];
+      for (const w of prioritizedFandomWorks) {
+        if (pendingFilms.length >= 12) break;
+        const rawTitle = String(w.name || '').replace(/\s*\(\d{4}\)\s*$/, '').trim();
+        const norm = normalizeLookupText(rawTitle);
+        if (!norm || seenPendingNorm.has(norm)) continue;
+        seenPendingNorm.add(norm);
+        pendingFilms.push({
+          title: rawTitle,
+          releaseYear: w.year ?? null,
+          posterUrl: null,
+          imdbRating: null,
+          character: w.character || null,
+          roleType: null,
+          memberNames: Array.isArray((w as any).memberNames) ? (w as any).memberNames : [],
+          source: 'fandom_api',
+        });
       }
     }
 
@@ -2458,16 +2818,22 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
 
     const isDirector = star.kind === 'director';
     const isDublador = star.kind === 'dublador';
+    const isComposer = star.kind === 'composer';
     const progress = resolveWalkMilestones(
       watchedFilms.length,
       ceiling,
       isDirector,
-      isNewEraVisionary
+      isNewEraVisionary,
+      isComposer
     );
+    const effectiveBirthday =
+      primary.profile.birthday || parseBrazilianDateTextToIso(fandomRow?.birth_date_text);
+    const effectiveDeathday =
+      primary.profile.deathday || parseBrazilianDateTextToIso(fandomRow?.death_date_text);
     const ageMeta = calculateAgeMetadata(
-      primary.profile.birthday,
-      primary.profile.deathday,
-      Boolean(star.isPosthumous)
+      effectiveBirthday,
+      effectiveDeathday,
+      Boolean(star.isPosthumous || fandomRow?.death_date_text)
     );
 
     const ratedFilms = watchedFilms.filter((f) => typeof f.userRating === 'number');
@@ -2478,6 +2844,166 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
     const topUserFilm = ratedFilms.length > 0 ? ratedFilms[0] : watchedFilms[0] || null;
     const worstUserFilm = ratedFilms.length > 0 ? ratedFilms[ratedFilms.length - 1] : null;
     const watchedFilmById = new Map<number, any>(watchedFilms.map((f) => [Number(f.movieId), f]));
+
+    let composerStats: {
+      catalogAvg: number | null;
+      composerAvg: number | null;
+      ratingDelta: number | null;
+      collaborations: Array<{ director: string; count: number; avgRating: number | null; titles: string[] }>;
+      genreChannels: Array<{
+        genre: string;
+        watchedCount: number;
+        careerCount: number;
+        avgRating: number | null;
+        topTitle: string | null;
+        topRating: number | null;
+        sharePct: number;
+      }>;
+      careerStartYear: number | null;
+      careerEndYear: number | null;
+      topWatchedScore: { title: string; releaseYear: number | null; userRating: number | null } | null;
+    } | null = null;
+    if (star.kind === 'composer') {
+      const ratedAllCatalog = catalogMovies.filter((cm) => typeof cm.user_rating === 'number');
+      const catalogAvg =
+        ratedAllCatalog.length > 0
+          ? Number(
+              (
+                ratedAllCatalog.reduce((acc, cm) => acc + Number(cm.user_rating || 0), 0) /
+                ratedAllCatalog.length
+              ).toFixed(1)
+            )
+          : null;
+      const ratingDelta =
+        avgUserRating !== null && catalogAvg !== null
+          ? Number((avgUserRating - catalogAvg).toFixed(1))
+          : null;
+
+      const collabMap = new Map<string, { director: string; count: number; ratings: number[]; titles: string[] }>();
+      const careerGenreCountMap = new Map<string, number>();
+      for (const cc of combinedCredits) {
+        for (const gid of cc.genre_ids || []) {
+          const gLabel = TMDB_GENRE_NAMES[Number(gid)];
+          if (gLabel) {
+            careerGenreCountMap.set(gLabel, (careerGenreCountMap.get(gLabel) || 0) + 1);
+          }
+        }
+      }
+
+      const genreMap = new Map<
+        string,
+        { genre: string; watchedCount: number; ratings: number[]; topTitle: string | null; topRating: number }
+      >();
+      for (const m of matchedCatalogMovies) {
+        const dirSet = new Set<string>();
+        for (const d of m.db_directors || []) {
+          if (d && String(d).trim()) dirSet.add(String(d).trim());
+        }
+        if (dirSet.size === 0 && Array.isArray(m.crew_json)) {
+          for (const c of m.crew_json) {
+            if (isCrewDirectorJob(String(c?.job || '')) && c?.name) {
+              dirSet.add(String(c.name).trim());
+            }
+          }
+        }
+        for (const dirName of dirSet) {
+          const entry = collabMap.get(dirName) || { director: dirName, count: 0, ratings: [], titles: [] };
+          entry.count += 1;
+          if (m.title && !entry.titles.includes(m.title)) entry.titles.push(m.title);
+          if (typeof m.user_rating === 'number') entry.ratings.push(Number(m.user_rating));
+          collabMap.set(dirName, entry);
+        }
+
+        const uniqueGenres = new Set<string>(extractMovieGenres(m));
+        if (uniqueGenres.size === 0 && m.tmdb_id) {
+          const cr = creditByTmdbId.get(Number(m.tmdb_id));
+          for (const gid of cr?.genre_ids || []) {
+            const gLabel = TMDB_GENRE_NAMES[Number(gid)];
+            if (gLabel) uniqueGenres.add(gLabel);
+          }
+        }
+        for (const gName of uniqueGenres) {
+          const gEntry = genreMap.get(gName) || {
+            genre: gName,
+            watchedCount: 0,
+            ratings: [],
+            topTitle: m.title ? String(m.title) : null,
+            topRating: -1,
+          };
+          gEntry.watchedCount += 1;
+          if (typeof m.user_rating === 'number') {
+            const r = Number(m.user_rating);
+            gEntry.ratings.push(r);
+            if (r > gEntry.topRating) {
+              gEntry.topRating = r;
+              gEntry.topTitle = String(m.title || '');
+            }
+          } else if (!gEntry.topTitle && m.title) {
+            gEntry.topTitle = String(m.title);
+          }
+          genreMap.set(gName, gEntry);
+        }
+      }
+
+      const rawGenres = Array.from(genreMap.values())
+        .sort((a, b) => b.watchedCount - a.watchedCount || b.topRating - a.topRating)
+        .slice(0, 6);
+      const maxGenreWatched = Math.max(1, ...rawGenres.map((g) => g.watchedCount));
+      const genreChannels = rawGenres.map((g) => ({
+        genre: g.genre,
+        watchedCount: g.watchedCount,
+        careerCount: careerGenreCountMap.get(g.genre) || g.watchedCount,
+        avgRating:
+          g.ratings.length > 0
+            ? Number((g.ratings.reduce((acc, r) => acc + r, 0) / g.ratings.length).toFixed(1))
+            : null,
+        topTitle: g.topTitle,
+        topRating: g.topRating >= 0 ? Number(g.topRating.toFixed(1)) : null,
+        sharePct: Math.max(18, Math.round((g.watchedCount / maxGenreWatched) * 100)),
+      }));
+
+      const allYears = [
+        ...combinedCredits.map((c) => Number(c.release_year || 0)),
+        ...watchedFilms.map((w) => Number(w.releaseYear || 0)),
+      ].filter((y) => y >= 1950 && y <= 2035);
+      const careerStartYear = allYears.length > 0 ? Math.min(...allYears) : null;
+      const careerEndYear = allYears.length > 0 ? Math.max(...allYears) : null;
+
+      const collaborations = Array.from(collabMap.values())
+        .map((c) => ({
+          director: c.director,
+          count: c.count,
+          avgRating:
+            c.ratings.length > 0
+              ? Number((c.ratings.reduce((a, b) => a + b, 0) / c.ratings.length).toFixed(1))
+              : null,
+          titles: c.titles.slice(0, 4),
+        }))
+        .sort(
+          (a, b) =>
+            b.count - a.count ||
+            (b.avgRating ?? -1) - (a.avgRating ?? -1) ||
+            a.director.localeCompare(b.director, 'pt-BR')
+        )
+        .slice(0, 5);
+
+      composerStats = {
+        catalogAvg,
+        composerAvg: avgUserRating,
+        ratingDelta,
+        collaborations,
+        genreChannels,
+        careerStartYear,
+        careerEndYear,
+        topWatchedScore: topUserFilm
+          ? {
+              title: String(topUserFilm.title || ''),
+              releaseYear: topUserFilm.releaseYear || null,
+              userRating: typeof topUserFilm.userRating === 'number' ? Number(topUserFilm.userRating) : null,
+            }
+          : null,
+      };
+    }
 
     const catalogMovieById = new Map(matchedCatalogMovies.map((m) => [Number(m.movie_id), m]));
     const groupMembersSummary = groupResolved
@@ -2496,7 +3022,7 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
       (groupMembersSummary.length > 0 ? groupMembersSummary[0].photoUrl : null) ||
       (primary.profile.profilePath
         ? `${TMDB_IMG_W500}${primary.profile.profilePath}`
-        : primary.wikiThumbnail || star.photoFallback || null);
+        : primary.wikiThumbnail || star.photoFallback || fandomRow?.fandom_image_url || null);
 
     const baseSkinOptions = buildSkinOptions({
       starKind: star.kind,
@@ -2540,7 +3066,7 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
             quoteUnlocked: progress.percentage >= 15,
             curiosity1Unlocked: progress.percentage >= 30,
             skinsUnlocked: progress.percentage >= 45,
-            curiosities23Unlocked: progress.percentage >= 30,
+            curiosities23Unlocked: false,
             timelineUnlocked: progress.percentage >= 75,
             immortalUnlocked: progress.percentage >= 90,
             verdictUnlocked: false,
@@ -2621,13 +3147,21 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
       directorTier,
       directorStats,
       directorObsessions: Array.isArray(star.directorObsessions) ? star.directorObsessions : [],
+      composerSignatures: Array.isArray(star.composerSignatures) ? star.composerSignatures : [],
+      composerStats,
+      spotifyArtistId: star.spotifyArtistId || null,
+      spotifyTracks: Array.isArray(star.spotifyTracks) ? star.spotifyTracks : [],
       voiceClips: Array.isArray(star.voiceClips) ? star.voiceClips : [],
       voiceClipsUnlocked: Boolean(unlocks.voiceClipsUnlocked),
       icon: star.icon,
       tagline: star.tagline,
       knownFor: star.knownFor,
       quote: star.quote,
-      curiosities: star.curiosities,
+      curiosities: isDublador
+        ? Array.isArray(star.curiosities)
+          ? star.curiosities.slice(0, 1)
+          : []
+        : star.curiosities,
       secretFact: star.secretFact || null,
       oscarWins: Number(star.oscarWins || 0),
       oscarNominations: Number(star.oscarNominations || 0),
@@ -2667,7 +3201,7 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
       worstUserFilm: toCompactFilmRef(worstUserFilm),
       topUserFilmTitle: topUserFilm?.title || null,
       watchedFilms,
-      pendingFilms: pendingFilms.slice(0, 14),
+      pendingFilms: isDublador ? [] : pendingFilms.slice(0, 14),
     };
   });
 
@@ -2690,98 +3224,8 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
     );
   }
 
-  // Reconcilia figurinhas cujo teto foi ampliado (ex.: 15 -> 20 ou 8 -> 12) para manter raridade, rank, XP e pacotes consistentes
-  const albumRowByStarId = new Map<string, any>();
-  for (const r of albumStateRes.rows) {
-    albumRowByStarId.set(String(r.star_id), r);
-  }
-  const staleStateRowsToSync: Array<{
-    starId: string;
-    stuckTier: string | null;
-    stuckExtraStars: number;
-    lastNotifiedTier: string;
-    lastNotifiedExtraStars: number;
-    claimedXpPct: number;
-    claimedXpExtraStars: number;
-  }> = [];
-  for (const s of baseStars) {
-    if (s.kind !== 'dublador' && !s.isStickerUnlocked) continue;
-    const row = albumRowByStarId.get(s.id);
-    if (!row) continue;
-    const currTierRank = WALK_TIER_RANK[s.statusTierKey] || 0;
-    const rowStuckRank = row.stuck_tier ? WALK_TIER_RANK[String(row.stuck_tier)] || 0 : 0;
-    const rowNotifRank = row.last_notified_tier ? WALK_TIER_RANK[String(row.last_notified_tier)] || 0 : 0;
-    const rowClaimedPct = Math.max(0, Number(row.claimed_xp_pct || 0));
-    const rowClaimedExtra = Math.max(0, Number(row.claimed_xp_extra_stars || 0));
-    const rowStuckExtra = Math.max(0, Number(row.stuck_extra_stars || 0));
-    const needsSync =
-      rowStuckRank > currTierRank ||
-      rowNotifRank > currTierRank ||
-      rowClaimedPct > s.percentage ||
-      rowStuckExtra > s.extraStars ||
-      rowClaimedExtra > s.extraStars;
-    if (!needsSync) continue;
-
-    const nextStuckTier = row.stuck_tier ? (s.isStickerUnlocked ? s.statusTierKey : null) : null;
-    const nextStuckExtra = nextStuckTier ? Math.min(rowStuckExtra, s.extraStars) : 0;
-    const nextClaimedPct = rowClaimedPct > 0 ? Math.min(rowClaimedPct, s.percentage) : 0;
-    const nextClaimedExtra = Math.min(rowClaimedExtra, s.extraStars);
-    const nextNotifTier = s.statusTierKey;
-    const nextNotifExtra = s.extraStars;
-
-    row.stuck_tier = nextStuckTier;
-    row.previous_stuck_tier = null;
-    row.stuck_extra_stars = nextStuckExtra;
-    row.last_notified_tier = nextNotifTier;
-    row.last_notified_extra_stars = nextNotifExtra;
-    row.claimed_xp_pct = nextClaimedPct;
-    row.claimed_xp_extra_stars = nextClaimedExtra;
-
-    staleStateRowsToSync.push({
-      starId: s.id,
-      stuckTier: nextStuckTier,
-      stuckExtraStars: nextStuckExtra,
-      lastNotifiedTier: nextNotifTier,
-      lastNotifiedExtraStars: nextNotifExtra,
-      claimedXpPct: nextClaimedPct,
-      claimedXpExtraStars: nextClaimedExtra,
-    });
-  }
-  if (staleStateRowsToSync.length > 0) {
-    await query(
-      `
-        UPDATE walk_of_fame_album_state AS dst
-        SET
-          stuck_tier = src.stuck_tier,
-          previous_stuck_tier = NULL,
-          stuck_extra_stars = src.stuck_extra_stars,
-          last_notified_tier = src.last_notified_tier,
-          last_notified_extra_stars = src.last_notified_extra_stars,
-          claimed_xp_pct = src.claimed_xp_pct,
-          claimed_xp_extra_stars = src.claimed_xp_extra_stars,
-          updated_at = CURRENT_TIMESTAMP
-        FROM UNNEST(
-          $1::text[],
-          $2::text[],
-          $3::int[],
-          $4::text[],
-          $5::int[],
-          $6::int[],
-          $7::int[]
-        ) AS src(star_id, stuck_tier, stuck_extra_stars, last_notified_tier, last_notified_extra_stars, claimed_xp_pct, claimed_xp_extra_stars)
-        WHERE dst.star_id = src.star_id
-      `,
-      [
-        staleStateRowsToSync.map((r) => r.starId),
-        staleStateRowsToSync.map((r) => r.stuckTier),
-        staleStateRowsToSync.map((r) => r.stuckExtraStars),
-        staleStateRowsToSync.map((r) => r.lastNotifiedTier),
-        staleStateRowsToSync.map((r) => r.lastNotifiedExtraStars),
-        staleStateRowsToSync.map((r) => r.claimedXpPct),
-        staleStateRowsToSync.map((r) => r.claimedXpExtraStars),
-      ]
-    );
-  }
+  // Rebaixamentos automáticos de stuck_tier / claimed_xp_pct na leitura foram desativados:
+  // falhas temporárias do TMDB ou instâncias sem cache/versão atualizada não devem reduzir raridade ou XP já colados.
 
   const totalWatchedAppearances = baseStars.reduce((acc, s) => acc + s.watchedCount, 0);
   const base: WalkOfFameBaseCache = {
@@ -3031,6 +3475,9 @@ export async function stickWalkOfFameStar(starId: string, options: { compact?: b
     const reqPct = star.kind === 'director' ? (star.isNewEraVisionary ? 40 : 20) : 15;
     throw new Error(`Alcance pelo menos ${reqPct}% para liberar e colar esta figurinha.`);
   }
+  if (star.pendingPackId) {
+    throw new Error('Abra o pacotinho misterioso desta figurinha antes de colar no álbum!');
+  }
 
   const currRank = WALK_TIER_RANK[star.statusTierKey] || 0;
   const stuckRank = star.stuckTier ? (WALK_TIER_RANK[star.stuckTier] || 0) : 0;
@@ -3077,7 +3524,9 @@ export async function stickWalkOfFameStarsBatch(starIds: string[], options: { co
   }
 
   const targetSet = new Set(uniqueIds);
-  const toStick = payload.stars.filter((s: any) => targetSet.has(s.id) && s.isStickerUnlocked);
+  const toStick = payload.stars.filter(
+    (s: any) => targetSet.has(s.id) && s.isStickerUnlocked && !s.pendingPackId
+  );
 
   if (toStick.length === 0) {
     return options.compact ? toCompactMutationResponse(payload, []) : payload;
@@ -3228,6 +3677,119 @@ export async function openWalkOfFamePack(
 
   const refreshed = await buildWalkOfFamePayload({ forceRefresh: false });
   return options.compact ? toCompactMutationResponse(refreshed, [starId]) : refreshed;
+}
+
+export async function openAllWalkOfFamePacks(options: { compact?: boolean } = {}) {
+  await ensureWalkOfFameTables();
+  const res = await query(
+    `SELECT id, star_id, to_pct, extra_stars_unlocked FROM walk_of_fame_packs WHERE status = 'pending' ORDER BY id ASC`
+  );
+  const pendingRows = res.rows || [];
+  const payloadBefore = await buildWalkOfFamePayload({ forceRefresh: false });
+
+  if (pendingRows.length === 0) {
+    return {
+      ...(options.compact ? toCompactMutationResponse(payloadBefore, []) : payloadBefore),
+      openedCount: 0,
+      stuckStarIds: [] as string[],
+      unopenedCount: 0,
+    };
+  }
+
+  const starById = new Map(payloadBefore.stars.map((s) => [s.id, s]));
+  const aggregatedByStarId = new Map<
+    string,
+    {
+      packIds: number[];
+      star: any;
+      claimPct: number;
+      claimExtra: number;
+    }
+  >();
+
+  for (const row of pendingRows) {
+    const packId = Number(row.id);
+    const starId = String(row.star_id || '');
+    const star = starById.get(starId);
+    if (!star || !star.isStickerUnlocked) continue;
+    const prev = aggregatedByStarId.get(starId);
+    const rowPct = Math.max(Number(row.to_pct || 0), Number(star.percentage || 0));
+    const rowExtra = Math.max(Number(row.extra_stars_unlocked || 0), Number(star.extraStars || 0));
+    if (prev) {
+      prev.packIds.push(packId);
+      prev.claimPct = Math.max(prev.claimPct, rowPct);
+      prev.claimExtra = Math.max(prev.claimExtra, rowExtra);
+    } else {
+      aggregatedByStarId.set(starId, {
+        packIds: [packId],
+        star,
+        claimPct: rowPct,
+        claimExtra: rowExtra,
+      });
+    }
+  }
+
+  const entries = Array.from(aggregatedByStarId.entries());
+  const stuckStarIds = entries.map(([sid]) => sid);
+  const processedPackIds = entries.flatMap(([, item]) => item.packIds);
+
+  if (entries.length > 0) {
+    const nextPrevTiers = entries.map(([, { star }]) => {
+      const currRank = WALK_TIER_RANK[star.statusTierKey] || 0;
+      const stuckRank = star.stuckTier ? WALK_TIER_RANK[star.stuckTier] || 0 : 0;
+      return star.stuckTier && currRank > stuckRank ? star.stuckTier : star.previousStuckTier || null;
+    });
+
+    await query(
+      `
+        INSERT INTO walk_of_fame_album_state
+          (star_id, stuck_tier, previous_stuck_tier, stuck_extra_stars, last_notified_tier, last_notified_extra_stars, claimed_xp_pct, claimed_xp_extra_stars, stuck_at, updated_at)
+        SELECT sid, s_tier, prev_tier, extra_s, s_tier, extra_s, c_pct, c_extra, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+        FROM UNNEST($1::text[], $2::text[], $3::text[], $4::int[], $5::int[], $6::int[])
+          AS u(sid, s_tier, prev_tier, extra_s, c_pct, c_extra)
+        ON CONFLICT (star_id) DO UPDATE SET
+          stuck_tier = EXCLUDED.stuck_tier,
+          previous_stuck_tier = EXCLUDED.previous_stuck_tier,
+          stuck_extra_stars = EXCLUDED.stuck_extra_stars,
+          last_notified_tier = EXCLUDED.last_notified_tier,
+          last_notified_extra_stars = EXCLUDED.last_notified_extra_stars,
+          claimed_xp_pct = GREATEST(COALESCE(walk_of_fame_album_state.claimed_xp_pct, 0), EXCLUDED.claimed_xp_pct),
+          claimed_xp_extra_stars = GREATEST(COALESCE(walk_of_fame_album_state.claimed_xp_extra_stars, 0), EXCLUDED.claimed_xp_extra_stars),
+          stuck_at = CURRENT_TIMESTAMP,
+          updated_at = CURRENT_TIMESTAMP
+      `,
+      [
+        entries.map(([sid]) => sid),
+        entries.map(([, { star }]) => star.statusTierKey),
+        nextPrevTiers,
+        entries.map(([, { star }]) => Number(star.extraStars || 0)),
+        entries.map(([, item]) => item.claimPct),
+        entries.map(([, item]) => item.claimExtra),
+      ]
+    );
+
+    await query(
+      `
+        UPDATE walk_of_fame_packs
+        SET status = 'stuck', opened_at = COALESCE(opened_at, CURRENT_TIMESTAMP)
+        WHERE (id = ANY($1::int[]) OR star_id = ANY($2::text[]))
+          AND status IN ('pending', 'opened')
+      `,
+      [processedPackIds, stuckStarIds]
+    );
+  }
+
+  const refreshed = await buildWalkOfFamePayload({ forceRefresh: false });
+  const compactResult = options.compact
+    ? toCompactMutationResponse(refreshed, stuckStarIds)
+    : refreshed;
+
+  return {
+    ...compactResult,
+    openedCount: processedPackIds.length,
+    stuckStarIds,
+    unopenedCount: Math.max(0, pendingRows.length - processedPackIds.length),
+  };
 }
 
 export async function updateWalkOfFamePreferences(
@@ -3410,4 +3972,206 @@ export async function saveWalkOfFameCustomSkin(
     },
     options
   );
+}
+
+export interface DublagemSyncItemChange {
+  starId: string;
+  name: string;
+  beforeCount: number;
+  afterCount: number;
+  ceiling: number;
+  beforePct: number;
+  afterPct: number;
+  photoAdded: boolean;
+  fandomPage: string | null;
+  worksIndexed: number;
+  addedFilms: Array<{
+    title: string;
+    releaseYear: number | null;
+    character: string | null;
+  }>;
+}
+
+export async function syncBrazilianDubladoresFromFandom() {
+  await ensureWalkOfFameTables();
+  const brStars = WALK_OF_FAME_STARS.filter(
+    (s) => s.kind === 'dublador' && String(s.nationalityCode || '').toLowerCase() === 'br'
+  );
+
+  // Snapshot BEFORE sync to produce an exact before -> after changelog report
+  const beforePayload = await buildWalkOfFamePayload({ forceRefresh: false });
+  const beforeById = new Map<string, any>();
+  for (const s of beforePayload.stars) {
+    if (s.kind === 'dublador' && String(s.nationalityCode || '').toLowerCase() === 'br') {
+      beforeById.set(s.id, {
+        watchedCount: Number(s.watchedCount || 0),
+        ceiling: Number(s.ceiling || 20),
+        percentage: Number(s.percentage || 0),
+        photoUrl: s.photoUrl || null,
+        movieIds: new Set<number>((s.watchedFilms || []).map((f: any) => Number(f.movieId))),
+      });
+    }
+  }
+
+  const fetchOutcomes = await runInChunks(brStars, 2, async (star) => {
+    if (Array.isArray(star.groupMembers) && star.groupMembers.length > 0) {
+      const mergedWorks: Array<FandomWorkCandidate & { memberNames?: string[] }> = [];
+      const seenKeys = new Set<string>();
+      let firstPage: string | null = null;
+      let firstImage: string | null = null;
+      let firstBirth: string | null = null;
+      let firstDeath: string | null = null;
+
+      for (const gm of star.groupMembers) {
+        const res = await fetchFandomDubladorPage(gm.searchQuery);
+        if (!res) continue;
+        if (!firstPage) firstPage = res.fandomPage;
+        if (!firstImage && res.fandomImageUrl) firstImage = res.fandomImageUrl;
+        if (!firstBirth && res.birthDateText) firstBirth = res.birthDateText;
+        if (!firstDeath && res.deathDateText) firstDeath = res.deathDateText;
+        for (const w of res.works || []) {
+          const k = `${w.patterns[0] || w.name}::${w.year || ''}`;
+          const existing = seenKeys.has(k)
+            ? mergedWorks.find((mw) => `${mw.patterns[0] || mw.name}::${mw.year || ''}` === k)
+            : null;
+          if (existing) {
+            if (!existing.memberNames?.includes(gm.name)) {
+              existing.memberNames = [...(existing.memberNames || []), gm.name];
+            }
+            if (w.character && !existing.character.includes(w.character)) {
+              existing.character = `${existing.character} / ${w.character}`;
+            }
+          } else {
+            seenKeys.add(k);
+            mergedWorks.push({ ...w, memberNames: [gm.name] });
+          }
+        }
+      }
+
+      if (firstPage) {
+        await upsertFandomDubladorCacheRow(star.id, {
+          fandomPage: firstPage,
+          fandomImageUrl: firstImage,
+          birthDateText: firstBirth,
+          deathDateText: firstDeath,
+          introSummary: null,
+          recurringActors: [],
+          works: mergedWorks,
+        });
+        return { starId: star.id, name: star.name, ok: true, fandomPage: firstPage, worksIndexed: mergedWorks.length, error: null };
+      }
+      return { starId: star.id, name: star.name, ok: false, fandomPage: null, worksIndexed: 0, error: 'Nenhuma página Fandom encontrada para a dupla' };
+    }
+
+    const parsed = await fetchFandomDubladorPage(star.searchQuery);
+    if (!parsed) {
+      return {
+        starId: star.id,
+        name: star.name,
+        ok: false,
+        fandomPage: null,
+        worksIndexed: 0,
+        error: 'Página não encontrada ou indisponível na Dublagens Wikia',
+      };
+    }
+
+    await upsertFandomDubladorCacheRow(star.id, parsed);
+    return {
+      starId: star.id,
+      name: star.name,
+      ok: true,
+      fandomPage: parsed.fandomPage,
+      worksIndexed: parsed.works.length,
+      error: null,
+    };
+  });
+
+  const outcomeByStarId = new Map(fetchOutcomes.map((o) => [o.starId, o]));
+
+  invalidateWalkOfFameCache();
+  let afterPayload = await buildWalkOfFamePayload({ forceRefresh: false });
+
+  // Mint pending figurine packs if newly matched Fandom works crossed album milestones
+  const anyNewOrIncreased = afterPayload.stars.some((s: any) => {
+    const prev = beforeById.get(s.id);
+    return prev && Number(s.watchedCount || 0) > prev.watchedCount;
+  });
+
+  let createdPacksCount = 0;
+  if (anyNewOrIncreased) {
+    const trig = await checkWalkOfFameMovieTrigger({
+      movieId: null,
+      movieTitle: 'Atualização API Dublagens Fandom',
+    });
+    createdPacksCount = Array.isArray(trig.createdPacks) ? trig.createdPacks.length : 0;
+    afterPayload = await buildWalkOfFamePayload({ forceRefresh: false });
+  }
+
+  const updatedDubladores: DublagemSyncItemChange[] = [];
+  let totalNewFilmsLinked = 0;
+
+  for (const s of afterPayload.stars) {
+    if (s.kind !== 'dublador' || String(s.nationalityCode || '').toLowerCase() !== 'br') continue;
+    const prev = beforeById.get(s.id);
+    const out = outcomeByStarId.get(s.id);
+    const prevMovieIds: Set<number> = prev?.movieIds || new Set<number>();
+
+    const addedFilms = (s.watchedFilms || [])
+      .filter((wf: any) => !prevMovieIds.has(Number(wf.movieId)))
+      .map((wf: any) => ({
+        title: String(wf.title || ''),
+        releaseYear: wf.releaseYear ?? null,
+        character: wf.character || null,
+      }));
+
+    const beforeCount = Number(prev?.watchedCount || 0);
+    const afterCount = Number(s.watchedCount || 0);
+    const beforePct = Number(prev?.percentage || 0);
+    const afterPct = Number(s.percentage || 0);
+    const photoAdded = !prev?.photoUrl && Boolean(s.photoUrl);
+
+    if (addedFilms.length > 0 || afterCount !== beforeCount || beforePct !== afterPct || photoAdded) {
+      totalNewFilmsLinked += addedFilms.length;
+      updatedDubladores.push({
+        starId: s.id,
+        name: s.name,
+        beforeCount,
+        afterCount,
+        ceiling: Number(s.ceiling || 20),
+        beforePct,
+        afterPct,
+        photoAdded,
+        fandomPage: out?.fandomPage || null,
+        worksIndexed: out?.worksIndexed || 0,
+        addedFilms,
+      });
+    }
+  }
+
+  updatedDubladores.sort(
+    (a, b) =>
+      b.addedFilms.length - a.addedFilms.length ||
+      b.afterCount - b.beforeCount - (a.afterCount - a.beforeCount) ||
+      a.name.localeCompare(b.name, 'pt-BR')
+  );
+
+  const errors = fetchOutcomes.filter((o) => !o.ok).map((o) => ({ name: o.name, error: o.error }));
+  const totalWorksIndexed = fetchOutcomes.reduce((acc, o) => acc + (o.worksIndexed || 0), 0);
+
+  return {
+    report: {
+      processed: brStars.length,
+      succeededCount: fetchOutcomes.filter((o) => o.ok).length,
+      updatedCount: updatedDubladores.length,
+      unchangedCount: Math.max(0, brStars.length - updatedDubladores.length - errors.length),
+      errorCount: errors.length,
+      totalNewFilmsLinked,
+      totalWorksIndexed,
+      createdPacksCount,
+      updatedDubladores,
+      errors,
+      syncedAt: new Date().toISOString(),
+    },
+    payload: afterPayload,
+  };
 }

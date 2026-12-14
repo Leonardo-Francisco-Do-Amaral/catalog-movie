@@ -7,6 +7,7 @@ import {
   getUnlockRoadmapForStar,
   isDirectorStar,
   isDubladorStar,
+  isComposerStar,
   resolveWalkAutographName,
   resolveWalkMediaUrl,
 } from '../utils/walkOfFameStickers';
@@ -227,18 +228,32 @@ function SigningPenShowcase({ starName, accentHex = '#38bdf8', isDone = false })
 }
 
 /**
- * Mini prévia luminosa da Linha do Tempo flutuando no espaço ao desbloquear 75% (Atores/Vozes/Casais).
+ * Mini prévia luminosa da Linha do Tempo / Partitura flutuando no espaço ao desbloquear 75%.
  */
-function FloatingTimelinePreview({ accentHex = '#22d3ee' }) {
+function FloatingTimelinePreview({ accentHex = '#22d3ee', isComposer = false }) {
   return (
     <div className="relative w-full max-w-sm h-16 flex items-center justify-between px-3 select-none">
-      <div
-        className="absolute left-4 right-4 top-1/2 -translate-y-1/2 h-[2px] rounded-full opacity-70"
-        style={{
-          background: `linear-gradient(90deg, ${accentHex}, #fbbf24, #a855f7)`,
-          boxShadow: `0 0 14px ${accentHex}`,
-        }}
-      />
+      {isComposer ? (
+        <div className="absolute left-4 right-4 top-1/2 -translate-y-1/2 flex flex-col gap-[4px] opacity-65">
+          {[0, 1, 2, 3, 4].map((lineIdx) => (
+            <div
+              key={lineIdx}
+              className="h-[1px] w-full"
+              style={{
+                backgroundColor: lineIdx === 2 ? '#fde68a' : accentHex,
+              }}
+            />
+          ))}
+        </div>
+      ) : (
+        <div
+          className="absolute left-4 right-4 top-1/2 -translate-y-1/2 h-[2px] rounded-full opacity-70"
+          style={{
+            background: `linear-gradient(90deg, ${accentHex}, #fbbf24, #a855f7)`,
+            boxShadow: `0 0 14px ${accentHex}`,
+          }}
+        />
+      )}
       {MINI_TIMELINE_NODES.map((node, idx) => (
         <div
           key={node.year}
@@ -251,16 +266,67 @@ function FloatingTimelinePreview({ accentHex = '#22d3ee' }) {
           <span className="text-[10px] font-mono font-black text-amber-300 drop-shadow">
             ★{node.score}
           </span>
-          <span
-            className="w-3 h-3 rounded-full border-2 border-zinc-950 my-0.5"
-            style={{
-              backgroundColor: idx % 2 === 0 ? accentHex : '#fbbf24',
-              boxShadow: `0 0 12px ${accentHex}`,
-            }}
-          />
+          {isComposer ? (
+            <span
+              className="text-sm font-black leading-none my-0.5 drop-shadow"
+              style={{ color: idx % 2 === 0 ? accentHex : '#fde68a' }}
+            >
+              ♪
+            </span>
+          ) : (
+            <span
+              className="w-3 h-3 rounded-full border-2 border-zinc-950 my-0.5"
+              style={{
+                backgroundColor: idx % 2 === 0 ? accentHex : '#fbbf24',
+                boxShadow: `0 0 12px ${accentHex}`,
+              }}
+            />
+          )}
           <span className="text-[9px] font-mono font-bold text-zinc-400">{node.year}</span>
         </div>
       ))}
+    </div>
+  );
+}
+
+/**
+ * Mini prévia da Mesa Equalizadora (60%+) exibida ao abrir o pacote de Compositor.
+ */
+function ComposerEqualizerPreview({ channels = [] }) {
+  const sampleChannels =
+    Array.isArray(channels) && channels.length > 0
+      ? channels.slice(0, 4)
+      : [
+          { genre: 'Ação', sharePct: 100 },
+          { genre: 'Aventura', sharePct: 80 },
+          { genre: 'Sci-Fi', sharePct: 60 },
+          { genre: 'Animação', sharePct: 40 },
+        ];
+  const colors = ['#34d399', '#38bdf8', '#fbbf24', '#c084fc'];
+  return (
+    <div className="flex items-end gap-2.5 px-3 py-2 rounded-xl bg-zinc-950/85 border border-amber-400/40 select-none">
+      {sampleChannels.map((ch, idx) => {
+        const leds = Math.max(1, Math.min(5, Math.round((Number(ch.sharePct || 50) / 100) * 5)));
+        const barColor = colors[idx % colors.length];
+        return (
+          <div key={ch.genre} className="flex flex-col items-center gap-1">
+            <div className="w-3.5 h-10 rounded bg-zinc-900 border border-zinc-800 p-0.5 flex flex-col-reverse gap-[2px]">
+              {Array.from({ length: 5 }).map((_, lIdx) => (
+                <span
+                  key={lIdx}
+                  className="w-full flex-1 rounded-[1px]"
+                  style={{
+                    backgroundColor: lIdx < leds ? barColor : 'rgba(63,63,70,0.35)',
+                  }}
+                />
+              ))}
+            </div>
+            <span className="text-[9px] font-bold text-zinc-300 truncate max-w-[54px]">
+              {ch.genre}
+            </span>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -395,7 +461,11 @@ export default function WalkOfFamePackModal({
     stopAllTrophyAudio();
     stopPackVoiceAudio();
     if (pack && phase === 'pasting') {
-      submitStickPack();
+      if (actionSubmittedRef.current) {
+        onClose?.();
+      } else {
+        submitStickPack();
+      }
       return;
     }
     if (pack && phase !== 'sealed') {
@@ -575,9 +645,10 @@ export default function WalkOfFamePackModal({
 
   useEffect(() => {
     if (phase !== 'pasting' || !pack) return undefined;
+    // Inicia a gravação no backend imediatamente em paralelo com a animação de colagem (~0.75s)
     const t = setTimeout(() => {
       submitStickPack();
-    }, 2450);
+    }, 40);
     return () => clearTimeout(t);
   }, [phase, pack, submitStickPack]);
 
@@ -599,6 +670,7 @@ export default function WalkOfFamePackModal({
   const { star, packType, fromTier, toTier, extraStarsUnlocked } = pack;
   const isDirectorPack = isDirectorStar(star);
   const isDubPack = isDubladorStar(star);
+  const isComposerPack = !isDirectorPack && !isDubPack && isComposerStar(star);
   const isRisingDirectorPack = isDirectorPack && Boolean(star.isNewEraVisionary);
   const resolvedToTier = toTier || star.statusTierKey || 'bronze';
   const toTheme = isRisingDirectorPack
@@ -905,7 +977,9 @@ export default function WalkOfFamePackModal({
           className="flex flex-col items-center md:items-start text-center md:text-left gap-3 rare-reveal-enter max-w-md"
         >
           <span className="text-[11px] font-mono font-black uppercase tracking-[0.24em] text-amber-300">
-            ✨ VOCÊ DESBLOQUEOU A FRASE MARCANTE!
+            {isComposerPack
+              ? '🎼 1º COMPASSO • VOCÊ DESBLOQUEOU A FRASE DO MAESTRO!'
+              : '✨ VOCÊ DESBLOQUEOU A FRASE MARCANTE!'}
           </span>
           <div className="relative pl-1">
             <span className="text-4xl font-serif text-amber-400/50 leading-none select-none block -mb-3">
@@ -925,31 +999,54 @@ export default function WalkOfFamePackModal({
     }
 
     if (key === 30) {
+      if (isComposerPack) {
+        const curiosLines = (Array.isArray(star.curiosities) ? star.curiosities : [])
+          .slice(0, 3)
+          .filter(Boolean);
+        return (
+          <div
+            key={`stage_${key}_${burstNonce}`}
+            className="flex flex-col items-center md:items-start text-center md:text-left gap-3 rare-reveal-enter max-w-md"
+          >
+            <span className="text-[11px] font-mono font-black uppercase tracking-[0.22em] text-emerald-300">
+              🎧 FITA DEMO • ESTÚDIO SPOTIFY &amp; CURIOSIDADE LIBERADOS!
+            </span>
+            <TypewriterTextBlock
+              key={`${star.id}_comp_30_${burstNonce}`}
+              lines={[
+                `🎵 Player oficial do Spotify e links musicais de ${star.name} liberados no Dossiê!`,
+                ...(curiosLines.length > 0
+                  ? curiosLines.map((c) => `🎹 ${c}`)
+                  : ['🎹 Curiosidade de bastidores do maestro liberada!']),
+              ]}
+              speedMs={20}
+              accentHex="#34d399"
+              onComplete={handleTyped}
+              className="text-xs sm:text-sm font-medium text-zinc-100 leading-relaxed drop-shadow-[0_4px_14px_rgba(0,0,0,0.95)]"
+            />
+          </div>
+        );
+      }
+
       if (isDubPack) {
-        const curiosLines = [
-          star.curiosities?.[0] ? `• ${star.curiosities[0]}` : null,
-          star.curiosities?.[1] ? `• ${star.curiosities[1]}` : null,
-          star.curiosities?.[2] ? `• ${star.curiosities[2]}` : null,
-        ].filter(Boolean);
+        const firstCuriosity = star.curiosities?.[0];
         return (
           <div
             key={`stage_${key}_${burstNonce}`}
             className="flex flex-col items-center md:items-start text-center md:text-left gap-3 rare-reveal-enter max-w-md"
           >
             <span className="text-[11px] font-mono font-black uppercase tracking-[0.24em] text-sky-200">
-              🔍 VOCÊ DESBLOQUEOU TODAS AS 3 CURIOSIDADES!
+              🔍 VOCÊ DESBLOQUEOU A CURIOSIDADE DE DUBLAÇÃO!
             </span>
             <TypewriterTextBlock
               key={`${star.id}_dub_30_${burstNonce}`}
-              lines={
-                curiosLines.length > 0
-                  ? curiosLines
-                  : ['Todas as 3 curiosidades de dublagem foram liberadas no dossiê!']
-              }
-              speedMs={20}
+              lines={[
+                firstCuriosity || 'Curiosidade de dublagem liberada no dossiê!',
+              ]}
+              speedMs={22}
               accentHex="#bae6fd"
               onComplete={handleTyped}
-              className="text-xs sm:text-sm font-medium text-zinc-100 leading-relaxed drop-shadow-[0_4px_14px_rgba(0,0,0,0.95)]"
+              className="text-sm sm:text-base font-medium text-zinc-100 leading-relaxed drop-shadow-[0_4px_14px_rgba(0,0,0,0.95)]"
             />
           </div>
         );
@@ -983,7 +1080,9 @@ export default function WalkOfFamePackModal({
           className="flex flex-col items-center md:items-start text-center md:text-left gap-4 rare-reveal-enter max-w-md"
         >
           <span className="text-[11px] font-mono font-black uppercase tracking-[0.24em] text-emerald-300">
-            🎨 VOCÊ DESBLOQUEOU 5 SKINS + FOTO PRÓPRIA!
+            {isComposerPack
+              ? '🎹 DISCO PRATEADO • 5 SKINS + ASSINATURA SONORA!'
+              : '🎨 VOCÊ DESBLOQUEOU 5 SKINS + FOTO PRÓPRIA!'}
           </span>
           {skins.length > 0 && (
             <div className="flex items-center justify-center md:justify-start py-1">
@@ -1005,7 +1104,11 @@ export default function WalkOfFamePackModal({
           )}
           <TypewriterTextBlock
             key={`${star.id}_45_${burstNonce}`}
-            lines={['Escolha fotos de bastidores e revistas ou envie sua imagem do computador no dossiê.']}
+            lines={[
+              isComposerPack && star.composerSignatures?.[0]?.title
+                ? `Assinatura Sonora "${star.composerSignatures[0].title}" + 5 skins desbloqueadas no Dossiê!`
+                : 'Escolha fotos de bastidores e revistas ou envie sua imagem do computador no dossiê.',
+            ]}
             speedMs={22}
             accentHex="#34d399"
             onComplete={handleTyped}
@@ -1016,6 +1119,30 @@ export default function WalkOfFamePackModal({
     }
 
     if (key === 60) {
+      if (isComposerPack) {
+        return (
+          <div
+            key={`stage_${key}_${burstNonce}`}
+            className="flex flex-col items-center md:items-start text-center md:text-left gap-3 rare-reveal-enter max-w-md"
+          >
+            <span className="text-[11px] font-mono font-black uppercase tracking-[0.22em] text-amber-300">
+              🎚️ OURO SINFÔNICO • MESA EQUALIZADORA LIBERADA!
+            </span>
+            <ComposerEqualizerPreview channels={star.composerStats?.genreChannels} />
+            <TypewriterTextBlock
+              key={`${star.id}_comp_60_${burstNonce}`}
+              lines={[
+                `A Mesa Equalizadora de climas sonoros e notas por gênero de ${star.name} agora está aberta no Dossiê!`,
+              ]}
+              speedMs={21}
+              accentHex="#fbbf24"
+              onComplete={handleTyped}
+              className="text-xs sm:text-sm font-medium text-amber-100/95 leading-relaxed drop-shadow-[0_4px_14px_rgba(0,0,0,0.95)]"
+            />
+          </div>
+        );
+      }
+
       if (isDubPack) {
         const voiceClips = Array.isArray(star.voiceClips) ? star.voiceClips : [];
         return (
@@ -1124,13 +1251,20 @@ export default function WalkOfFamePackModal({
           className="flex flex-col items-center md:items-start text-center md:text-left gap-3 rare-reveal-enter max-w-md"
         >
           <span className="text-[11px] font-mono font-black uppercase tracking-[0.24em] text-cyan-300">
-            🎞️ VOCÊ DESBLOQUEOU A LINHA DO TEMPO!
+            {isComposerPack
+              ? '🎼 VINIL DE PLATINA • PARTITURA DAS ERAS & CAPA DO VINIL LP!'
+              : '🎞️ VOCÊ DESBLOQUEOU A LINHA DO TEMPO!'}
           </span>
-          <FloatingTimelinePreview accentHex={activeStepTheme.accentHex} />
+          <FloatingTimelinePreview
+            accentHex={activeStepTheme.accentHex}
+            isComposer={isComposerPack}
+          />
           <TypewriterTextBlock
             key={`${star.id}_75_${burstNonce}`}
             lines={[
-              `A Linha do Tempo Cinemática (ordem assistida, lançamento e variação de notas) e o Raio-X das Décadas de ${star.name} agora estão abertos!`,
+              isComposerPack
+                ? `A Partitura Cinemática (pauta musical + Movimentos por Década) e o seletor de Capa do Vinil LP de ${star.name} agora estão abertos!`
+                : `A Linha do Tempo Cinemática (ordem assistida, lançamento e variação de notas) e o Raio-X das Décadas de ${star.name} agora estão abertos!`,
             ]}
             speedMs={21}
             accentHex="#22d3ee"
@@ -1148,7 +1282,9 @@ export default function WalkOfFamePackModal({
           className="flex flex-col items-center md:items-start text-center md:text-left gap-2 rare-reveal-enter max-w-md"
         >
           <span className="text-[11px] font-mono font-black uppercase tracking-[0.24em] text-sky-300">
-            💎 VOCÊ DESBLOQUEOU A EDIÇÃO ASSINADA!
+            {isComposerPack
+              ? '💎 MAESTRO IMORTAL • EDIÇÃO AUTOGRAFADA DA ORQUESTRA!'
+              : '💎 VOCÊ DESBLOQUEOU A EDIÇÃO ASSINADA!'}
           </span>
           <SigningPenShowcase
             starName={resolveWalkAutographName(star)}
@@ -1158,7 +1294,9 @@ export default function WalkOfFamePackModal({
           <TypewriterTextBlock
             key={`${star.id}_90_note_${burstNonce}`}
             lines={[
-              'Autógrafo gravado ao vivo! Personalize até 10 Auras por ★ e fixe sua Obra-Prima Favorita.',
+              isComposerPack
+                ? 'Autógrafo gravado ao vivo! Personalize até 10 Auras por ★ e a Capa do Vinil LP da figurinha.'
+                : 'Autógrafo gravado ao vivo! Personalize até 10 Auras por ★ e fixe sua Obra-Prima Favorita.',
             ]}
             speedMs={24}
             accentHex="#38bdf8"

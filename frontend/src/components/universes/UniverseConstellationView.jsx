@@ -113,6 +113,27 @@ const SHORT_NODE_LABELS = {
   saga_86_m3gan: 'M3GAN',
   saga_87_evil_dead: 'Evil Dead',
   saga_88_quiet_place: 'Lugar Silencioso',
+
+  // Mega-Saga 15: Rebobina a Fita! Sessão da Tarde Vol. 1
+  saga_92_3_ninjas: '3 Ninjas',
+  saga_93_karate_kid: 'Karatê Kid',
+  saga_94_tmnt: 'Tartarugas Ninja',
+  saga_95_power_rangers: 'Power Rangers',
+  saga_96_transformers: 'Transformers',
+  saga_97_spy_kids: 'Pequenos Espiões',
+  saga_98_sharkboy_heroes: 'Sharkboy & Heróis',
+  saga_99_ghostbusters: 'Caça-Fantasmas',
+
+  // Mega-Saga 16: Rebobina a Fita! Sessão da Tarde Vol. 2
+  saga_100_jumanji_zathura: 'Jumanji & Zathura',
+  saga_101_night_museum: 'Noite no Museu',
+  saga_102_home_alone: 'Esqueceram de Mim',
+  saga_103_scooby_doo: 'Scooby-Doo',
+  saga_104_peter_pan: 'Peter Pan',
+  saga_105_willy_wonka: 'Willy Wonka',
+  saga_106_blue_lagoon: 'A Lagoa Azul',
+  saga_107_journey_earth: 'Viagem ao Centro',
+  saga_108_sessao_perolas: 'Pérolas da Tarde',
 };
 
 const MEGA_CONSTELLATION_THEME = {
@@ -213,6 +234,20 @@ const MEGA_CONSTELLATION_THEME = {
     cardGrad: 'from-slate-950 via-purple-950/35 to-rose-950/30',
     badgeText: 'text-rose-300',
     border: 'border-rose-500/40 hover:border-purple-400/70',
+  },
+  mega_sessao_tarde_v1: {
+    ring: '#06B6D4',
+    ringGlow: 'rgba(6, 182, 212, 0.5)',
+    cardGrad: 'from-slate-950 via-cyan-950/35 to-fuchsia-950/25',
+    badgeText: 'text-cyan-300',
+    border: 'border-cyan-500/40 hover:border-fuchsia-400/70',
+  },
+  mega_sessao_tarde_v2: {
+    ring: '#F59E0B',
+    ringGlow: 'rgba(245, 158, 11, 0.5)',
+    cardGrad: 'from-slate-950 via-amber-950/30 to-indigo-950/35',
+    badgeText: 'text-amber-300',
+    border: 'border-amber-500/40 hover:border-cyan-400/70',
   },
 };
 

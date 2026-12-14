@@ -792,7 +792,7 @@ export const DIRECTOR_UNLOCK_ROADMAP = [
 
 export const DUBLADOR_UNLOCK_ROADMAP = [
   { pct: 15, xpReward: 15, tierKey: 'bronze', icon: '💬', title: 'Frase Marcante + Colar no Álbum', short: '15% Frase (+15 XP)' },
-  { pct: 30, xpReward: 25, tierKey: 'silver', icon: '🔍', title: 'Todas as 3 Curiosidades de Bastidores', short: '30% 3 Curiosidades (+25 XP)' },
+  { pct: 30, xpReward: 25, tierKey: 'silver', icon: '🔍', title: 'Curiosidade de Bastidores', short: '30% Curiosidade (+25 XP)' },
   { pct: 45, xpReward: 35, tierKey: 'epic', icon: '🎨', title: '5 Skins (Fotos Reais + Upload/Link)', short: '45% 5 Skins + Foto (+35 XP)' },
   { pct: 60, xpReward: 50, tierKey: 'gold', icon: '🎙️', title: 'Vozes Marcantes (Player de Áudio)', short: '60% Vozes Marcantes (+50 XP)' },
   {
@@ -840,12 +840,43 @@ export const RISING_STAR_UNLOCK_ROADMAP = [
   },
 ];
 
+// Flag mestre de exibição do tocador oficial do Spotify no dossiê dos compositores.
+// Se necessário desativar no futuro (ex.: versão comercial), mude para `false` para deixar apenas os links externos.
+export const ENABLE_SPOTIFY_EMBED_PLAYER = true;
+
+export const COMPOSER_UNLOCK_ROADMAP = [
+  { pct: 15, xpReward: 15, tierKey: 'bronze', icon: '🎹', title: 'Frase Marcante + Teclado Piano de Cauda', short: '15% Frase + Piano (+15 XP)' },
+  { pct: 30, xpReward: 25, tierKey: 'silver', icon: '🎧', title: 'Curiosidade + Estúdio Spotify & Áudio Livre', short: '30% Spotify + Curiosidade (+25 XP)' },
+  { pct: 45, xpReward: 35, tierKey: 'epic', icon: '🎼', title: '5 Skins + Assinatura Sonora & Instrumentos', short: '45% Assinatura + Skins (+35 XP)' },
+  { pct: 60, xpReward: 50, tierKey: 'gold', icon: '🎚️', title: 'Mesa Equalizadora — Climas Sonoros do Catálogo', short: '60% Equalizador (+50 XP)' },
+  {
+    pct: 75,
+    xpReward: 70,
+    tierKey: 'mythic',
+    icon: '💿',
+    title: 'Capa do Vinil LP + Partitura das Eras',
+    short: '75% Disco + Partitura (+70 XP)',
+  },
+  {
+    pct: 90,
+    xpReward: 100,
+    tierKey: 'diamond',
+    icon: '💎',
+    title: 'Edição Autografada + 10 Auras Cósmicas por ★',
+    short: '90% Assinada + Auras (+100 XP)',
+  },
+];
+
 export function isDirectorStar(star) {
   return Boolean(star && (star.kind === 'director' || star.alameda === 'diretores'));
 }
 
 export function isDubladorStar(star) {
   return Boolean(star && (star.kind === 'dublador' || star.alameda === 'vozes'));
+}
+
+export function isComposerStar(star) {
+  return Boolean(star && (star.kind === 'composer' || star.alameda === 'compositores'));
 }
 
 export function getUnlockRoadmapForStar(star) {
@@ -857,6 +888,9 @@ export function getUnlockRoadmapForStar(star) {
   }
   if (isDubladorStar(star)) {
     return DUBLADOR_UNLOCK_ROADMAP;
+  }
+  if (isComposerStar(star)) {
+    return COMPOSER_UNLOCK_ROADMAP;
   }
   return WALK_UNLOCK_ROADMAP;
 }
@@ -911,7 +945,7 @@ export function resolveUnlocksForPct(pct, isDirector = false, isNewEraVisionary 
       quoteUnlocked: pct >= 15,
       curiosity1Unlocked: pct >= 30,
       skinsUnlocked: pct >= 45,
-      curiosities23Unlocked: pct >= 30,
+      curiosities23Unlocked: false,
       timelineUnlocked: pct >= 75,
       galaUnlocked: pct >= 90,
       immortalUnlocked: pct >= 90,
@@ -938,13 +972,20 @@ function buildSimulatedDecades(films) {
     const y = Number(f.releaseYear);
     if (!Number.isFinite(y) || y < 1900) continue;
     const dec = Math.floor(y / 10) * 10;
-    const entry = map.get(dec) || { count: 0, ratings: [], topTitle: f.title, topRating: -1 };
+    const entry = map.get(dec) || {
+      count: 0,
+      ratings: [],
+      topTitle: f.title,
+      topPosterUrl: f.posterUrl || null,
+      topRating: -1,
+    };
     entry.count++;
     if (typeof f.userRating === 'number') {
       entry.ratings.push(f.userRating);
       if (f.userRating > entry.topRating) {
         entry.topRating = f.userRating;
         entry.topTitle = f.title;
+        entry.topPosterUrl = f.posterUrl || null;
       }
     }
     map.set(dec, entry);
@@ -960,6 +1001,8 @@ function buildSimulatedDecades(films) {
           ? Number((info.ratings.reduce((acc, r) => acc + r, 0) / info.ratings.length).toFixed(1))
           : null,
       topTitle: info.topTitle,
+      topPosterUrl: info.topPosterUrl,
+      topRating: info.topRating >= 0 ? Number(info.topRating.toFixed(1)) : null,
     }));
   const favoriteDecade =
     decades.length > 0
@@ -1289,5 +1332,154 @@ export function applySimulatedMilestoneToStar(star, simPct, simExtraStars = null
     nextMilestone,
     rpgStats: undefined,
     isSimulated: simPct != null || simExtraStars != null || Boolean(simOverrides),
+  };
+}
+
+function getWalkTierPctBand(tierKey, isDirector = false, isNewEraVisionary = false) {
+  if (isDirector && isNewEraVisionary) {
+    if (tierKey === 'diamond') return [100, 100];
+    if (tierKey === 'mythic' || tierKey === 'gold') return [80, 99];
+    if (tierKey === 'silver' || tierKey === 'bronze' || tierKey === 'epic') return [40, 79];
+    return [0, 39];
+  }
+  if (isDirector) {
+    if (tierKey === 'diamond') return [90, 100];
+    if (tierKey === 'mythic') return [80, 89];
+    if (tierKey === 'gold') return [60, 79];
+    if (tierKey === 'silver') return [40, 59];
+    if (tierKey === 'bronze') return [20, 39];
+    return [0, 19];
+  }
+  if (tierKey === 'diamond') return [90, 100];
+  if (tierKey === 'mythic') return [75, 89];
+  if (tierKey === 'gold') return [60, 74];
+  if (tierKey === 'epic') return [45, 59];
+  if (tierKey === 'silver') return [30, 44];
+  if (tierKey === 'bronze') return [15, 29];
+  return [0, 14];
+}
+
+/**
+ * Mascara o estado visual/progresso de uma estrela enquanto houver pacotinho misterioso lacrado (`pending`),
+ * evitando spoilers e bloqueando botões de colar/atualizar por cima antes da abertura do pacote.
+ */
+export function maskStarUntilPackOpened(star) {
+  if (!star || star.isSimulated || !star.pendingPackId) return star;
+
+  const isDir = isDirectorStar(star);
+  const isDub = isDubladorStar(star);
+  const isNewEraVisionary = isDir && Boolean(star.isNewEraVisionary);
+  const unlockFloor = isDir ? (isNewEraVisionary ? 40 : 20) : 15;
+  const ceiling = Math.max(1, Number(star.ceiling || 20));
+  const rawFromTier = star.pendingPackFromTier || (isDir ? 'carving' : 'cement');
+  const baselineTier =
+    star.isStuck && star.stuckTier ? star.stuckTier : rawFromTier;
+  const baselineIsLocked =
+    !star.isStuck &&
+    (star.pendingPackType === 'new_sticker' ||
+      baselineTier === 'cement' ||
+      baselineTier === 'carving');
+
+  const [bandMin, bandMax] = getWalkTierPctBand(baselineTier, isDir, isNewEraVisionary);
+  const rawCandidatePct =
+    Number(star.pendingPackFromPct || 0) > 0
+      ? Number(star.pendingPackFromPct)
+      : Number(star.claimedXpPct || 0);
+
+  let maskedPct;
+  if (baselineIsLocked) {
+    const fallbackPrevPct = Math.round(
+      (Math.max(0, Number(star.watchedCount || 0) - 1) / ceiling) * 100
+    );
+    maskedPct = Math.max(
+      0,
+      Math.min(bandMax, rawCandidatePct > 0 ? rawCandidatePct : fallbackPrevPct)
+    );
+  } else {
+    maskedPct =
+      rawCandidatePct > 0
+        ? Math.max(bandMin, Math.min(bandMax, rawCandidatePct))
+        : bandMin;
+  }
+
+  const maskedExtraStars = star.isStuck
+    ? Math.max(0, Number(star.stuckExtraStars || 0))
+    : star.pendingPackType === 'extra_star'
+    ? Math.max(0, Number(star.extraStars || 0) - 1)
+    : 0;
+
+  let maskedWatched;
+  if (baselineIsLocked) {
+    const minUnlockFilms = minFilmsForWalkPct(ceiling, unlockFloor);
+    maskedWatched = Math.min(
+      Math.max(0, Number(star.watchedCount || 0) - 1),
+      Math.max(0, minUnlockFilms - 1)
+    );
+  } else if (maskedPct >= 100) {
+    maskedWatched = Math.min(
+      Number(star.watchedCount || 0),
+      ceiling + maskedExtraStars * WALK_FILMS_PER_EXTRA_STAR
+    );
+  } else {
+    maskedWatched = Math.min(
+      Number(star.watchedCount || 0),
+      minFilmsForWalkPct(ceiling, maskedPct)
+    );
+  }
+
+  const maskedTheme = isNewEraVisionary
+    ? getRisingStarTheme(baselineTier)
+    : getThemeForTier(baselineTier, isDir);
+  const maskedUnlocks = resolveUnlocksForPct(
+    maskedPct,
+    isDir,
+    isNewEraVisionary,
+    isDub
+  );
+  const rawMilestones = Array.isArray(star.milestones) ? star.milestones : [];
+  const maskedMilestones = rawMilestones.map((m) => {
+    const unlocked = maskedPct >= m.thresholdPct;
+    const targetCount = minFilmsForWalkPct(ceiling, m.thresholdPct);
+    return {
+      ...m,
+      targetCount,
+      unlocked,
+      remainingFilms: unlocked ? 0 : Math.max(1, targetCount - maskedWatched),
+    };
+  });
+  const maskedNextMilestone = maskedMilestones.find((m) => !m.unlocked) || null;
+  const maskedRpgRank = resolveWalkRpgRank(
+    maskedPct,
+    maskedExtraStars,
+    isDir,
+    isNewEraVisionary
+  );
+
+  return {
+    ...star,
+    percentage: maskedPct,
+    watchedCount: maskedWatched,
+    extraStars: maskedExtraStars,
+    rpgRank: maskedRpgRank,
+    statusTierKey: baselineTier,
+    statusLabel: maskedTheme.label,
+    statusIcon: maskedTheme.icon,
+    accentHex: maskedTheme.accentHex,
+    isStickerUnlocked: !baselineIsLocked && maskedPct >= unlockFloor,
+    isInaugurated: !baselineIsLocked && maskedPct >= unlockFloor,
+    isDiamond: isNewEraVisionary ? maskedPct >= 100 : maskedPct >= 90,
+    hasRarityUpgradeToStick: false,
+    signatureFilm:
+      maskedUnlocks.galaUnlocked || maskedUnlocks.immortalUnlocked
+        ? star.signatureFilm
+        : null,
+    immortalAura: maskedUnlocks.immortalUnlocked ? star.immortalAura : 'prism',
+    activePhotoUrl: maskedUnlocks.skinsUnlocked
+      ? star.activePhotoUrl
+      : star.photoUrl,
+    unlocks: maskedUnlocks,
+    voiceClipsUnlocked: Boolean(maskedUnlocks.voiceClipsUnlocked),
+    milestones: maskedMilestones,
+    nextMilestone: maskedNextMilestone,
   };
 }

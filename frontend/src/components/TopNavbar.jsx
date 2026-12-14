@@ -716,6 +716,21 @@ export default function TopNavbar({
           >
             📊 Estatísticas
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('studio_boulevard');
+              setOpenDropdown(null);
+            }}
+            title="Boulevard dos Estúdios: fachadas de cinema das suas produtoras favoritas"
+            className={`px-3 py-1.5 text-[10px] uppercase font-black tracking-widest rounded-lg transition-all duration-300 cursor-pointer whitespace-nowrap shrink-0 ${
+              activeTab === 'studio_boulevard'
+                ? 'bg-red-500 text-white shadow-md shadow-red-500/25'
+                : 'text-red-300/90 hover:text-red-200 hover:bg-red-500/10'
+            }`}
+          >
+            🎭 Boulevard dos Estúdios
+          </button>
           {(() => {
             const pendingCoprodCount = Number(
               liveXpStatus?.sources?.countries?.pendingCoproductionsCount || 0
@@ -830,7 +845,7 @@ export default function TopNavbar({
                 title={
                   totalGuildBadgeCount > 0
                     ? `Guilda do Destino • ${totalGuildBadgeCount} recompensa(s) pronta(s) para colher XP!`
-                    : 'Guilda do Destino: Classe RPG, Atributos, Sessão Secreta, Quimera Cinéfila & Bingo Mensal'
+                    : 'Guilda do Destino: Classe RPG, Sessão Secreta, Quimera, Bingo Mensal & Observatório Astral'
                 }
                 className={`inline-flex items-center px-3 py-1.5 text-[10px] uppercase font-black tracking-widest rounded-lg transition-all duration-300 cursor-pointer whitespace-nowrap shrink-0 ${
                   activeTab === 'guilda'

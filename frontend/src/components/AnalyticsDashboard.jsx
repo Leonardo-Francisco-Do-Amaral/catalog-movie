@@ -724,7 +724,9 @@ export default function AnalyticsDashboard({
   const trophiesXp = xpSources.trophies?.totalXp || 0;
   const countriesXp = xpSources.countries?.totalXp || 0;
   const timeMachineXp = xpSources.timeMachine?.totalXp || 0;
-  const universesXp = xpSources.universes?.totalXp || 0;
+  const observatorySource = xpSources.observatory || {};
+  const observatoryXp = observatorySource.totalXp || 0;
+  const observatoryLegacyXp = observatorySource.legacyCodexXp || 0;
   const walkOfFameXp = xpSources.walkOfFame?.totalXp || 0;
   const secretDrawXp = xpSources.secretDraw?.totalXp || 0;
   const chimeraXp = xpSources.chimera?.totalXp || 0;
@@ -743,6 +745,7 @@ export default function AnalyticsDashboard({
 
     const isDirStar = (s) => s?.kind === 'director' || s?.alameda === 'diretores';
     const isDubStar = (s) => s?.kind === 'dublador' || s?.alameda === 'vozes';
+    const isCompStar = (s) => s?.kind === 'composer' || s?.alameda === 'compositores';
     const isUnlockedStar = (s) => Boolean(s?.isStickerUnlocked ?? s?.isInaugurated);
     const isDiamondStar = (s) => Boolean(s?.isDiamond) || Number(s?.percentage || 0) >= 100;
     const sumStarsXp = (list) =>
@@ -767,7 +770,7 @@ export default function AnalyticsDashboard({
       );
     };
 
-    const actorStars = stars.filter((s) => !isDirStar(s) && !isDubStar(s));
+    const actorStars = stars.filter((s) => !isDirStar(s) && !isDubStar(s) && !isCompStar(s));
     const dubladorStars = stars.filter(isDubStar);
     const directorStars = stars.filter(isDirStar);
 
@@ -892,7 +895,7 @@ export default function AnalyticsDashboard({
   const pctTrophiesXp = ((trophiesXp / totalXp) * 100).toFixed(1);
   const pctCountriesXp = ((countriesXp / totalXp) * 100).toFixed(1);
   const pctTimeMachineXp = ((timeMachineXp / totalXp) * 100).toFixed(1);
-  const pctUniversesXp = ((universesXp / totalXp) * 100).toFixed(1);
+  const pctObservatoryXp = ((observatoryXp / totalXp) * 100).toFixed(1);
   const pctWalkOfFameXp = ((walkOfFameXp / totalXp) * 100).toFixed(1);
   const guildaXp = secretDrawXp + chimeraXp + bingoXp;
   const pctGuildaXp = ((guildaXp / totalXp) * 100).toFixed(1);
@@ -1026,13 +1029,17 @@ export default function AnalyticsDashboard({
     const secretGold = Number(gb?.sources?.secretDraw?.totalGold ?? secretDrawOverview.totalGold ?? 0);
     const chimeraGold = Number(gb?.sources?.chimera?.totalGold ?? chimeraOverview.totalGold ?? 0);
     const bingoGold = Number(gb?.sources?.bingo?.totalGold ?? bingoOverview.totalGold ?? 0);
+    const observatoryGold = Number(
+      gb?.sources?.observatory?.totalGold ?? xpSources.observatory?.totalGold ?? 0
+    );
     const mysteryBoxGold = Number(gb?.sources?.mysteryBox?.totalGold ?? 0);
     const boxesOpened = Number(
       gb?.sources?.mysteryBox?.boxesOpened ?? bazaarData?.mysteryBox?.boxesOpenedCount ?? 0
     );
 
     const totalEarned = Number(
-      gb?.totalEarned ?? moviesGold + secretGold + chimeraGold + bingoGold + mysteryBoxGold
+      gb?.totalEarned ??
+        moviesGold + secretGold + chimeraGold + bingoGold + observatoryGold + mysteryBoxGold
     );
     const spentCoins = Number(gb?.spentCoins ?? bazaarData?.spentCoins ?? 0);
     const coinsBalance = Number(
@@ -1048,6 +1055,7 @@ export default function AnalyticsDashboard({
       secretGold,
       chimeraGold,
       bingoGold,
+      observatoryGold,
       mysteryBoxGold,
       boxesOpened,
       byBand,
@@ -1055,6 +1063,7 @@ export default function AnalyticsDashboard({
       pctSecret: ((secretGold / denom) * 100).toFixed(1),
       pctChimera: ((chimeraGold / denom) * 100).toFixed(1),
       pctBingo: ((bingoGold / denom) * 100).toFixed(1),
+      pctObservatory: ((observatoryGold / denom) * 100).toFixed(1),
       pctMystery: ((mysteryBoxGold / denom) * 100).toFixed(1),
     };
   }, [
@@ -1062,6 +1071,7 @@ export default function AnalyticsDashboard({
     activeXp,
     movies,
     xpSources.movies,
+    xpSources.observatory,
     secretDrawOverview.totalGold,
     chimeraOverview.totalGold,
     bingoOverview.totalGold,
@@ -1416,9 +1426,9 @@ export default function AnalyticsDashboard({
                     title={`Desafio 195 Países: ${countriesXp} XP (${pctCountriesXp}%)`}
                   />
                   <div
-                    style={{ width: `${pctUniversesXp}%` }}
+                    style={{ width: `${pctObservatoryXp}%` }}
                     className="h-full bg-indigo-400 transition-all"
-                    title={`Códice dos Universos: ${universesXp} XP (${pctUniversesXp}%)`}
+                    title={`Observatório Astral: ${observatoryXp} XP (${pctObservatoryXp}%)`}
                   />
                   <div
                     style={{ width: `${pctWalkOfFameXp}%` }}
@@ -1477,12 +1487,14 @@ export default function AnalyticsDashboard({
                   </div>
 
                   <div className="flex items-center justify-between rounded-xl bg-zinc-950/90 border border-indigo-500/30 px-3 py-2">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2.5 h-2.5 rounded-full bg-indigo-400" />
-                      <span className="text-xs font-bold text-zinc-200">🌌 Códice Universos</span>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="w-2.5 h-2.5 rounded-full bg-indigo-400 shrink-0" />
+                      <span className="text-xs font-bold text-zinc-200 truncate">
+                        🔭 Observatório Astral
+                      </span>
                     </div>
-                    <span className="text-xs font-mono font-black text-indigo-300">
-                      +{universesXp.toLocaleString('pt-BR')} XP ({pctUniversesXp}%)
+                    <span className="text-xs font-mono font-black text-indigo-300 shrink-0">
+                      +{observatoryXp.toLocaleString('pt-BR')} XP ({pctObservatoryXp}%)
                     </span>
                   </div>
 
@@ -1565,6 +1577,11 @@ export default function AnalyticsDashboard({
                     title={`Pergaminhos 4×4: +${goldOverview.bingoGold} 🪙 (${goldOverview.pctBingo}%)`}
                   />
                   <div
+                    style={{ width: `${goldOverview.pctObservatory}%` }}
+                    className="h-full bg-cyan-400 transition-all"
+                    title={`Observatório Astral: +${goldOverview.observatoryGold} 🪙 (${goldOverview.pctObservatory}%)`}
+                  />
+                  <div
                     style={{ width: `${goldOverview.pctMystery}%` }}
                     className="h-full bg-purple-400 rounded-r-full transition-all"
                     title={`Relicário 35mm: +${goldOverview.mysteryBoxGold} 🪙 (${goldOverview.pctMystery}%)`}
@@ -1572,7 +1589,7 @@ export default function AnalyticsDashboard({
                 </div>
 
                 {/* Fontes de Ouro em Cards */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
                   <div className="rounded-xl bg-zinc-950/90 border border-amber-500/35 px-3 py-2 flex flex-col gap-0.5">
                     <span className="text-[10px] font-black text-amber-300">
                       🎬 Novos Filmes ({goldOverview.rewardedMoviesCount}×)
@@ -1599,7 +1616,13 @@ export default function AnalyticsDashboard({
                       +{goldOverview.bingoGold.toLocaleString('pt-BR')} 🪙 ({goldOverview.pctBingo}%)
                     </span>
                   </div>
-                  <div className="col-span-2 sm:col-span-1 rounded-xl bg-zinc-950/90 border border-purple-500/35 px-3 py-2 flex flex-col gap-0.5">
+                  <div className="rounded-xl bg-zinc-950/90 border border-cyan-500/35 px-3 py-2 flex flex-col gap-0.5">
+                    <span className="text-[10px] font-black text-cyan-300">🔭 Observatório</span>
+                    <span className="text-xs font-mono font-black text-white">
+                      +{goldOverview.observatoryGold.toLocaleString('pt-BR')} 🪙 ({goldOverview.pctObservatory}%)
+                    </span>
+                  </div>
+                  <div className="rounded-xl bg-zinc-950/90 border border-purple-500/35 px-3 py-2 flex flex-col gap-0.5">
                     <span className="text-[10px] font-black text-purple-300">
                       🎰 Relicário ({goldOverview.boxesOpened}×)
                     </span>
@@ -1889,54 +1912,56 @@ export default function AnalyticsDashboard({
           {/* LINHA CENTRAL (3 SUBSISTEMAS: UNIVERSOS + SESSÃO SECRETA + QUIMERA & BINGO -> LAYOUT 3, 3, 3) */}
           <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
 
-            {/* Subsistema 4: Universos Conquistados (Códice Multiversal) */}
+            {/* Subsistema 4: Observatório Astral & Universos Conquistados */}
             <div className="relative overflow-hidden rounded-3xl bg-zinc-950/90 border border-indigo-500/35 p-5 flex flex-col justify-between gap-4">
               <div className="pointer-events-none absolute -top-16 -right-14 w-48 h-48 rounded-full bg-fuchsia-500/10 blur-3xl" />
 
               <div className="relative z-10 flex flex-col gap-3">
                 <div className="flex items-center justify-between border-b border-zinc-800/80 pb-3">
                   <div>
-                    <span className="text-[10px] font-black uppercase tracking-widest text-indigo-400">
-                      Expansão Multiversal
+                    <span className="text-[10px] font-black uppercase tracking-widest text-cyan-400">
+                      Observatório &amp; Multiverso
                     </span>
                     <h3 className="text-base font-black text-white">
-                      🌌 Universos Conquistados
+                      🔭 Observatório &amp; Universos
                     </h3>
                     <div className="text-[11px] font-mono text-zinc-400 mt-0.5">
-                      💎 {universeOverview.completedMegaSagas}/{universeOverview.totalMegaSagas} Míticas • 🏆{' '}
+                      ✨ {observatorySource.starsHarvestedCount || 0} estrelas • 🏆{' '}
                       {universeOverview.completedSagas}/{universeOverview.totalSagas} Sagas
                     </div>
                   </div>
-                  <span className="text-xs font-mono font-black px-2.5 py-1 rounded-xl bg-indigo-500/20 border border-indigo-400/40 text-indigo-200 shrink-0">
-                    +{universesXp.toLocaleString('pt-BR')} XP
-                  </span>
+                  <div className="flex items-center gap-1 flex-wrap justify-end shrink-0">
+                    <span className="text-xs font-mono font-black px-2.5 py-1 rounded-xl bg-indigo-500/20 border border-indigo-400/40 text-indigo-200">
+                      +{observatoryXp.toLocaleString('pt-BR')} XP
+                    </span>
+                    <span className="text-xs font-mono font-black px-2.5 py-1 rounded-xl bg-amber-500/20 border border-amber-400/50 text-amber-200">
+                      +{(observatorySource.totalGold || 0).toLocaleString('pt-BR')} 🪙
+                    </span>
+                  </div>
                 </div>
 
-                {/* Radar Multiversal: Marcos & Cobertura do Códice */}
-                <div className="rounded-xl bg-zinc-900/80 border border-indigo-500/25 px-3 py-2.5 flex flex-col gap-1.5 text-xs">
+                {/* Resumo de Migração: Ganhos no Observatório + Legado Antigo */}
+                <div className="rounded-xl bg-zinc-900/80 border border-cyan-500/25 px-3 py-2.5 flex flex-col gap-1.5 text-xs">
                   <div className="flex items-center justify-between">
                     <span className="text-zinc-300 font-bold">
-                      🏁 Marcos ({universeOverview.unlockedCheckpoints}/{universeOverview.totalCheckpoints}):
+                      🔭 Ganhos Atuais ({observatorySource.starsHarvestedCount || 0} estrelas / {observatorySource.portalsOpenedCount || 0} portais):
                     </span>
-                    <span className="font-mono font-black text-fuchsia-300">
-                      +{universeOverview.checkpointsXp.toLocaleString('pt-BR')} XP
+                    <span className="font-mono font-black text-cyan-300">
+                      +{(observatorySource.observatoryEarnedXp || 0).toLocaleString('pt-BR')} XP
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-[11px] text-zinc-400">
-                    <span>🎬 Obras no Códice:</span>
+                    <span>🌌 Legado do Antigo Universo:</span>
+                    <span className="font-mono font-bold text-indigo-300">
+                      +{observatoryLegacyXp.toLocaleString('pt-BR')} XP
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                    <span>🎬 Obras no Códice ({universeOverview.unlockedCheckpoints}/{universeOverview.totalCheckpoints} marcos):</span>
                     <span className="font-mono font-bold text-indigo-200">
                       {universeOverview.uniqueWatchedMovies}/{universeOverview.uniqueTotalMovies} ({universeOverview.moviesPct}%)
                     </span>
                   </div>
-                  {universeOverview.topMegaProgress && universeOverview.topMegaProgress.watchedMoviesCount > 0 && (
-                    <div className="pt-0.5 flex items-center gap-1.5 flex-wrap">
-                      <span className="text-[10px] font-black px-2 py-0.5 rounded-md bg-fuchsia-500/15 border border-fuchsia-400/40 text-fuchsia-200 truncate max-w-full">
-                        {universeOverview.topMegaProgress.icon} Líder Mítica:{' '}
-                        {universeOverview.topMegaProgress.watchedMoviesCount}/
-                        {universeOverview.topMegaProgress.totalMoviesCount} filmes
-                      </span>
-                    </div>
-                  )}
                 </div>
 
                 {/* Quebra por Tier do Códice */}

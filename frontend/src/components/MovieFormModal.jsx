@@ -901,6 +901,11 @@ export default function MovieFormModal({
           new CustomEvent('cine-chimera-sync', { detail: { matched: resData.chimeraMatched } })
         );
       }
+      if (!ghostRun && typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent('cine-observatory-sync', { detail: resData.observatoryMatched || {} })
+        );
+      }
 
       if (!ghostRun) {
         onSave(newlyUnlocked, savedMovie, resData.xpStatus);

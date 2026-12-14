@@ -8,6 +8,13 @@ import {
 } from '../data/unCountries195';
 
 let tablesEnsured = false;
+let cachedWorldPayload: { data: any; builtAt: number } | null = null;
+let inFlightWorldBuild: Promise<any> | null = null;
+
+export function invalidateWorldChallengeCache(): void {
+  cachedWorldPayload = null;
+  inFlightWorldBuild = null;
+}
 
 export async function ensureChallengeTables(): Promise<void> {
   if (tablesEnsured) return;
@@ -747,7 +754,7 @@ export async function buildWorldChallengePayload() {
 
   const catalogMovies = Array.from(allMoviesMap.values()).sort(compareChallengeCandidates);
 
-  return {
+  const payload = {
     summary: {
       totalCountries: 195,
       totalRelics: historicalCountries.length,
@@ -765,6 +772,23 @@ export async function buildWorldChallengePayload() {
     historicalCountries,
     catalogMovies,
   };
+
+  cachedWorldPayload = { data: payload, builtAt: Date.now() };
+  return payload;
+}
+
+export async function getCachedWorldChallengePayload(
+  maxAgeMs = 180_000
+): Promise<WorldChallengePayload> {
+  if (cachedWorldPayload && Date.now() - cachedWorldPayload.builtAt < maxAgeMs) {
+    return cachedWorldPayload.data as WorldChallengePayload;
+  }
+  if (!inFlightWorldBuild) {
+    inFlightWorldBuild = buildWorldChallengePayload().finally(() => {
+      inFlightWorldBuild = null;
+    });
+  }
+  return (await inFlightWorldBuild) as WorldChallengePayload;
 }
 
 /**
@@ -816,6 +840,7 @@ export async function setManualCountryPick(
     [code, countryName || code.toUpperCase(), movieId]
   );
 
+  invalidateWorldChallengeCache();
   return buildWorldChallengePayload();
 }
 
@@ -859,6 +884,7 @@ export async function setMovieCulturalOrigin(movieId: number, countryCode: strin
     );
   }
 
+  invalidateWorldChallengeCache();
   return buildWorldChallengePayload();
 }
 
@@ -904,5 +930,6 @@ export async function setCountryWishlistTarget(
     ]
   );
 
+  invalidateWorldChallengeCache();
   return buildWorldChallengePayload();
 }

@@ -110,6 +110,28 @@ export default function LevelDetailsModal({
     totalXp: 0,
     totalGold: 0,
   };
+  const observatorySource = sources?.observatory || {
+    totalXp: 0,
+    observatoryEarnedXp: 0,
+    legacyCodexXp: 0,
+    legacyCodexBreakdown: {
+      checkpointsXp: 0,
+      sagasXp: 0,
+      megaSagasXp: 0,
+      unlockedCheckpointsCount: 0,
+      completedSagasCount: 0,
+      completedMegaSagasCount: 0,
+    },
+    starsXp: 0,
+    constellationsXp: 0,
+    portalsXp: 0,
+    galaxyBonusXp: 0,
+    powerBonusXp: 0,
+    totalGold: 0,
+    starsHarvestedCount: 0,
+    completedConstellationsCount: 0,
+    portalsOpenedCount: 0,
+  };
   const completedDecadesCount = Object.keys(timeMachineSource.completedDecades || {}).length;
 
   const goldEconomy = bazaarProfile?.goldBreakdown || xpStatus?.goldEconomy || null;
@@ -124,13 +146,16 @@ export default function LevelDetailsModal({
   const goldBingoTotal = Number(
     goldEconomy?.sources?.bingo?.totalGold ?? bingoSource?.totalGold ?? 0
   );
+  const goldObservatoryTotal = Number(
+    goldEconomy?.sources?.observatory?.totalGold ?? observatorySource?.totalGold ?? 0
+  );
   const goldMysteryTotal = Number(goldEconomy?.sources?.mysteryBox?.totalGold ?? 0);
   const mysteryBoxesOpened = Number(
     goldEconomy?.sources?.mysteryBox?.boxesOpened ?? bazaarProfile?.mysteryBox?.boxesOpenedCount ?? 0
   );
   const totalGoldEarned = Number(
     goldEconomy?.totalEarned ??
-      goldMoviesTotal + goldSecretTotal + goldChimeraTotal + goldBingoTotal + goldMysteryTotal
+      goldMoviesTotal + goldSecretTotal + goldChimeraTotal + goldBingoTotal + goldObservatoryTotal + goldMysteryTotal
   );
   const totalGoldSpent = Number(goldEconomy?.spentCoins ?? bazaarProfile?.spentCoins ?? 0);
   const currentCoinsBalance = Number(
@@ -676,20 +701,20 @@ export default function LevelDetailsModal({
                 </div>
               </div>
 
-              {/* Fonte 5: Códice dos Universos (Marcos +30 XP, Sagas 100%, Mega-Sagas Míticas) */}
-              <div className="bg-zinc-900/65 border border-indigo-500/30 rounded-2xl p-3.5 flex flex-col gap-3">
+              {/* Fonte 5: Observatório Astral (Estrelas + Constelações + Portais + Legado do Antigo Universo) */}
+              <div className="bg-zinc-900/65 border border-cyan-500/30 rounded-2xl p-3.5 flex flex-col gap-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="flex items-center gap-3">
-                    <span className="text-xl select-none">🌌</span>
+                    <span className="text-xl select-none">🔭</span>
                     <div>
                       <div className="text-xs font-black text-zinc-100 uppercase tracking-wide flex items-center gap-2 flex-wrap">
-                        <span>XP do Códice dos Universos</span>
-                        <span className="text-[10px] font-mono text-indigo-300 bg-indigo-500/10 border border-indigo-500/30 px-2 py-0.2 rounded-full">
-                          {universesSource.completedSagasCount || 0}/{universesSource.totalSagasCount || 91} sagas • {universesSource.completedMegaSagasCount || 0}/{universesSource.totalMegaSagasCount || 14} míticas
+                        <span>XP do Observatório Astral</span>
+                        <span className="text-[10px] font-mono text-cyan-300 bg-cyan-500/10 border border-cyan-500/30 px-2 py-0.2 rounded-full">
+                          {observatorySource.starsHarvestedCount || 0} estrelas • {universesSource.completedSagasCount || 0}/{universesSource.totalSagasCount || 91} sagas no Códice
                         </span>
                       </div>
                       <div className="text-[11px] text-zinc-400">
-                        Marcos intermediários (+30 XP cada) + conclusão de Sagas e Mega-Sagas Míticas.
+                        XP &amp; Ouro ao colher estrelas do céu, bônus das constelações, portais galácticos e legado do antigo Códice.
                       </div>
                     </div>
                   </div>
@@ -698,16 +723,19 @@ export default function LevelDetailsModal({
                       <button
                         type="button"
                         onClick={() => {
-                          onNavigateTab('universes');
+                          onNavigateTab('guilda', 'observatory');
                           onClose();
                         }}
-                        className="text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-lg bg-indigo-500/15 text-indigo-300 border border-indigo-500/35 hover:bg-indigo-500/25 transition-colors cursor-pointer"
+                        className="text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-lg bg-cyan-500/15 text-cyan-300 border border-cyan-500/35 hover:bg-cyan-500/25 transition-colors cursor-pointer"
                       >
-                        Abrir Códice
+                        Abrir Observatório
                       </button>
                     )}
-                    <span className="font-mono text-sm font-black text-indigo-300 bg-indigo-500/10 border border-indigo-500/30 px-3 py-1 rounded-xl">
-                      +{(universesSource.totalXp || 0).toLocaleString('pt-BR')} XP
+                    <span className="font-mono text-sm font-black text-cyan-300 bg-cyan-500/10 border border-cyan-500/30 px-3 py-1 rounded-xl">
+                      +{(observatorySource.totalXp || 0).toLocaleString('pt-BR')} XP
+                    </span>
+                    <span className="font-mono text-sm font-black text-yellow-200 bg-yellow-500/15 border border-amber-400/45 px-2.5 py-1 rounded-xl">
+                      +{goldObservatoryTotal.toLocaleString('pt-BR')} 🪙
                     </span>
                   </div>
                 </div>
@@ -715,35 +743,37 @@ export default function LevelDetailsModal({
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <div className="bg-zinc-950/80 border border-zinc-800 rounded-xl px-2.5 py-2 flex flex-col gap-0.5">
                     <div className="flex items-center justify-between text-[10px] font-black">
-                      <span className="text-indigo-300">💬 Checkpoints</span>
-                      <span className="font-mono text-zinc-400">{universesSource.unlockedCheckpointsCount || 0}x</span>
+                      <span className="text-cyan-300">✨ Estrelas &amp; Poderes</span>
+                      <span className="font-mono text-zinc-400">{observatorySource.starsHarvestedCount || 0}x</span>
                     </div>
                     <div className="text-xs font-mono font-black text-zinc-100">
-                      +{(universesSource.checkpointsXp || 0).toLocaleString('pt-BR')} XP
+                      +{(Number(observatorySource.starsXp || 0) + Number(observatorySource.constellationsXp || 0)).toLocaleString('pt-BR')} XP
                     </div>
-                    <div className="text-[9px] text-zinc-500 font-mono">(30 XP cada)</div>
+                    <div className="text-[9px] text-zinc-500 font-mono">
+                      +{goldObservatoryTotal.toLocaleString('pt-BR')} 🪙 sideral
+                    </div>
                   </div>
 
                   <div className="bg-zinc-950/80 border border-zinc-800 rounded-xl px-2.5 py-2 flex flex-col gap-0.5">
                     <div className="flex items-center justify-between text-[10px] font-black">
-                      <span className="text-amber-300">🏆 Sagas 100%</span>
-                      <span className="font-mono text-zinc-400">{universesSource.completedSagasCount || 0}x</span>
+                      <span className="text-amber-300">🚀 Portais Galácticos</span>
+                      <span className="font-mono text-zinc-400">{observatorySource.portalsOpenedCount || 0}x</span>
                     </div>
                     <div className="text-xs font-mono font-black text-zinc-100">
-                      +{(universesSource.sagasXp || 0).toLocaleString('pt-BR')} XP
+                      +{(observatorySource.portalsXp || 0).toLocaleString('pt-BR')} XP
                     </div>
-                    <div className="text-[9px] text-zinc-500 font-mono">(Bronze 15 a Ouro 70 XP)</div>
+                    <div className="text-[9px] text-zinc-500 font-mono">(Galáxias 2+: +5% local)</div>
                   </div>
 
-                  <div className="bg-zinc-950/80 border border-fuchsia-500/30 rounded-xl px-2.5 py-2 flex flex-col gap-0.5">
+                  <div className="bg-zinc-950/80 border border-indigo-500/30 rounded-xl px-2.5 py-2 flex flex-col gap-0.5">
                     <div className="flex items-center justify-between text-[10px] font-black">
-                      <span className="text-fuchsia-300">💎 Mega-Sagas</span>
-                      <span className="font-mono text-zinc-400">{universesSource.completedMegaSagasCount || 0}x</span>
+                      <span className="text-indigo-300">🌌 Antigo Universo</span>
+                      <span className="font-mono text-zinc-400">Legado</span>
                     </div>
-                    <div className="text-xs font-mono font-black text-fuchsia-200">
-                      +{(universesSource.megaSagasXp || 0).toLocaleString('pt-BR')} XP
+                    <div className="text-xs font-mono font-black text-indigo-200">
+                      +{(observatorySource.legacyCodexXp || 0).toLocaleString('pt-BR')} XP
                     </div>
-                    <div className="text-[9px] text-zinc-500 font-mono">(500 XP + 25 XP/filme)</div>
+                    <div className="text-[9px] text-zinc-500 font-mono">(XP preservado do Códice)</div>
                   </div>
                 </div>
               </div>
@@ -1024,7 +1054,7 @@ export default function LevelDetailsModal({
               </div>
 
               {/* Resumo das demais fontes de Ouro */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1">
                 <div className="rounded-xl bg-zinc-950/85 border border-fuchsia-500/30 px-2.5 py-1.5 text-[11px] flex items-center justify-between">
                   <span className="text-fuchsia-300 font-bold">🃏 Secreta</span>
                   <span className="font-mono font-black text-amber-200">+{goldSecretTotal} 🪙</span>
@@ -1036,6 +1066,10 @@ export default function LevelDetailsModal({
                 <div className="rounded-xl bg-zinc-950/85 border border-amber-500/30 px-2.5 py-1.5 text-[11px] flex items-center justify-between">
                   <span className="text-amber-300 font-bold">🎯 Bingo</span>
                   <span className="font-mono font-black text-amber-200">+{goldBingoTotal} 🪙</span>
+                </div>
+                <div className="rounded-xl bg-zinc-950/85 border border-cyan-500/30 px-2.5 py-1.5 text-[11px] flex items-center justify-between">
+                  <span className="text-cyan-300 font-bold">🔭 Observat.</span>
+                  <span className="font-mono font-black text-amber-200">+{goldObservatoryTotal} 🪙</span>
                 </div>
                 <div className="rounded-xl bg-zinc-950/85 border border-purple-500/30 px-2.5 py-1.5 text-[11px] flex items-center justify-between">
                   <span className="text-purple-300 font-bold">🎰 Caixas ({mysteryBoxesOpened})</span>

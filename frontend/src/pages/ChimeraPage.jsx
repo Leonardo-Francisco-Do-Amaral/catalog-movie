@@ -696,8 +696,8 @@ export default function ChimeraPage({
 
   const wallet = statusData?.wallet || {
     chipsRemaining: 0,
-    weeklyAllowance: 3,
-    maxChipsBank: 5,
+    weeklyAllowance: 2,
+    maxChipsBank: 8,
     cycleDays: 15,
     declineChipsRemaining: 0,
     maxDeclineBank: 2,
@@ -705,7 +705,7 @@ export default function ChimeraPage({
     chipsUsedThisWeek: 0,
     nextResetLabel: 'Dias 1 e 15 do mês (Brasília)',
   };
-  const maxChipsBank = Number(wallet.maxChipsBank || 5);
+  const maxChipsBank = Number(wallet.maxChipsBank || 8);
   const maxDeclineBank = Number(wallet.maxDeclineBank || 2);
   const baseActiveLimit = Number(statusData?.baseActiveLimit ?? 2);
   const labActiveLimit = Number(statusData?.labActiveLimit ?? statusData?.activeLimit ?? baseActiveLimit);
@@ -856,7 +856,7 @@ export default function ChimeraPage({
                   className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 text-[10px] font-black uppercase tracking-widest select-none"
                 >
                   <Dna className="w-3.5 h-3.5" />
-                  Dias 1 e 15 • {wallet.weeklyAllowance || 4} Fichas (máx. {maxChipsBank}) •{' '}
+                  Dias 1 e 15 • {wallet.weeklyAllowance || 2} Fichas (máx. {maxChipsBank}) •{' '}
                   {wallet.declineChipsRemaining ?? 0} Declínio{(wallet.declineChipsRemaining ?? 0) === 1 ? '' : 's'}{' '}
                   disp. (máx. {maxDeclineBank})
                 </span>
@@ -1730,7 +1730,7 @@ export default function ChimeraPage({
                       Fichas de Forja
                     </div>
                     <div className="text-xs font-black text-white truncate">
-                      0/{maxChipsBank} (+{wallet.weeklyAllowance || 3} dias 1 e 15)
+                      0/{maxChipsBank} (+{wallet.weeklyAllowance || 2} dias 1 e 15)
                     </div>
                   </div>
                 </div>

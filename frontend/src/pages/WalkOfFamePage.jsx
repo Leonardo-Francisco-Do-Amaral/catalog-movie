@@ -26,6 +26,7 @@ import WalkOfFameStickerCard from '../components/WalkOfFameStickerCard';
 import WalkOfFamePackModal from '../components/WalkOfFamePackModal';
 import WalkOfFameTimelineModal from '../components/WalkOfFameTimelineModal';
 import WalkOfFameDirectorVerdictModal from '../components/WalkOfFameDirectorVerdictModal';
+import { triggerApiRefreshToast } from '../components/ApiRefreshToastContainer';
 import { dispatchHarlequinWorldEvent } from '../utils/harlequinEvents';
 import {
   STICKER_TIER_THEMES,
@@ -39,9 +40,11 @@ import {
   getUnlockRoadmapForStar,
   isDirectorStar,
   isDubladorStar,
+  isComposerStar,
   IMMORTAL_AURA_LIST,
   resolveEffectiveImmortalAura,
   applySimulatedMilestoneToStar,
+  maskStarUntilPackOpened,
   resolveWalkMediaUrl,
   resolveWalkRpgRank,
   computeWalkXpClient,
@@ -65,7 +68,7 @@ const DUBLADOR_TEST_MILESTONE_PRESETS = [
   { label: 'Dados Reais', pct: null, badge: 'Real' },
   { label: 'Bloqueada', pct: 0, badge: '0%' },
   { label: 'Frase Marcante', pct: 15, badge: '15%' },
-  { label: '3 Curiosidades', pct: 30, badge: '30%' },
+  { label: 'Curiosidade', pct: 30, badge: '30%' },
   { label: '5 Skins + Foto', pct: 45, badge: '45%' },
   { label: 'Vozes Marcantes', pct: 60, badge: '60%' },
   { label: 'Linha do Tempo', pct: 75, badge: '75%' },
@@ -85,7 +88,7 @@ const DUBLADOR_COUNTRY_TABS = [
     id: 'br',
     label: 'Brasil',
     icon: '🇧🇷',
-    desc: 'Teto 20–25 filmes • 30% Todas as Curiosidades • 60% Vozes Marcantes',
+    desc: 'Teto 20–30 filmes • 30% Curiosidade • 60% Vozes Marcantes',
     match: (s) =>
       String(s.nationalityCode || '').toLowerCase() === 'br' ||
       (Array.isArray(s.nationalityCodes) &&
@@ -95,7 +98,7 @@ const DUBLADOR_COUNTRY_TABS = [
     id: 'us',
     label: 'EUA',
     icon: '🇺🇸',
-    desc: 'Teto 15 filmes • Vozes originais de Hollywood • 30% Curiosidades • 60% Vozes Marcantes',
+    desc: 'Teto 15 filmes • Vozes originais de Hollywood • 30% Curiosidade • 60% Vozes Marcantes',
     match: (s) =>
       String(s.nationalityCode || '').toLowerCase() === 'us' ||
       (Array.isArray(s.nationalityCodes) &&
@@ -105,12 +108,54 @@ const DUBLADOR_COUNTRY_TABS = [
     id: 'jp',
     label: 'Japão',
     icon: '🇯🇵',
-    desc: 'Teto 15 filmes • Seiyuus dos animes & cinema • 30% Curiosidades • 60% Vozes Marcantes',
+    desc: 'Teto 15 filmes • Seiyuus dos animes & cinema • 30% Curiosidade • 60% Vozes Marcantes',
     match: (s) =>
       String(s.nationalityCode || '').toLowerCase() === 'jp' ||
       (Array.isArray(s.nationalityCodes) &&
         s.nationalityCodes.some((c) => String(c).toLowerCase() === 'jp')),
   },
+];
+
+const COMPOSER_FILTER_TABS = [
+  {
+    id: 'all',
+    label: 'Todos os Compositores',
+    icon: '🎼',
+    desc: 'Orquestra • Disco Vivo + Agulha, Spotify, Assinatura Sonora, Equalizador & Partitura',
+    match: () => true,
+  },
+];
+
+const COMPOSER_FOOTER_MILESTONES = [
+  { key: 'bronze', icon: '🎼', pctHint: '15%+', label: '1º Compasso • Prelúdio', accentHex: '#cd7f32' },
+  { key: 'silver', icon: '🎧', pctHint: '30%+', label: 'Fita Demo • Estúdio', accentHex: '#cbd5e1' },
+  { key: 'epic', icon: '🎹', pctHint: '45%+', label: 'Disco Prateado • Timbre', accentHex: '#a855f7' },
+  { key: 'gold', icon: '🎚️', pctHint: '60%+', label: 'Ouro Sinfônico • Equalizador', accentHex: '#fbbf24' },
+  { key: 'mythic', icon: '💿', pctHint: '75%+', label: 'Vinil de Platina • Partitura', accentHex: '#22d3ee' },
+  { key: 'diamond', icon: '💎', pctHint: '90%+', label: 'Maestro Imortal • Orquestra', accentHex: '#38bdf8' },
+];
+
+const COMPOSER_TEST_MILESTONE_PRESETS = [
+  { label: 'Dados Reais', pct: null, badge: 'Real' },
+  { label: 'Bloqueada', pct: 0, badge: '0%' },
+  { label: 'Frase + Vinil', pct: 15, badge: '15%' },
+  { label: 'Spotify + Curios.', pct: 30, badge: '30%' },
+  { label: 'Assinatura + Skins', pct: 45, badge: '45%' },
+  { label: 'Equalizador EQ', pct: 60, badge: '60%' },
+  { label: 'Partitura + LP', pct: 75, badge: '75%' },
+  { label: 'Maestro Imortal', pct: 90, badge: '90%' },
+  { label: '100% +★', pct: 100, badge: '100%+★' },
+];
+
+const COMPOSER_PACK_TEST_PRESETS = [
+  { key: 'lock_15', label: '15% Prelúdio', desc: 'Marco 15%: Frase do Maestro (+20 XP)', fromTier: null, toTier: 'bronze', fromPct: 0, toPct: 15, extraStarsUnlocked: 0, packType: 'new_sticker' },
+  { key: 'lock_30', label: '30% Estúdio', desc: 'Marco 30%: Spotify + Curios. (+30 XP)', fromTier: 'bronze', toTier: 'silver', fromPct: 15, toPct: 30, extraStarsUnlocked: 0, packType: 'rarity_up' },
+  { key: 'lock_45', label: '45% Timbre', desc: 'Marco 45%: Assinatura + Skins (+40 XP)', fromTier: 'silver', toTier: 'epic', fromPct: 30, toPct: 45, extraStarsUnlocked: 0, packType: 'rarity_up' },
+  { key: 'lock_60', label: '60% Equalizador', desc: 'Marco 60%: Mesa Equalizadora (+55 XP)', fromTier: 'epic', toTier: 'gold', fromPct: 45, toPct: 60, extraStarsUnlocked: 0, packType: 'rarity_up' },
+  { key: 'lock_75', label: '75% Partitura', desc: 'Marco 75%: Partitura + Disco (+75 XP)', fromTier: 'gold', toTier: 'mythic', fromPct: 60, toPct: 75, extraStarsUnlocked: 0, packType: 'rarity_up' },
+  { key: 'lock_90', label: '90% Orquestra', desc: 'Marco 90%: Maestro Imortal (+105 XP)', fromTier: 'mythic', toTier: 'diamond', fromPct: 75, toPct: 90, extraStarsUnlocked: 0, packType: 'rarity_up' },
+  { key: 'all_6', label: 'Jornada 15→90%', desc: 'Sequência (+385 XP)', fromTier: null, toTier: 'diamond', fromPct: 0, toPct: 90, extraStarsUnlocked: 1, packType: 'new_sticker' },
+  { key: 'extra_star', label: '★ Estrela Bônus', desc: 'Nova Aura (+60 XP)', fromTier: 'diamond', toTier: 'diamond', fromPct: 90, toPct: 100, extraStarsUnlocked: 1, packType: 'extra_star' },
 ];
 
 const DIRECTOR_TEST_MILESTONE_PRESETS = [
@@ -137,7 +182,7 @@ const PACK_TEST_PRESETS = [
 
 const DUBLADOR_PACK_TEST_PRESETS = [
   { key: 'lock_15', label: '15% Estreia', desc: 'Marco 15%: Frase (+20 XP)', fromTier: null, toTier: 'bronze', fromPct: 0, toPct: 15, extraStarsUnlocked: 0, packType: 'new_sticker' },
-  { key: 'lock_30', label: '30% Bastidores', desc: 'Marco 30%: 3 Curiosidades (+30 XP)', fromTier: 'bronze', toTier: 'silver', fromPct: 15, toPct: 30, extraStarsUnlocked: 0, packType: 'rarity_up' },
+  { key: 'lock_30', label: '30% Bastidores', desc: 'Marco 30%: Curiosidade (+30 XP)', fromTier: 'bronze', toTier: 'silver', fromPct: 15, toPct: 30, extraStarsUnlocked: 0, packType: 'rarity_up' },
   { key: 'lock_45', label: '45% Holofote', desc: 'Marco 45%: 5 Skins (+40 XP)', fromTier: 'silver', toTier: 'epic', fromPct: 30, toPct: 45, extraStarsUnlocked: 0, packType: 'rarity_up' },
   { key: 'lock_60', label: '60% Vozes', desc: 'Marco 60%: Vozes Marcantes (+55 XP)', fromTier: 'epic', toTier: 'gold', fromPct: 45, toPct: 60, extraStarsUnlocked: 0, packType: 'rarity_up' },
   { key: 'lock_75', label: '75% Lenda', desc: 'Marco 75%: Timeline (+75 XP)', fromTier: 'gold', toTier: 'mythic', fromPct: 60, toPct: 75, extraStarsUnlocked: 0, packType: 'rarity_up' },
@@ -510,6 +555,7 @@ const SUPER_HEROIS_HQ_IDS = new Set([
   'cf_kevin_costner',
   'cf_danny_trejo',
   'cf_irmandade_ninja',
+  'cf_esquadrao_morfar',
 ]);
 
 const LGBTQ_PRIDE_IDS = new Set([
@@ -538,6 +584,7 @@ const LGBTQ_PRIDE_IDS = new Set([
   'cf_triade_hitchcock',
   'cf_aliados_autobots',
   'cf_raizes_cinema_br',
+  'cf_esquadrao_morfar',
 ]);
 
 const TERROR_SUSPENSE_IDS = new Set([
@@ -627,6 +674,9 @@ const TERROR_SUSPENSE_IDS = new Set([
   'cf_triade_hitchcock',
   'cf_aliados_autobots',
   'cf_raizes_cinema_br',
+  'cf_esquadrao_morfar',
+  'cf_realeza_espanha',
+  'cf_meninos_nunca_crescem',
 ]);
 
 const COMEDIA_ANIMACAO_IDS = new Set([
@@ -732,6 +782,9 @@ const COMEDIA_ANIMACAO_IDS = new Set([
   'cf_tucker_lawrence',
   'cf_aliados_autobots',
   'cf_raizes_cinema_br',
+  'cf_esquadrao_morfar',
+  'cf_realeza_espanha',
+  'cf_meninos_nunca_crescem',
 ]);
 
 const ACTOR_THEME_TABS = [
@@ -919,6 +972,7 @@ export default function WalkOfFamePage({
 
   const isDirectorsPage = activeScope === 'directors';
   const isDubladoresPage = activeScope === 'dubladores';
+  const isComposersPage = activeScope === 'composers';
   const handleSwitchScope = useCallback(
     (nextScope) => {
       if (nextScope === activeScope) return;
@@ -975,6 +1029,9 @@ export default function WalkOfFamePage({
   const [labCustomUrl, setLabCustomUrl] = useState('');
   const [labCustomLabel, setLabCustomLabel] = useState('');
   const [labUploadingSkin, setLabUploadingSkin] = useState(false);
+  const [dublagemSyncing, setDublagemSyncing] = useState(false);
+  const [lastDublagemSyncReport, setLastDublagemSyncReport] = useState(null);
+  const [openingAllPacks, setOpeningAllPacks] = useState(false);
 
   const applyPayload = useCallback(
     (nextPayload) => {
@@ -1030,6 +1087,32 @@ export default function WalkOfFamePage({
   useEffect(() => {
     fetchWalkOfFame(false);
   }, [fetchWalkOfFame]);
+
+  const handleSyncDublagemApi = useCallback(async () => {
+    if (dublagemSyncing) return;
+    try {
+      setDublagemSyncing(true);
+      const res = await axios.post(`${API_BASE_URL}/walk-of-fame/dubladores/refresh-api`);
+      if (res.data?.success && res.data?.payload) {
+        applyPayload(res.data.payload);
+        const report = res.data?.data || {};
+        setLastDublagemSyncReport(report);
+        triggerApiRefreshToast({
+          isDublagemBatch: true,
+          ...report,
+        });
+      } else {
+        throw new Error(res.data?.error || 'Erro ao sincronizar dubladores pela API Fandom.');
+      }
+    } catch (err) {
+      triggerApiRefreshToast({
+        title: 'Atualização API Dubladores',
+        error: err?.response?.data?.error || err.message || 'Falha na conexão com dublagem.fandom.com.',
+      });
+    } finally {
+      setDublagemSyncing(false);
+    }
+  }, [dublagemSyncing, applyPayload]);
 
   const triggerCardPasteAnim = useCallback((starId) => {
     setJustStuckId(starId);
@@ -1105,10 +1188,13 @@ export default function WalkOfFamePage({
         return;
       }
       try {
-        const res = await axios.post(`${API_BASE_URL}/walk-of-fame/packs/${pack.packId}/open`, {
-          stickImmediately: true,
-          compact: true,
-        });
+        const [res] = await Promise.all([
+          axios.post(`${API_BASE_URL}/walk-of-fame/packs/${pack.packId}/open`, {
+            stickImmediately: true,
+            compact: true,
+          }),
+          new Promise((resolve) => setTimeout(resolve, 750)),
+        ]);
         if (res.data?.success && res.data?.data) {
           applyPayload(res.data.data);
           triggerCardPasteAnim(pack.star.id);
@@ -1167,12 +1253,17 @@ export default function WalkOfFamePage({
 
   const allActorStars = useMemo(() => {
     const raw = payload?.stars || [];
-    return raw.filter((s) => !isDirectorStar(s) && !isDubladorStar(s));
+    return raw.filter((s) => !isDirectorStar(s) && !isDubladorStar(s) && !isComposerStar(s));
   }, [payload]);
 
   const allDubladorStars = useMemo(() => {
     const raw = payload?.stars || [];
     return raw.filter((s) => !isDirectorStar(s) && isDubladorStar(s));
+  }, [payload]);
+
+  const allComposerStars = useMemo(() => {
+    const raw = payload?.stars || [];
+    return raw.filter((s) => !isDirectorStar(s) && !isDubladorStar(s) && isComposerStar(s));
   }, [payload]);
 
   const allDirectorStars = useMemo(() => {
@@ -1186,16 +1277,46 @@ export default function WalkOfFamePage({
         ? allDirectorStars
         : isDubladoresPage
         ? allDubladorStars
+        : isComposersPage
+        ? allComposerStars
         : allActorStars,
-    [isDirectorsPage, isDubladoresPage, allDirectorStars, allDubladorStars, allActorStars]
+    [isDirectorsPage, isDubladoresPage, isComposersPage, allDirectorStars, allDubladorStars, allComposerStars, allActorStars]
   );
 
   const alamedas = useMemo(() => {
-    if (isDirectorsPage || isDubladoresPage) return [];
-    return (payload?.alamedas || []).filter((a) => a.id !== 'diretores' && a.id !== 'vozes');
-  }, [payload, isDirectorsPage, isDubladoresPage]);
+    if (isDirectorsPage || isDubladoresPage || isComposersPage) return [];
+    return (payload?.alamedas || []).filter((a) => a.id !== 'diretores' && a.id !== 'vozes' && a.id !== 'compositores');
+  }, [payload, isDirectorsPage, isDubladoresPage, isComposersPage]);
 
   const pendingPacks = useMemo(() => payload?.pendingPacks || [], [payload]);
+
+  const handleOpenAllPendingPacks = useCallback(async () => {
+    if (openingAllPacks || pendingPacks.length === 0) return;
+    try {
+      setOpeningAllPacks(true);
+      const res = await axios.post(`${API_BASE_URL}/walk-of-fame/packs/open-all`, {
+        compact: true,
+      });
+      if (res.data?.success && res.data?.data) {
+        applyPayload(res.data.data);
+        publishWalkMutationEffects(res.data.data, { allowEmptyStatsToast: true });
+        setActivePackModal(null);
+        setNextPackChoiceCount(0);
+        const firstStuck = res.data.data.stuckStarIds?.[0];
+        if (firstStuck) {
+          triggerCardPasteAnim(firstStuck);
+          dispatchHarlequinWorldEvent('walk_of_fame_pack', { starId: firstStuck });
+        }
+      }
+    } catch (err) {
+      console.warn(
+        '[WalkOfFame] Não foi possível abrir e colar todos os pacotes:',
+        err?.response?.data?.error || err.message
+      );
+    } finally {
+      setOpeningAllPacks(false);
+    }
+  }, [openingAllPacks, pendingPacks.length, applyPayload, publishWalkMutationEffects, triggerCardPasteAnim]);
 
   const sampleStars = useMemo(() => {
     const withPhoto = stars.filter((s) => s.photoUrl);
@@ -1231,15 +1352,17 @@ export default function WalkOfFamePage({
   }, [testBaseStar, simPct, effectiveLabStars, simOverridesByStar]);
 
   const displayStars = useMemo(() => {
-    if (!simApplyToGrid || simPct == null) return stars;
-    return stars.map((s) =>
-      applySimulatedMilestoneToStar(
-        s,
-        simPct,
-        effectiveLabStars,
-        simOverridesByStar[s.id] || null
-      )
-    );
+    if (simApplyToGrid && simPct != null) {
+      return stars.map((s) =>
+        applySimulatedMilestoneToStar(
+          s,
+          simPct,
+          effectiveLabStars,
+          simOverridesByStar[s.id] || null
+        )
+      );
+    }
+    return stars.map((s) => (s.pendingPackId ? maskStarUntilPackOpened(s) : s));
   }, [stars, simApplyToGrid, simPct, effectiveLabStars, simOverridesByStar]);
 
   const topWatchedPodium = useMemo(() => {
@@ -1317,6 +1440,8 @@ export default function WalkOfFamePage({
       : DIRECTOR_PACK_TEST_PRESETS
     : isDubladoresPage
     ? DUBLADOR_PACK_TEST_PRESETS
+    : isComposersPage
+    ? COMPOSER_PACK_TEST_PRESETS
     : PACK_TEST_PRESETS;
   const activeLabMilestonePresets = isDirectorsPage
     ? isRisingBase
@@ -1324,6 +1449,8 @@ export default function WalkOfFamePage({
       : DIRECTOR_TEST_MILESTONE_PRESETS
     : isDubladoresPage
     ? DUBLADOR_TEST_MILESTONE_PRESETS
+    : isComposersPage
+    ? COMPOSER_TEST_MILESTONE_PRESETS
     : TEST_MILESTONE_PRESETS;
   const activeLabRoadmap = testStarSimulated
     ? getUnlockRoadmapForStar(testStarSimulated)
@@ -1441,6 +1568,7 @@ export default function WalkOfFamePage({
   const categoryDefinitions = useMemo(() => {
     if (isDirectorsPage) return DIRECTOR_FILTER_TABS;
     if (isDubladoresPage) return DUBLADOR_COUNTRY_TABS;
+    if (isComposersPage) return COMPOSER_FILTER_TABS;
     return [
       {
         id: 'all',
@@ -1460,7 +1588,7 @@ export default function WalkOfFamePage({
         match: a.id === 'brasil' ? isBrazilianWalkStar : (s) => s.alameda === a.id,
       })),
     ];
-  }, [isDirectorsPage, isDubladoresPage, alamedas]);
+  }, [isDirectorsPage, isDubladoresPage, isComposersPage, alamedas]);
 
   const activeCategoryDef = useMemo(
     () => categoryDefinitions.find((c) => c.id === selectedAlameda) || categoryDefinitions[0],
@@ -1480,9 +1608,9 @@ export default function WalkOfFamePage({
   }, [alamedaScopedStars]);
 
   const activeActorTheme = useMemo(() => {
-    if (isDirectorsPage || isDubladoresPage) return null;
+    if (isDirectorsPage || isDubladoresPage || isComposersPage) return null;
     return ACTOR_THEME_TABS.find((t) => t.id === selectedTheme) || ACTOR_THEME_TABS[0];
-  }, [isDirectorsPage, isDubladoresPage, selectedTheme]);
+  }, [isDirectorsPage, isDubladoresPage, isComposersPage, selectedTheme]);
 
 const GREYS_MULTIVERSE_SEARCH_ALIASES = [
   'Nilce Moretto',
@@ -1645,8 +1773,15 @@ function findStarSearchMatch(star, normalizedQuery) {
   const realStuckCount = useMemo(() => stars.filter((s) => s.isStuck).length, [stars]);
 
   const handleStickAllUnlocked = async () => {
-    const toStick = stars.filter((s) => (s.isStickerUnlocked && !s.isStuck) || s.hasRarityUpgradeToStick);
-    if (toStick.length === 0) return;
+    const toStick = stars.filter(
+      (s) => !s.pendingPackId && ((s.isStickerUnlocked && !s.isStuck) || s.hasRarityUpgradeToStick)
+    );
+    if (toStick.length === 0) {
+      if (pendingPacks.length > 0) {
+        showPrefError('Abra os pacotinhos misteriosos pendentes antes de colar no álbum!');
+      }
+      return;
+    }
     try {
       const res = await axios.post(`${API_BASE_URL}/walk-of-fame/stickers/stick-batch`, {
         starIds: toStick.map((s) => s.id),
@@ -1771,16 +1906,22 @@ function findStarSearchMatch(star, normalizedQuery) {
                 list: allActorStars,
               },
               {
-                id: 'dubladores',
-                icon: '🎙️',
-                label: 'Dubladores',
-                list: allDubladorStars,
-              },
-              {
                 id: 'directors',
                 icon: '🎬',
                 label: 'Diretores & Roteiristas',
                 list: allDirectorStars,
+              },
+              {
+                id: 'composers',
+                icon: '🎼',
+                label: 'Compositores',
+                list: allComposerStars,
+              },
+              {
+                id: 'dubladores',
+                icon: '🎙️',
+                label: 'Dubladores',
+                list: allDubladorStars,
               },
             ].map((tab) => {
               const isSelected = activeScope === tab.id;
@@ -1796,6 +1937,8 @@ function findStarSearchMatch(star, normalizedQuery) {
                         ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200 shadow-[0_0_18px_rgba(34,211,238,0.22)] ring-1 ring-cyan-400/40'
                         : tab.id === 'dubladores'
                         ? 'bg-amber-500/20 border-amber-400 text-amber-200 shadow-[0_0_18px_rgba(245,158,11,0.25)] ring-1 ring-amber-400/40'
+                        : tab.id === 'composers'
+                        ? 'bg-indigo-500/25 border-indigo-400 text-indigo-100 shadow-[0_0_18px_rgba(129,140,248,0.26)] ring-1 ring-indigo-400/45'
                         : 'bg-rose-500/20 border-rose-400 text-rose-200 shadow-[0_0_18px_rgba(244,63,94,0.22)] ring-1 ring-rose-400/40'
                       : 'bg-zinc-900/75 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/60 hover:border-zinc-700'
                   }`}
@@ -1809,6 +1952,8 @@ function findStarSearchMatch(star, normalizedQuery) {
                           ? 'bg-cyan-500/30 text-cyan-100'
                           : tab.id === 'dubladores'
                           ? 'bg-amber-500/30 text-amber-100'
+                          : tab.id === 'composers'
+                          ? 'bg-indigo-500/35 text-indigo-100'
                           : 'bg-rose-500/30 text-rose-100'
                         : 'bg-zinc-800 text-zinc-500'
                     }`}
@@ -1827,12 +1972,18 @@ function findStarSearchMatch(star, normalizedQuery) {
                   {isDirectorsPage
                     ? `CALÇADA DA FAMA • DIRETORES & ROTEIRISTAS #001–#${String(stars.length || 47).padStart(3, '0')}`
                     : isDubladoresPage
-                    ? `CALÇADA DA FAMA • DUBLADORES #001–#${String(stars.length || 20).padStart(3, '0')}`
+                    ? `CALÇADA DA FAMA • DUBLADORES #001–#${String(stars.length || 33).padStart(3, '0')}`
+                    : isComposersPage
+                    ? `CALÇADA DA FAMA • COMPOSITORES & TRILHAS #001–#${String(stars.length || 31).padStart(3, '0')}`
                     : `CALÇADA DA FAMA • ATORES, CASAIS & ELENCOS #001–#${String(stars.length || 67).padStart(3, '0')}`}
                 </span>
                 {isDubladoresPage ? (
                   <span className="text-[10px] font-mono text-zinc-400">
-                    🇧🇷 Teto 20–25 Brasil • 🇺🇸🇯🇵 Teto 15 EUA &amp; Japão • 30% Curiosidades • 60% 🎙️ Vozes Marcantes
+                    🇧🇷 Teto 20–30 Brasil • 🇺🇸🇯🇵 Teto 15 EUA &amp; Japão • 30% Curiosidade • 60% 🎙️ Vozes Marcantes
+                  </span>
+                ) : isComposersPage ? (
+                  <span className="text-[10px] font-mono text-indigo-300/90">
+                    🎼 Disco Vivo + Agulha • 30% Spotify &amp; Curiosidade • 45% Assinatura Sonora • 60% Equalizador de Climas • 75% Partitura das Eras
                   </span>
                 ) : null}
               </div>
@@ -1841,6 +1992,8 @@ function findStarSearchMatch(star, normalizedQuery) {
                   ? '🎬✍️ Álbum da Fama — Diretores & Roteiristas'
                   : isDubladoresPage
                   ? '🎙️ Álbum da Fama — Dubladores'
+                  : isComposersPage
+                  ? '🎼 Álbum da Fama — Compositores & Trilhas'
                   : '📖 Álbum de Figurinhas — Atores, Casais & Elencos'}
               </h1>
             </div>
@@ -1952,53 +2105,79 @@ function findStarSearchMatch(star, normalizedQuery) {
           {/* Banner de Pacotinhos Pendentes (unificado & misterioso na aba Atores) */}
           <div className="flex flex-col gap-3 pt-3 border-t border-zinc-800/80">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              {isDirectorsPage || isDubladoresPage ? (
+              {isDirectorsPage || isDubladoresPage || isComposersPage ? (
                 pendingPacks.length > 0 ? (
-                  <div className="flex items-center gap-3 bg-gradient-to-r from-amber-500/15 via-zinc-900 to-cyan-500/10 border border-amber-400/50 rounded-2xl px-4 py-2.5 flex-1">
+                  <div className="flex items-center gap-3 bg-gradient-to-r from-amber-500/15 via-zinc-900 to-cyan-500/10 border border-amber-400/50 rounded-2xl px-4 py-2.5 flex-1 flex-wrap">
                     <Gift className="w-5 h-5 text-amber-300 animate-pulse shrink-0" />
-                    <div className="text-xs">
+                    <div className="text-xs min-w-[200px] flex-1">
                       <strong className="text-amber-200 block">
-                        Você tem {pendingPacks.length} pacotinho(s) misterioso(s) aguardando na aba Atores!
+                        Você tem {pendingPacks.length} pacotinho(s) misterioso(s) pendente(s)!
                       </strong>
                       <span className="text-zinc-300">
-                        Os pacotes ficam todos juntos em Atores, Casais &amp; Elencos para manter o mistério se vem ator, dublador, casal ou diretor.
+                        Abra 1 por vez na aba Atores para manter o mistério, ou cole todos de uma vez agora.
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleSwitchScope('actors')}
-                      className="ml-auto px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-black text-xs shadow cursor-pointer shrink-0"
-                    >
-                      Abrir na Aba Atores
-                    </button>
+                    <div className="flex items-center gap-2 ml-auto shrink-0 flex-wrap">
+                      {pendingPacks.length >= 2 && (
+                        <button
+                          type="button"
+                          disabled={openingAllPacks}
+                          onClick={handleOpenAllPendingPacks}
+                          className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-300 hover:brightness-110 text-zinc-950 font-black text-xs shadow cursor-pointer flex items-center gap-1.5 disabled:opacity-60"
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>{openingAllPacks ? 'Colando Todos...' : `Colar Todos (${pendingPacks.length})`}</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleSwitchScope('actors')}
+                        className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-black text-xs shadow cursor-pointer"
+                      >
+                        Abrir na Aba Atores
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <div className="text-xs text-zinc-400 flex items-center gap-2">
                     <Gift className="w-4 h-4 text-zinc-500 shrink-0" />
                     <span>
-                      Todo pacotinho lacrado (de atores, dubladores ou diretores!) aparece como pacote misterioso na aba{' '}
+                      Todo pacotinho lacrado (de atores, dubladores, diretores ou compositores!) aparece como pacote misterioso na aba{' '}
                       <strong className="text-amber-300">Atores, Casais &amp; Elencos</strong> para manter a surpresa ao abrir.
                     </span>
                   </div>
                 )
               ) : pendingPacks.length > 0 ? (
-                <div className="flex items-center gap-3 bg-gradient-to-r from-amber-500/20 to-yellow-500/10 border border-amber-400/60 rounded-2xl px-4 py-2.5 flex-1">
+                <div className="flex items-center gap-3 bg-gradient-to-r from-amber-500/20 to-yellow-500/10 border border-amber-400/60 rounded-2xl px-4 py-2.5 flex-1 flex-wrap">
                   <Gift className="w-5 h-5 text-amber-300 animate-bounce shrink-0" />
-                  <div className="text-xs">
+                  <div className="text-xs min-w-[200px] flex-1">
                     <strong className="text-amber-200 block">
                       Você tem {pendingPacks.length} pacotinho(s) misterioso(s) aguardando abertura!
                     </strong>
                     <span className="text-zinc-300">
-                      Abre 1 pacote misterioso por vez — rasgue para revelar se saiu ator, dublador, casal ou diretor e resgatar o XP!
+                      Abre 1 pacote misterioso por vez — ou cole todos os pendentes em lote para resgatar o XP na hora!
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => openSinglePackModal(pendingPacks[0])}
-                    className="ml-auto px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-black text-xs shadow cursor-pointer shrink-0"
-                  >
-                    Abrir Pacote!
-                  </button>
+                  <div className="flex items-center gap-2 ml-auto shrink-0 flex-wrap">
+                    {pendingPacks.length >= 2 && (
+                      <button
+                        type="button"
+                        disabled={openingAllPacks}
+                        onClick={handleOpenAllPendingPacks}
+                        className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-300 hover:brightness-110 text-zinc-950 font-black text-xs shadow cursor-pointer flex items-center gap-1.5 disabled:opacity-60"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>{openingAllPacks ? 'Colando Todos...' : `Colar Todos (${pendingPacks.length})`}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => openSinglePackModal(pendingPacks[0])}
+                      className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-black text-xs shadow cursor-pointer shrink-0"
+                    >
+                      Abrir Pacote!
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <div className="text-xs text-zinc-400 flex items-center gap-2">
@@ -2010,7 +2189,7 @@ function findStarSearchMatch(star, normalizedQuery) {
               )}
             </div>
 
-            {!isDirectorsPage && !isDubladoresPage && nextPackChoiceCount > 0 && pendingPacks.length > 0 && !activePackModal && (
+            {!isDirectorsPage && !isDubladoresPage && !isComposersPage && nextPackChoiceCount > 0 && pendingPacks.length > 0 && !activePackModal && (
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl bg-gradient-to-r from-emerald-950/80 via-zinc-900 to-amber-950/60 border border-emerald-400/50 px-4 py-2.5 shadow-lg">
                 <div className="flex items-center gap-2.5 text-xs">
                   <Sparkles className="w-4 h-4 text-emerald-300 shrink-0" />
@@ -2019,7 +2198,18 @@ function findStarSearchMatch(star, normalizedQuery) {
                     <strong className="text-amber-300">{pendingPacks.length} pacote(s)</strong> pendente(s). Quer abrir o próximo agora?
                   </span>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                  {pendingPacks.length >= 2 && (
+                    <button
+                      type="button"
+                      disabled={openingAllPacks}
+                      onClick={handleOpenAllPendingPacks}
+                      className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-300 hover:brightness-110 text-zinc-950 font-black text-xs flex items-center gap-1.5 shadow cursor-pointer disabled:opacity-60"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>{openingAllPacks ? 'Colando Todos...' : `Colar Todos (${pendingPacks.length})`}</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => openSinglePackModal(pendingPacks[0])}
@@ -2059,6 +2249,10 @@ function findStarSearchMatch(star, normalizedQuery) {
                   placeholder={
                     isDirectorsPage
                       ? 'Buscar diretor, roteirista ou filme famoso...'
+                      : isComposersPage
+                      ? 'Buscar compositor, trilha ou filme...'
+                      : isDubladoresPage
+                      ? 'Buscar dublador, voz ou animação...'
                       : 'Buscar ator, integrante de elenco/casal, dublador ou filme...'
                   }
                   className="w-full pl-9 pr-8 py-1.5 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-amber-500/60"
@@ -2083,14 +2277,26 @@ function findStarSearchMatch(star, normalizedQuery) {
                 <option value="progress">Ordenar: Maior %</option>
                 <option value="watched">Ordenar: Mais Filmes</option>
                 <option value="album">
-                  Ordenar: Nº (#001–#{String(stars.length || (isDirectorsPage ? 47 : isDubladoresPage ? 20 : 67)).padStart(3, '0')})
+                  Ordenar: Nº (#001–#{String(stars.length || (isDirectorsPage ? 47 : isDubladoresPage ? 33 : isComposersPage ? 31 : 67)).padStart(3, '0')})
                 </option>
                 <option value="az">Ordenar: A–Z</option>
               </select>
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
-              {!isDirectorsPage && !isDubladoresPage && (
+              {isDubladoresPage && (
+                <button
+                  type="button"
+                  disabled={dublagemSyncing}
+                  onClick={handleSyncDublagemApi}
+                  className="flex items-center gap-1.5 bg-cyan-500/12 hover:bg-cyan-500/22 border border-cyan-500/40 hover:border-cyan-400/70 text-cyan-300 hover:text-cyan-200 px-3 py-1.5 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
+                  title="Consulta dublagem.fandom.com/api.php para todos os dubladores brasileiros, atualizando filmes assistidos no catálogo, fotos e datas sem edição manual."
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${dublagemSyncing ? 'animate-spin' : ''}`} />
+                  <span>{dublagemSyncing ? 'Atualizando API...' : 'Atualizar Dados da API'}</span>
+                </button>
+              )}
+              {!isDirectorsPage && !isDubladoresPage && !isComposersPage && (
                 <button
                   type="button"
                   disabled={pendingPacks.length === 0}
@@ -2125,6 +2331,8 @@ function findStarSearchMatch(star, normalizedQuery) {
                     ? 'Ocultar Testes'
                     : isDirectorsPage
                     ? 'Lab Diretores'
+                    : isComposersPage
+                    ? 'Lab Compositores'
                     : 'Lab de Testes'}
                 </span>
               </button>
@@ -2138,6 +2346,80 @@ function findStarSearchMatch(star, normalizedQuery) {
               </button>
             </div>
           </div>
+
+          {isDubladoresPage && lastDublagemSyncReport && (
+            <div className="mt-2.5 pt-2.5 border-t border-cyan-500/30 bg-cyan-950/20 rounded-xl p-3">
+              <div className="flex items-start justify-between gap-2 flex-wrap">
+                <div>
+                  <p className="text-xs font-black text-cyan-300">
+                    🎙️ Relatório da Última Sincronização (dublagem.fandom.com API)
+                  </p>
+                  <p className="text-[11px] text-zinc-300 mt-0.5">
+                    {lastDublagemSyncReport.processed} dubladores BR verificados •{' '}
+                    <span className="text-emerald-400 font-bold">{lastDublagemSyncReport.updatedCount} atualizados</span> •{' '}
+                    <span className="text-zinc-400">{lastDublagemSyncReport.unchangedCount} sem alteração</span> •{' '}
+                    <span className="text-amber-300 font-bold">{lastDublagemSyncReport.totalNewFilmsLinked || 0} novo(s) filme(s) vinculado(s)</span>
+                    {lastDublagemSyncReport.createdPacksCount > 0 && (
+                      <span className="text-amber-200 font-bold"> • {lastDublagemSyncReport.createdPacksCount} pacote(s) gerado(s)</span>
+                    )}
+                    {lastDublagemSyncReport.errorCount > 0 && (
+                      <span className="text-rose-400 font-bold"> • {lastDublagemSyncReport.errorCount} falha(s)</span>
+                    )}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setLastDublagemSyncReport(null)}
+                  className="text-zinc-400 hover:text-white p-1 rounded-lg hover:bg-zinc-800/70 transition-colors cursor-pointer"
+                  title="Fechar resumo"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              {Array.isArray(lastDublagemSyncReport.updatedDubladores) &&
+              lastDublagemSyncReport.updatedDubladores.length > 0 ? (
+                <div className="mt-2 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2 max-h-56 overflow-y-auto pr-1">
+                  {lastDublagemSyncReport.updatedDubladores.map((item) => (
+                    <div
+                      key={item.starId}
+                      className="rounded-lg bg-zinc-900/85 border border-zinc-800 p-2 flex flex-col gap-1"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-black text-amber-300 truncate">{item.name}</span>
+                        <span className="text-[10px] font-mono font-bold text-emerald-300 shrink-0">
+                          {item.beforeCount}/{item.ceiling} ({item.beforePct}%) → {item.afterCount}/{item.ceiling} ({item.afterPct}%)
+                        </span>
+                      </div>
+                      {item.photoAdded && (
+                        <span className="text-[10px] font-semibold text-cyan-300">📸 Foto adicionada da Fandom</span>
+                      )}
+                      {Array.isArray(item.addedFilms) && item.addedFilms.length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          {item.addedFilms.slice(0, 4).map((f, idx) => (
+                            <span
+                              key={`${item.starId}_r_${idx}`}
+                              className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] text-emerald-200 truncate max-w-[190px]"
+                            >
+                              + {f.title}{f.releaseYear ? ` (${f.releaseYear})` : ''}
+                            </span>
+                          ))}
+                          {item.addedFilms.length > 4 && (
+                            <span className="text-[10px] text-zinc-400 font-mono">
+                              +{item.addedFilms.length - 4} mais
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-1.5 text-[11px] text-zinc-400">
+                  Nenhuma diferença detectada em relação ao último estado salvo ({lastDublagemSyncReport.totalWorksIndexed || 0} obras consultadas na API).
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Linha 2: Categorias (Alamedas/Escopos) + Universos Inline (sem duplicata) */}
           <div className="pt-2.5 border-t border-zinc-800/75 flex flex-col gap-2">
@@ -2205,7 +2487,7 @@ function findStarSearchMatch(star, normalizedQuery) {
               )}
             </div>
 
-            {!isDirectorsPage && !isDubladoresPage && (
+            {!isDirectorsPage && !isDubladoresPage && !isComposersPage && (
               <div className="flex items-center gap-1.5 flex-wrap">
                 <span className="text-[10px] font-black uppercase tracking-wider text-zinc-500 mr-1">
                   Universos:
@@ -2518,6 +2800,8 @@ function findStarSearchMatch(star, normalizedQuery) {
                 <span>
                   {isDirectorsPage
                     ? 'Laboratório de Diretores: Marca Registrada (75%), 10 Auras (★) & Mesa Secreta (90%+)'
+                    : isComposersPage
+                    ? 'Laboratório da Orquestra: Spotify (30%), Assinatura (45%), Equalizador (60%), Partitura (75%) & 10 Auras'
                     : 'Laboratório de Marcos, 10 Auras (★), 5 Skins & Linha do Tempo'}
                 </span>
               </h2>
@@ -2585,7 +2869,7 @@ function findStarSearchMatch(star, normalizedQuery) {
                 </span>
               </span>
               <span className="text-[10px] font-mono text-zinc-400">
-                Usa {isDirectorsPage ? 'o cineasta' : isDubladoresPage ? 'o dublador' : 'o artista'} selecionado acima
+                Usa {isDirectorsPage ? 'o cineasta' : isDubladoresPage ? 'o dublador' : isComposersPage ? 'o compositor' : 'o artista'} selecionado acima
               </span>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-1.5">
@@ -2625,11 +2909,17 @@ function findStarSearchMatch(star, normalizedQuery) {
                         { key: 'dir_60', label: '🎯 Notif. 60% Take 3 (+65 XP)' },
                         { key: 'dir_90', label: '🌟 Notif. 90% Take 5 (+125 XP)' },
                       ]
-                  : [
-                      { key: 'lock_15', label: '🎟️ Notif. 15% (+20 XP)' },
-                      { key: 'lock_75', label: '🎞️ Notif. 75% Timeline (+75 XP)' },
-                      { key: 'lock_90', label: '💎 Notif. 90% Assinada (+105 XP)' },
-                    ]
+                    : isComposersPage
+                    ? [
+                        { key: 'lock_15', label: '🎼 Notif. 15% Prelúdio (+20 XP)' },
+                        { key: 'lock_60', label: '🎚️ Notif. 60% Equalizador (+55 XP)' },
+                        { key: 'lock_90', label: '💎 Notif. 90% Orquestra (+105 XP)' },
+                      ]
+                    : [
+                        { key: 'lock_15', label: '🎟️ Notif. 15% (+20 XP)' },
+                        { key: 'lock_75', label: '🎞️ Notif. 75% Timeline (+75 XP)' },
+                        { key: 'lock_90', label: '💎 Notif. 90% Assinada (+105 XP)' },
+                      ]
                 ).map((btn) => {
                   const preset = activeLabPackPresets.find((p) => p.key === btn.key);
                   if (!preset) return null;
@@ -2973,6 +3263,8 @@ function findStarSearchMatch(star, normalizedQuery) {
                       ? testStarSimulated.isNewEraVisionary
                         ? '🌟 Estrela em Ascensão (40% Rank X • 80% Rank X+ • 100% Rank X++ Show de Cartazes & Auras)'
                         : '🌟 Testes dos Takes 3–5 (60% DNA • 80% Gala • 90% Show de Cartazes & 10 Auras)'
+                      : isComposersPage
+                      ? '🎼 Testes da Orquestra 75%+ / 90%+ (10 Auras por ★, Capa do LP & Partitura das Eras)'
                       : '💎 Testes de 75%+ / 90%+ (10 Auras por ★, Obra-Prima & Linha do Tempo)'}
                   </span>
                   <div className="flex items-center gap-1.5 flex-wrap">
@@ -3076,12 +3368,15 @@ function findStarSearchMatch(star, normalizedQuery) {
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
-                  {/* Obra-Prima Favorita (Diretores 80%+ / Atores 90%+) */}
+                  {/* Obra-Prima Favorita (Composers 75%+ / Diretores 80%+ / Atores 90%+) */}
                   <div className="sm:col-span-8">
                     <select
                       disabled={
                         !(isDirectorsPage
                           ? testStarSimulated.unlocks?.galaUnlocked ||
+                            testStarSimulated.unlocks?.immortalUnlocked
+                          : isComposersPage
+                          ? testStarSimulated.unlocks?.timelineUnlocked ||
                             testStarSimulated.unlocks?.immortalUnlocked
                           : testStarSimulated.unlocks?.immortalUnlocked) ||
                         !testStarSimulated.watchedFilms?.length
@@ -3095,16 +3390,24 @@ function findStarSearchMatch(star, normalizedQuery) {
                         )
                       }
                       className="w-full px-2.5 py-2 rounded-xl bg-zinc-950 border border-zinc-700 text-xs font-bold text-zinc-100 disabled:opacity-45 focus:outline-none focus:border-amber-400 cursor-pointer"
-                      title={`Obra-Prima fixada na figurinha (${isDirectorsPage ? '80%+' : '90%+'})`}
+                      title={
+                        isComposersPage
+                          ? 'Capa do Vinil LP fixada na figurinha (75%+)'
+                          : `Obra-Prima fixada na figurinha (${isDirectorsPage ? '80%+' : '90%+'})`
+                      }
                     >
                       {(testStarSimulated.watchedFilms || []).map((f) => (
                         <option key={f.movieId} value={f.movieId}>
-                          🏆 {f.title} {typeof f.userRating === 'number' ? `(★${f.userRating.toFixed(1)})` : ''}
+                          {isComposersPage ? '💿' : '🏆'} {f.title} {typeof f.userRating === 'number' ? `(★${f.userRating.toFixed(1)})` : ''}
                         </option>
                       ))}
                       {(!testStarSimulated.watchedFilms ||
                         testStarSimulated.watchedFilms.length === 0) && (
-                        <option value="">Obra-Prima (simule ≥{isDirectorsPage ? '80%' : '90%'})</option>
+                        <option value="">
+                          {isComposersPage
+                            ? 'Capa do Vinil LP (simule ≥75%)'
+                            : `Obra-Prima (simule ≥${isDirectorsPage ? '80%' : '90%'})`}
+                        </option>
                       )}
                     </select>
                   </div>
@@ -3271,29 +3574,33 @@ function findStarSearchMatch(star, normalizedQuery) {
           <Layers className="w-3.5 h-3.5" /> Acabamentos Oficiais:
         </span>
         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-700 text-[11px] font-bold text-zinc-300">
-          🔒 <span className="font-mono text-zinc-400">0%–{isDirectorsPage ? '19' : '14'}%</span> Bloqueada
+          🔒 <span className="font-mono text-zinc-400">0%–{isDirectorsPage ? '19' : '14'}%</span>{' '}
+          {isComposersPage ? 'Silêncio • Partitura Fechada' : 'Bloqueada'}
         </span>
-        {(isDirectorsPage
-          ? ['bronze', 'silver', 'gold', 'mythic', 'diamond']
-          : ['bronze', 'silver', 'epic', 'gold', 'mythic', 'diamond']
-        ).map((k) => {
-          const t = isDirectorsPage
-            ? getThemeForTier(k, true)
-            : STICKER_TIER_THEMES[k] || DIRECTOR_TIER_THEMES[k];
-          return (
-            <span
-              key={k}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-900 border text-[11px] font-bold"
-              style={{ borderColor: `${t.accentHex}55`, color: '#e4e4e7' }}
-            >
-              <span>{t.icon}</span>
-              <span className="font-mono" style={{ color: t.accentHex }}>
-                {t.pctHint}
-              </span>
-              <span>{t.label}</span>
+        {(isComposersPage
+          ? COMPOSER_FOOTER_MILESTONES
+          : (isDirectorsPage
+              ? ['bronze', 'silver', 'gold', 'mythic', 'diamond']
+              : ['bronze', 'silver', 'epic', 'gold', 'mythic', 'diamond']
+            ).map((k) => {
+              const t = isDirectorsPage
+                ? getThemeForTier(k, true)
+                : STICKER_TIER_THEMES[k] || DIRECTOR_TIER_THEMES[k];
+              return { key: k, ...t };
+            })
+        ).map((t) => (
+          <span
+            key={t.key}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-900 border text-[11px] font-bold"
+            style={{ borderColor: `${t.accentHex}55`, color: '#e4e4e7' }}
+          >
+            <span>{t.icon}</span>
+            <span className="font-mono" style={{ color: t.accentHex }}>
+              {t.pctHint}
             </span>
-          );
-        })}
+            <span>{t.label}</span>
+          </span>
+        ))}
         {isDirectorsPage && (
           <span
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-900 border text-[11px] font-bold"

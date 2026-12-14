@@ -77,6 +77,7 @@ export async function getRetrospectiveMetaForYear(rawYear: number): Promise<any>
     ledgerRes,
     bazaarRowRes,
     existingSnapshot,
+    obsRewardsRes,
   ] = await Promise.all([
     buildWorldChallengePayload(),
     query(`
@@ -148,6 +149,11 @@ export async function getRetrospectiveMetaForYear(rawYear: number): Promise<any>
        WHERE id = 1`
     ).catch(() => ({ rows: [] as any[] })),
     readRetrospectiveSnapshot(targetYear).catch(() => null),
+    query(
+      `SELECT event_kind, galaxy_number, xp_awarded, gold_awarded, created_at
+       FROM observatory_reward_events
+       WHERE COALESCE(is_lab, FALSE) = FALSE`
+    ).catch(() => ({ rows: [] as any[] })),
   ]);
 
   const xpSnapshot = await getQuickXpSnapshot({ worldData });
@@ -752,12 +758,22 @@ export async function getRetrospectiveMetaForYear(rawYear: number): Promise<any>
   }
   newYears.sort((a, b) => a.year - b.year);
 
-  // 9. Extrato de Ouro Extra (Caixas Misteriosas, Cartas Especiais & Gastos)
+  // 9. Extrato de Ouro Extra (Caixas Misteriosas, Observatório, Cartas Especiais & Gastos)
   let mysteryBoxGoldYear = 0;
+  let observatoryGoldYear = 0;
+  let observatoryXpYear = 0;
+  let observatoryCountYear = 0;
   let specialCardsGoldYear = 0;
   let spentShopGoldYear = 0;
   let earliestLedgerLootboxDate: number | null = null;
   const recentGoldEvents: any[] = [];
+
+  for (const oe of obsRewardsRes.rows || []) {
+    if (!isInTargetYear(oe.created_at, targetYear)) continue;
+    observatoryCountYear += 1;
+    observatoryXpYear += Math.max(0, Number(oe.xp_awarded || 0));
+    observatoryGoldYear += Math.max(0, Number(oe.gold_awarded || 0));
+  }
 
   for (const le of ledgerRes.rows || []) {
     const amt = Math.max(0, Number(le.amount || 0));
@@ -771,6 +787,8 @@ export async function getRetrospectiveMetaForYear(rawYear: number): Promise<any>
       if (Number.isFinite(t) && (earliestLedgerLootboxDate === null || t < earliestLedgerLootboxDate)) {
         earliestLedgerLootboxDate = t;
       }
+    } else if (src === 'observatory') {
+      // Ouro do Observatório já vem contabilizado com precisão em observatory_reward_events
     } else {
       specialCardsGoldYear += amt;
     }
@@ -810,6 +828,7 @@ export async function getRetrospectiveMetaForYear(rawYear: number): Promise<any>
     cardsXpYear +
     chimerasXpYear +
     bingosXpYear +
+    observatoryXpYear +
     trophiesXpYear +
     uniXpYear +
     newCountriesXpYear +
@@ -821,6 +840,7 @@ export async function getRetrospectiveMetaForYear(rawYear: number): Promise<any>
     cardsGoldYear +
     chimerasGoldYear +
     bingosGoldYear +
+    observatoryGoldYear +
     mysteryBoxGoldYear +
     specialCardsGoldYear;
 
@@ -870,7 +890,8 @@ export async function getRetrospectiveMetaForYear(rawYear: number): Promise<any>
         { key: 'cards', label: 'Cartas Secretas', icon: '🃏', xp: cardsXpYear, count: cardsCompletedCount },
         { key: 'chimeras', label: 'Quimeras', icon: '🧬', xp: chimerasXpYear, count: chimerasClaimedCount },
         { key: 'bingos', label: 'Bingos', icon: '🎲', xp: bingosXpYear, count: bingosCompletedCount },
-        { key: 'universes', label: 'Universos', icon: '🌌', xp: uniXpYear, count: uniCheckpointsCount + uniCompletionsCount },
+        { key: 'observatory', label: 'Observatório Astral', icon: '🔭', xp: observatoryXpYear, count: observatoryCountYear },
+        { key: 'universes', label: 'Universos (Legado)', icon: '🌌', xp: uniXpYear, count: uniCheckpointsCount + uniCompletionsCount },
         { key: 'countries', label: 'Países Inéditos', icon: '🌍', xp: newCountriesXpYear, count: newCountries.length },
         { key: 'years', label: 'Anos Inéditos', icon: '⏳', xp: newYearsXpYear, count: newYears.length },
         { key: 'walkOfFame', label: 'Figurinhas (Pacotes)', icon: '🌟', xp: walkEstimatedXpYear, count: walkPacksYear.length },
@@ -886,6 +907,7 @@ export async function getRetrospectiveMetaForYear(rawYear: number): Promise<any>
         cardsGold: cardsGoldYear,
         chimerasGold: chimerasGoldYear,
         bingosGold: bingosGoldYear,
+        observatoryGold: observatoryGoldYear,
         mysteryBoxGold: mysteryBoxGoldYear,
         specialCardsGold: specialCardsGoldYear,
       },

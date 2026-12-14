@@ -2261,3 +2261,162 @@ export function playMysteryPointerLockSound(rarity = 'common') {
   });
   return true;
 }
+
+export function playObservatoryExplosionSound() {
+  if (typeof window === 'undefined' || isAudioMuted()) return false;
+  // Acúmulo gravitacional + explosão astral + cintilação de estrelas nascendo no céu
+  playSynthTimelineTone({
+    frequency: 110,
+    endFrequency: 240,
+    duration: 0.45,
+    gainPeak: 0.08,
+    type: 'sine',
+    delay: 0,
+  });
+  playFilteredNoiseBurst({
+    duration: 0.38,
+    gainPeak: 0.11,
+    filterType: 'bandpass',
+    startFreq: 950,
+    endFreq: 260,
+    delay: 0.36,
+  });
+  playSynthTimelineTone({
+    frequency: 165,
+    endFrequency: 55,
+    duration: 0.52,
+    gainPeak: 0.13,
+    type: 'triangle',
+    delay: 0.38,
+  });
+  [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98].forEach((freq, idx) => {
+    playSynthTimelineTone({
+      frequency: freq,
+      endFrequency: freq * 1.03,
+      duration: 0.3,
+      gainPeak: 0.065,
+      type: 'sine',
+      delay: 0.46 + idx * 0.09,
+    });
+  });
+  return true;
+}
+
+export function playObservatoryStarIgniteSound(isConstellationComplete = false) {
+  if (typeof window === 'undefined' || isAudioMuted()) return false;
+  const notes = isConstellationComplete
+    ? [523.25, 659.25, 783.99, 1046.5, 1318.51]
+    : [659.25, 987.77, 1318.51];
+  notes.forEach((freq, idx) => {
+    playSynthTimelineTone({
+      frequency: freq,
+      endFrequency: freq * 1.02,
+      duration: isConstellationComplete ? 0.38 : 0.24,
+      gainPeak: isConstellationComplete ? 0.09 : 0.075,
+      type: idx % 2 === 0 ? 'sine' : 'triangle',
+      delay: idx * 0.065,
+    });
+  });
+  return true;
+}
+
+export function playObservatoryGalaxyOpenSound() {
+  if (typeof window === 'undefined' || isAudioMuted()) return false;
+  playSynthTimelineTone({
+    frequency: 110,
+    endFrequency: 329.63,
+    duration: 0.72,
+    gainPeak: 0.1,
+    type: 'sine',
+    delay: 0,
+  });
+  [392.0, 493.88, 587.33, 783.99, 987.77, 1174.66, 1567.98].forEach((freq, idx) => {
+    playSynthTimelineTone({
+      frequency: freq,
+      endFrequency: freq * 1.04,
+      duration: 0.42,
+      gainPeak: 0.075,
+      type: idx % 2 === 0 ? 'triangle' : 'sine',
+      delay: 0.14 + idx * 0.07,
+    });
+  });
+  return true;
+}
+
+export function playObservatoryConstellationCompleteSound() {
+  if (typeof window === 'undefined' || isAudioMuted()) return false;
+  [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98, 2093.0].forEach((freq, idx) => {
+    playSynthTimelineTone({
+      frequency: freq,
+      endFrequency: freq * 1.02,
+      duration: idx >= 5 ? 0.58 : 0.38,
+      gainPeak: idx >= 5 ? 0.085 : 0.07,
+      type: idx % 2 === 0 ? 'sine' : 'triangle',
+      delay: idx * 0.065,
+    });
+  });
+  playFilteredNoiseBurst({
+    duration: 0.34,
+    gainPeak: 0.055,
+    filterType: 'bandpass',
+    startFreq: 1800,
+    endFreq: 4200,
+    delay: 0.25,
+  });
+  return true;
+}
+
+const COMPOSER_TIER_MOTIFS = {
+  bronze: [261.63, 329.63, 392.0], // C major warm triad
+  silver: [293.66, 329.63, 440.0, 587.33], // D sus2 luminous chime
+  epic: [220.0, 261.63, 329.63, 440.0, 523.25], // A minor-major atmospheric motif
+  gold: [196.0, 293.66, 392.0, 493.88, 587.33], // G sweeping brass-like spread
+  mythic: [146.83, 220.0, 293.66, 440.0, 659.25, 880.0], // D organ fifths shimmer
+  diamond: [130.81, 196.0, 261.63, 392.0, 523.25, 659.25, 783.99, 1046.5], // Low organ pedal + cosmic arpeggio
+};
+
+/**
+ * Efeito sonoro 100% livre de direitos autorais para Compositores (agulha no vinil + acorde harmônico sintético).
+ */
+export function playComposerVinylPreview(tierKey = 'bronze') {
+  if (typeof window === 'undefined' || isAudioMuted()) return false;
+  // Som sutil de agulha pousando no sulco do vinil (Web Audio burst)
+  playFilteredNoiseBurst({
+    duration: 0.14,
+    gainPeak: 0.032,
+    filterType: 'highpass',
+    startFreq: 2400,
+    endFreq: 1200,
+    delay: 0,
+  });
+  playFilteredNoiseBurst({
+    duration: 0.22,
+    gainPeak: 0.018,
+    filterType: 'bandpass',
+    startFreq: 1600,
+    endFreq: 950,
+    delay: 0.12,
+  });
+
+  const notes = COMPOSER_TIER_MOTIFS[tierKey] || COMPOSER_TIER_MOTIFS.bronze;
+  // Grave sutil tipo órgão de tubos na base
+  playSynthTimelineTone({
+    frequency: notes[0] * 0.5,
+    endFrequency: notes[0] * 0.505,
+    duration: 0.95,
+    gainPeak: 0.075,
+    type: 'sine',
+    delay: 0.08,
+  });
+  notes.forEach((freq, idx) => {
+    playSynthTimelineTone({
+      frequency: freq,
+      endFrequency: freq * 1.006,
+      duration: idx === notes.length - 1 ? 0.72 : 0.42,
+      gainPeak: 0.068,
+      type: idx % 2 === 0 ? 'triangle' : 'sine',
+      delay: 0.12 + idx * 0.11,
+    });
+  });
+  return true;
+}

@@ -87,9 +87,9 @@ export default function UniverseCodexPage({
   };
 
   const summary = data?.summary || {
-    totalSagas: 91,
+    totalSagas: 108,
     completedSagas: 0,
-    totalMegaSagas: 14,
+    totalMegaSagas: 16,
     completedMegaSagas: 0,
     unlockedCheckpoints: 0,
     totalCheckpoints: 0,
@@ -259,9 +259,6 @@ export default function UniverseCodexPage({
             </span>
             <span className="px-2.5 py-1 rounded-xl bg-fuchsia-500/15 border border-fuchsia-400/40 text-fuchsia-200 font-bold">
               💎 {summary.completedMegaSagas}/{summary.totalMegaSagas} Míticas
-            </span>
-            <span className="px-2.5 py-1 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-emerald-200 font-bold">
-              ⚡ +{Number(summary.totalUniverseXp || 0).toLocaleString('pt-BR')} XP Total
             </span>
           </div>
 

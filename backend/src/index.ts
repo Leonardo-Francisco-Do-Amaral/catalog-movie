@@ -23,6 +23,8 @@ import {
 } from './services/spreadsheetImporter';
 import {
   buildWorldChallengePayload,
+  getCachedWorldChallengePayload,
+  invalidateWorldChallengeCache,
   setManualCountryPick,
   setMovieCulturalOrigin,
   setCountryWishlistTarget,
@@ -68,9 +70,11 @@ import {
   stickWalkOfFameStarsBatch,
   unstickWalkOfFameStar,
   openWalkOfFamePack,
+  openAllWalkOfFamePacks,
   updateWalkOfFamePreferences,
   saveWalkOfFameCustomSkin,
   invalidateWalkOfFameCache,
+  syncBrazilianDubladoresFromFandom,
 } from './services/walkOfFameService';
 import {
   ensureSecretDrawTables,
@@ -128,6 +132,26 @@ import {
   activateBingoBazaarPower,
 } from './services/bingoService';
 import {
+  ensureObservatoryTables,
+  getObservatoryStatus,
+  generateSkyConstellation,
+  openNextGalaxy,
+  harvestObservatoryStar,
+  harvestAllReadyStars,
+  useConstellationPower,
+  labAddObservatoryToken,
+  rerollWholeConstellation,
+  swapConstellationStarFromUniverse,
+  labMarkStarReady,
+  grantObservatoryAstralChartOnMovieSave,
+  simulateLightStar,
+  labIlluminateConstellation,
+  labPreparePortalForGalaxy,
+  deleteSkyConstellation,
+  clearObservatorySky,
+  syncObservatoryAgainstCatalog,
+} from './services/observatoryService';
+import {
   getClassPowerWalletStatus,
   labGrantClassPowerCharge,
 } from './services/classPowersService';
@@ -141,6 +165,7 @@ import {
   updateGuildBazaarSettings,
   labResetGuildBazaar,
 } from './services/guildBazaarService';
+import { getStudioShowcase } from './services/studioBoulevardService';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
@@ -879,15 +904,21 @@ async function evaluatePostMovieSaveEvents(params: {
 
   if (codexRes) {
     universeEvents = {
-      checkpoints: codexRes.newlyHitCheckpoints.map((cp) =>
-        isGhost ? { ...cp, isGhost: true } : cp
-      ),
-      completedSagas: codexRes.newlyCompletedSagas.map((s) =>
-        isGhost ? { ...s, isGhost: true } : s
-      ),
-      completedMegaSagas: codexRes.newlyCompletedMegaSagas.map((ms) =>
-        isGhost ? { ...ms, isGhost: true } : ms
-      ),
+      checkpoints: codexRes.newlyHitCheckpoints.map((cp) => ({
+        ...cp,
+        xp: 0,
+        ...(isGhost ? { isGhost: true } : {}),
+      })),
+      completedSagas: codexRes.newlyCompletedSagas.map((s) => ({
+        ...s,
+        xp: 0,
+        ...(isGhost ? { isGhost: true } : {}),
+      })),
+      completedMegaSagas: codexRes.newlyCompletedMegaSagas.map((ms) => ({
+        ...ms,
+        xp: 0,
+        ...(isGhost ? { isGhost: true } : {}),
+      })),
     };
   }
 
@@ -1168,6 +1199,7 @@ app.post('/api/movies/add', upload.single('poster_file'), async (req: Request, r
 
     await dbClient.query('COMMIT');
     invalidateWalkOfFameCache();
+    invalidateWorldChallengeCache();
     const secretDrawCompleted = await checkAndCompleteActiveDrawOnMovieSave({
       movieId,
       tmdbId: effectiveTmdbId,
@@ -1195,6 +1227,19 @@ app.post('/api/movies/add', upload.single('poster_file'), async (req: Request, r
       console.warn('[Chimera] Erro ao verificar match de Quimera ativa:', chErr?.message);
       return [];
     });
+    const [observatorySync, astralWalletAfterMovie] = await Promise.all([
+      syncObservatoryAgainstCatalog().catch((obsErr: any) => {
+        console.warn('[Observatory] Erro ao sincronizar céu estrelado pós-cadastro:', obsErr?.message);
+        return { newlyLitStars: [], newlyIlluminatedConstellations: [] };
+      }),
+      grantObservatoryAstralChartOnMovieSave(1).catch(() => null),
+    ]);
+    const observatoryMatched = {
+      newlyLitStars: observatorySync.newlyLitStars,
+      newlyIlluminatedConstellations: observatorySync.newlyIlluminatedConstellations,
+      astralChartGranted: Boolean(astralWalletAfterMovie),
+      astralChartsRemaining: astralWalletAfterMovie?.astralChartsRemaining ?? null,
+    };
     // O filme já foi COMMITado: falhas na avaliação de eventos NUNCA devem virar 500 ("erro ao cadastrar").
     const savedEvents = await evaluatePostMovieSaveEvents({
       prevXp,
@@ -1223,7 +1268,15 @@ app.post('/api/movies/add', upload.single('poster_file'), async (req: Request, r
         xpGain: computeXpGainEvent(prevXp, fallbackXp),
       };
     });
-    return res.json({ success: true, isGhost: false, movieId, secretDrawCompleted, chimeraMatched, ...savedEvents });
+    return res.json({
+      success: true,
+      isGhost: false,
+      movieId,
+      secretDrawCompleted,
+      chimeraMatched,
+      observatoryMatched,
+      ...savedEvents,
+    });
   } catch (err: any) {
     await dbClient.query('ROLLBACK');
     cleanupGhostUpload();
@@ -1438,6 +1491,7 @@ app.put('/api/movies/edit/:id', upload.single('poster_file'), async (req: Reques
 
     await dbClient.query('COMMIT');
     invalidateWalkOfFameCache();
+    invalidateWorldChallengeCache();
     const chimeraMatched = await checkChimeraMatchOnMovieSave({
       movieId: activeMovieId,
       title: String(title || ''),
@@ -1454,6 +1508,15 @@ app.put('/api/movies/edit/:id', upload.single('poster_file'), async (req: Reques
       console.warn('[Chimera] Erro ao verificar match de Quimera na edição:', chErr?.message);
       return [];
     });
+    const observatoryMatched = await syncObservatoryAgainstCatalog()
+      .then((r) => ({
+        newlyLitStars: r.newlyLitStars,
+        newlyIlluminatedConstellations: r.newlyIlluminatedConstellations,
+      }))
+      .catch((obsErr: any) => {
+        console.warn('[Observatory] Erro ao sincronizar céu estrelado na edição:', obsErr?.message);
+        return { newlyLitStars: [], newlyIlluminatedConstellations: [] };
+      });
     const savedEvents = await evaluatePostMovieSaveEvents({
       prevXp,
       prevWorld,
@@ -1469,7 +1532,7 @@ app.put('/api/movies/edit/:id', upload.single('poster_file'), async (req: Reques
         tags: parsedTags,
       }),
     });
-    return res.json({ success: true, chimeraMatched, ...savedEvents });
+    return res.json({ success: true, chimeraMatched, observatoryMatched, ...savedEvents });
   } catch (err: any) {
     await dbClient.query('ROLLBACK');
     console.error('[Express] Erro ao editar filme:', err.message);
@@ -1496,11 +1559,12 @@ app.delete('/api/movies/:id', async (req: Request, res: Response) => {
     
     await dbClient.query('COMMIT');
     invalidateWalkOfFameCache();
+    invalidateWorldChallengeCache();
     console.log(`[Express] Filme com ID ${movieId} foi deletado permanentemente.`);
-    // Reavalia Códice dos Universos e troféus após deletar filme
+    // Reavalia Códice dos Universos, troféus e Observatório Astral após deletar filme
     evaluateAndBuildUniverseCodex({ persist: true })
-      .then(() => evaluateTrophies({ markNew: false }))
-      .catch((e) => console.error('[Trophies/Universes] Erro na auto-avaliação pós-delete:', e.message));
+      .then(() => Promise.all([evaluateTrophies({ markNew: false }), syncObservatoryAgainstCatalog()]))
+      .catch((e) => console.error('[Trophies/Universes/Observatory] Erro na auto-avaliação pós-delete:', e.message));
     return res.json({ success: true, message: 'Filme excluído com sucesso.' });
   } catch (err: any) {
     await dbClient.query('ROLLBACK');
@@ -1716,6 +1780,23 @@ app.get('/api/studios/active', async (req: Request, res: Response) => {
     return res.json({ success: true, data: result.rows });
   } catch (err: any) {
     console.error('[Express] Erro ao buscar estúdios ativos:', err.message);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Rota: Boulevard dos Estúdios — vitrines "Em Breve" (filmes ainda não assistidos de uma produtora)
+app.get('/api/studio-boulevard/showcase', async (req: Request, res: Response) => {
+  try {
+    const companyIds = String(req.query.companyIds || '')
+      .split(',')
+      .map((v) => Number(v.trim()))
+      .filter((n) => Number.isFinite(n) && n > 0);
+    const match = String(req.query.match || '').slice(0, 80);
+    const limit = Number(req.query.limit) || 10;
+    const data = await getStudioShowcase({ companyIds, match, limit });
+    return res.json({ success: true, data });
+  } catch (err: any) {
+    console.error('[Express] Erro ao montar vitrines do Boulevard dos Estúdios:', err.message);
     return res.status(500).json({ success: false, error: err.message });
   }
 });
@@ -2115,6 +2196,16 @@ app.post('/api/walk-of-fame/refresh', async (_req: Request, res: Response) => {
   }
 });
 
+app.post('/api/walk-of-fame/dubladores/refresh-api', async (_req: Request, res: Response) => {
+  try {
+    const result = await syncBrazilianDubladoresFromFandom();
+    return res.json({ success: true, data: result.report, payload: result.payload });
+  } catch (err: any) {
+    console.error('[WalkOfFame] Erro ao sincronizar dubladores via API Fandom:', err.message);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 app.get('/api/walk-of-fame/packs', async (_req: Request, res: Response) => {
   try {
     const data = await getWalkOfFamePendingPacksSummary();
@@ -2137,12 +2228,42 @@ app.post('/api/walk-of-fame/check-movie', async (req: Request, res: Response) =>
   }
 });
 
+async function executeWalkOfFameMutationWithXpAndBingo<T extends Record<string, any>>(
+  mutateFn: () => Promise<T>,
+  allowedStarIds?: Set<string>
+) {
+  const worldData = await getCachedWorldChallengePayload().catch(() => undefined);
+  const prevXp = await getQuickXpSnapshot({ worldData });
+  const data = await mutateFn();
+  const xpStatus = await getQuickXpSnapshot({ worldData });
+  await syncBingoWithWalkOfFameMutation(data, prevXp, xpStatus, allowedStarIds);
+  const rawGain = computeXpGainEvent(prevXp, xpStatus);
+  const xpGain =
+    rawGain && (rawGain.gainedXp > 0 || (rawGain.statGains && rawGain.statGains.length > 0))
+      ? rawGain
+      : null;
+  return { ...data, xpStatus, xpGain };
+}
+
+app.post('/api/walk-of-fame/packs/open-all', async (req: Request, res: Response) => {
+  try {
+    const compact = req.body?.compact !== false;
+    const result = await executeWalkOfFameMutationWithXpAndBingo(() =>
+      openAllWalkOfFamePacks({ compact })
+    );
+    return res.json({ success: true, data: result });
+  } catch (err: any) {
+    console.error('[WalkOfFame] Erro ao abrir e colar todos os pacotinhos:', err.message);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 app.post('/api/walk-of-fame/packs/:packId/open', async (req: Request, res: Response) => {
   try {
     const packId = Number(req.params.packId);
     const stickImmediately = req.body?.stickImmediately !== false;
     const compact = req.body?.compact === true || req.query.compact === 'true';
-    const worldData = await buildWorldChallengePayload().catch(() => undefined);
+    const worldData = await getCachedWorldChallengePayload().catch(() => undefined);
     const prevXp = await getQuickXpSnapshot({ worldData });
     const data = await openWalkOfFamePack(packId, stickImmediately, { compact });
     const xpStatus = await getQuickXpSnapshot({ worldData });
@@ -2159,17 +2280,11 @@ app.post('/api/walk-of-fame/stickers/stick-batch', async (req: Request, res: Res
   try {
     const starIds = Array.isArray(req.body?.starIds) ? req.body.starIds.map(String) : [];
     const compact = req.body?.compact === true || req.query.compact === 'true';
-    const worldData = await buildWorldChallengePayload().catch(() => undefined);
-    const prevXp = await getQuickXpSnapshot({ worldData });
-    const data = await stickWalkOfFameStarsBatch(starIds, { compact });
-    const xpStatus = await getQuickXpSnapshot({ worldData });
-    await syncBingoWithWalkOfFameMutation(data, prevXp, xpStatus, new Set(starIds));
-    const rawGain = computeXpGainEvent(prevXp, xpStatus);
-    const xpGain =
-      rawGain && (rawGain.gainedXp > 0 || (rawGain.statGains && rawGain.statGains.length > 0))
-        ? rawGain
-        : null;
-    return res.json({ success: true, data: { ...data, xpStatus, xpGain } });
+    const result = await executeWalkOfFameMutationWithXpAndBingo(
+      () => stickWalkOfFameStarsBatch(starIds, { compact }),
+      new Set(starIds)
+    );
+    return res.json({ success: true, data: result });
   } catch (err: any) {
     console.error('[WalkOfFame] Erro ao colar figurinhas em lote:', err.message);
     return res.status(500).json({ success: false, error: err.message });
@@ -2180,17 +2295,11 @@ app.post('/api/walk-of-fame/stickers/:starId/stick', async (req: Request, res: R
   try {
     const starId = String(req.params.starId);
     const compact = req.body?.compact === true || req.query.compact === 'true';
-    const worldData = await buildWorldChallengePayload().catch(() => undefined);
-    const prevXp = await getQuickXpSnapshot({ worldData });
-    const data = await stickWalkOfFameStar(starId, { compact });
-    const xpStatus = await getQuickXpSnapshot({ worldData });
-    await syncBingoWithWalkOfFameMutation(data, prevXp, xpStatus, new Set([starId]));
-    const rawGain = computeXpGainEvent(prevXp, xpStatus);
-    const xpGain =
-      rawGain && (rawGain.gainedXp > 0 || (rawGain.statGains && rawGain.statGains.length > 0))
-        ? rawGain
-        : null;
-    return res.json({ success: true, data: { ...data, xpStatus, xpGain } });
+    const result = await executeWalkOfFameMutationWithXpAndBingo(
+      () => stickWalkOfFameStar(starId, { compact }),
+      new Set([starId])
+    );
+    return res.json({ success: true, data: result });
   } catch (err: any) {
     console.error('[WalkOfFame] Erro ao colar figurinha:', err.message);
     return res.status(500).json({ success: false, error: err.message });
@@ -2338,10 +2447,12 @@ app.post('/api/secret-draw/bazaar-power', async (req: Request, res: Response) =>
 app.post('/api/secret-draw/draw', async (req: Request, res: Response) => {
   try {
     const rawCount = req.body?.requestedCount;
-    const requestedCount =
-      rawCount === null || rawCount === undefined || rawCount === 'random' || rawCount === ''
-        ? null
-        : Number(rawCount);
+    const requestedCount: number | 'random' =
+      rawCount === 'random'
+        ? 'random'
+        : rawCount === null || rawCount === undefined || rawCount === ''
+          ? 10
+          : Number(rawCount);
     const rawSagaRule = String(req.body?.sagaRule || '').trim();
     const sagaRule =
       rawSagaRule === 'skip_sequels' || rawSagaRule === 'allow_any' || rawSagaRule === 'redirect_first'
@@ -2984,6 +3095,327 @@ app.post('/api/bingo/lab/reset', async (_req: Request, res: Response) => {
 });
 
 // ============================================================================
+// OBSERVATÓRIO ASTRAL — GALÁXIAS, DEGRAUS & CONSTELAÇÕES EM ORDEM CANÔNICA
+// ============================================================================
+app.get('/api/observatory/status', async (req: Request, res: Response) => {
+  try {
+    const galaxyParam = req.query?.galaxy !== undefined ? Number(req.query.galaxy) : null;
+    const data = await getObservatoryStatus(
+      galaxyParam && Number.isFinite(galaxyParam) ? galaxyParam : null
+    );
+    return res.json({ success: true, data });
+  } catch (err: any) {
+    console.error('[Observatory] Erro ao carregar céu estrelado:', err.message);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/observatory/generate', async (req: Request, res: Response) => {
+  try {
+    const galaxyNumber =
+      req.body?.galaxyNumber !== undefined && req.body?.galaxyNumber !== null
+        ? Number(req.body.galaxyNumber)
+        : null;
+    const templateId = req.body?.templateId ? String(req.body.templateId).trim() : null;
+    const universeId = req.body?.universeId ? String(req.body.universeId).trim() : null;
+    const bypassLock = Boolean(req.body?.bypassLock);
+    const created = await generateSkyConstellation({
+      galaxyNumber,
+      templateId,
+      universeId,
+      bypassLock,
+    });
+    const data = await getObservatoryStatus(created.galaxyNumber);
+    return res.json({ success: true, created, data });
+  } catch (err: any) {
+    console.error('[Observatory] Erro ao gerar constelação no céu:', err.message);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/observatory/galaxy/open-next', async (req: Request, res: Response) => {
+  try {
+    const forceLab = Boolean(req.body?.forceLab);
+    const prevXp = !forceLab ? await getQuickXpSnapshot().catch(() => null) : null;
+    const result = await openNextGalaxy({ forceLab });
+    const [data, nextXp] = await Promise.all([
+      getObservatoryStatus(result.openedGalaxyNumber),
+      !forceLab && prevXp ? getQuickXpSnapshot().catch(() => null) : Promise.resolve(null),
+    ]);
+    const xpGain = prevXp && nextXp ? computeXpGainEvent(prevXp, nextXp) : null;
+    return res.json({
+      success: true,
+      openedGalaxyNumber: result.openedGalaxyNumber,
+      portalXpAwarded: result.portalXpAwarded,
+      portalGoldAwarded: result.portalGoldAwarded,
+      data,
+      xpStatus: nextXp,
+      xpGain,
+    });
+  } catch (err: any) {
+    console.error('[Observatory] Erro ao abrir próxima galáxia:', err.message);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/observatory/harvest-star', async (req: Request, res: Response) => {
+  try {
+    const constellationId = Number(req.body?.constellationId);
+    const nodeIndex = Number(req.body?.nodeIndex);
+    if (!constellationId || !Number.isFinite(nodeIndex)) {
+      return res.status(400).json({ success: false, error: 'constellationId e nodeIndex são obrigatórios.' });
+    }
+    const prevXp = await getQuickXpSnapshot().catch(() => null);
+    const harvestResult = await harvestObservatoryStar({ constellationId, nodeIndex });
+    const reqGalaxy =
+      req.body?.galaxyNumber !== undefined && req.body?.galaxyNumber !== null
+        ? Number(req.body.galaxyNumber)
+        : harvestResult.updatedConstellation.galaxyNumber;
+    const [data, nextXp] = await Promise.all([
+      getObservatoryStatus(reqGalaxy),
+      getQuickXpSnapshot().catch(() => null),
+    ]);
+    const xpGain = prevXp && nextXp ? computeXpGainEvent(prevXp, nextXp) : null;
+    return res.json({
+      success: true,
+      harvest: harvestResult,
+      data,
+      xpStatus: nextXp,
+      xpGain,
+    });
+  } catch (err: any) {
+    console.error('[Observatory] Erro ao colher estrela:', err.message);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/observatory/harvest-all', async (req: Request, res: Response) => {
+  try {
+    const galaxyNumber =
+      req.body?.galaxyNumber !== undefined && req.body?.galaxyNumber !== null
+        ? Number(req.body.galaxyNumber)
+        : null;
+    const prevXp = await getQuickXpSnapshot().catch(() => null);
+    const summary = await harvestAllReadyStars(galaxyNumber);
+    const [data, nextXp] = await Promise.all([
+      getObservatoryStatus(galaxyNumber),
+      getQuickXpSnapshot().catch(() => null),
+    ]);
+    const xpGain = prevXp && nextXp ? computeXpGainEvent(prevXp, nextXp) : null;
+    return res.json({
+      success: true,
+      summary,
+      data,
+      xpStatus: nextXp,
+      xpGain,
+    });
+  } catch (err: any) {
+    console.error('[Observatory] Erro ao colher estrelas prontas:', err.message);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/observatory/power', async (req: Request, res: Response) => {
+  try {
+    const constellationId = Number(req.body?.constellationId);
+    const nodeIndex = Number(req.body?.nodeIndex);
+    const action = String(req.body?.action || '') as 'reroll_star' | 'set_target' | 'ghost_star';
+    if (!constellationId || !Number.isFinite(nodeIndex) || !['reroll_star', 'set_target', 'ghost_star'].includes(action)) {
+      return res.status(400).json({ success: false, error: 'Parâmetros de poder inválidos.' });
+    }
+    const prevXp = await getQuickXpSnapshot().catch(() => null);
+    const powerResult = await useConstellationPower({ constellationId, action, nodeIndex });
+    const reqGalaxy =
+      req.body?.galaxyNumber !== undefined && req.body?.galaxyNumber !== null
+        ? Number(req.body.galaxyNumber)
+        : powerResult.updatedConstellation.galaxyNumber;
+    const [data, nextXp] = await Promise.all([
+      getObservatoryStatus(reqGalaxy),
+      getQuickXpSnapshot().catch(() => null),
+    ]);
+    const xpGain = prevXp && nextXp ? computeXpGainEvent(prevXp, nextXp) : null;
+    return res.json({
+      success: true,
+      powerResult,
+      data,
+      xpStatus: nextXp,
+      xpGain,
+    });
+  } catch (err: any) {
+    console.error('[Observatory] Erro ao usar poder da constelação:', err.message);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/observatory/constellation/:id/reroll', async (req: Request, res: Response) => {
+  try {
+    const id = Number(req.params.id);
+    if (!id) {
+      return res.status(400).json({ success: false, error: 'ID da constelação inválido.' });
+    }
+    const rerollResult = await rerollWholeConstellation(id);
+    const reqGalaxy =
+      req.body?.galaxyNumber !== undefined && req.body?.galaxyNumber !== null
+        ? Number(req.body.galaxyNumber)
+        : rerollResult.updatedConstellation.galaxyNumber;
+    const data = await getObservatoryStatus(reqGalaxy);
+    return res.json({ success: true, reroll: rerollResult, data });
+  } catch (err: any) {
+    console.error('[Observatory] Erro ao re-sortear constelação:', err.message);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/observatory/constellation/:id/swap-star', async (req: Request, res: Response) => {
+  try {
+    const id = Number(req.params.id);
+    const nodeIndex = Number(req.body?.nodeIndex);
+    const targetSagaId = req.body?.targetSagaId ? String(req.body.targetSagaId).trim() : null;
+    if (!id || !Number.isFinite(nodeIndex)) {
+      return res.status(400).json({ success: false, error: 'constellationId e nodeIndex são obrigatórios.' });
+    }
+    const swapResult = await swapConstellationStarFromUniverse({
+      constellationId: id,
+      nodeIndex,
+      targetSagaId,
+    });
+    const reqGalaxy =
+      req.body?.galaxyNumber !== undefined && req.body?.galaxyNumber !== null
+        ? Number(req.body.galaxyNumber)
+        : swapResult.updatedConstellation.galaxyNumber;
+    const data = await getObservatoryStatus(reqGalaxy);
+    return res.json({ success: true, swap: swapResult, data });
+  } catch (err: any) {
+    console.error('[Observatory] Erro ao trocar estrela:', err.message);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/observatory/lab/grant-chart', async (req: Request, res: Response) => {
+  try {
+    const amount = Number(req.body?.amount || 1);
+    const rawType = String(req.body?.tokenType || 'chart');
+    const tokenType =
+      rawType === 'prism' || rawType === 'star_swap' ? rawType : 'chart';
+    const galaxyNumber =
+      req.body?.galaxyNumber !== undefined && req.body?.galaxyNumber !== null
+        ? Number(req.body.galaxyNumber)
+        : null;
+    await labAddObservatoryToken(tokenType, amount);
+    const data = await getObservatoryStatus(galaxyNumber);
+    return res.json({ success: true, data });
+  } catch (err: any) {
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/observatory/lab/mark-ready', async (req: Request, res: Response) => {
+  try {
+    const constellationId = Number(req.body?.constellationId);
+    if (!constellationId) {
+      return res.status(400).json({ success: false, error: 'constellationId é obrigatório.' });
+    }
+    const nodeIndex =
+      req.body?.nodeIndex !== undefined && req.body?.nodeIndex !== null
+        ? Number(req.body.nodeIndex)
+        : null;
+    const updated = await labMarkStarReady({ constellationId, nodeIndex });
+    const reqGalaxy =
+      req.body?.galaxyNumber !== undefined && req.body?.galaxyNumber !== null
+        ? Number(req.body.galaxyNumber)
+        : updated.galaxyNumber;
+    const data = await getObservatoryStatus(reqGalaxy);
+    return res.json({ success: true, updated, data });
+  } catch (err: any) {
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/observatory/test/light-star', async (req: Request, res: Response) => {
+  try {
+    const constellationId = Number(req.body?.constellationId);
+    if (!constellationId) {
+      return res.status(400).json({ success: false, error: 'constellationId é obrigatório.' });
+    }
+    const nodeIndex =
+      req.body?.nodeIndex !== undefined && req.body?.nodeIndex !== null
+        ? Number(req.body.nodeIndex)
+        : null;
+    const updated = await simulateLightStar({ constellationId, nodeIndex });
+    const reqGalaxy =
+      req.body?.galaxyNumber !== undefined && req.body?.galaxyNumber !== null
+        ? Number(req.body.galaxyNumber)
+        : updated.galaxyNumber;
+    const data = await getObservatoryStatus(reqGalaxy);
+    return res.json({ success: true, updated, data });
+  } catch (err: any) {
+    console.error('[Observatory] Erro ao acender estrela de teste:', err.message);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/observatory/lab/illuminate-constellation', async (req: Request, res: Response) => {
+  try {
+    const constellationId = Number(req.body?.constellationId);
+    if (!constellationId) {
+      return res.status(400).json({ success: false, error: 'constellationId é obrigatório.' });
+    }
+    const updated = await labIlluminateConstellation(constellationId);
+    const data = await getObservatoryStatus(updated.galaxyNumber);
+    return res.json({ success: true, updated, data });
+  } catch (err: any) {
+    console.error('[Observatory] Erro ao iluminar constelação no laboratório:', err.message);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/observatory/lab/prepare-portal', async (req: Request, res: Response) => {
+  try {
+    const galaxyNumber = Number(req.body?.galaxyNumber || 1);
+    const summary = await labPreparePortalForGalaxy(galaxyNumber);
+    const data = await getObservatoryStatus(galaxyNumber);
+    return res.json({ success: true, summary, data });
+  } catch (err: any) {
+    console.error('[Observatory] Erro ao preparar portal no laboratório:', err.message);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.delete('/api/observatory/constellation/:id', async (req: Request, res: Response) => {
+  try {
+    const id = Number(req.params.id);
+    if (!id) {
+      return res.status(400).json({ success: false, error: 'id inválido.' });
+    }
+    await deleteSkyConstellation(id);
+    const galaxyParam = req.query?.galaxy !== undefined ? Number(req.query.galaxy) : null;
+    const data = await getObservatoryStatus(
+      galaxyParam && Number.isFinite(galaxyParam) ? galaxyParam : null
+    );
+    return res.json({ success: true, data });
+  } catch (err: any) {
+    console.error('[Observatory] Erro ao remover constelação:', err.message);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/observatory/clear', async (req: Request, res: Response) => {
+  try {
+    const galaxyNumber =
+      req.body?.galaxyNumber !== undefined && req.body?.galaxyNumber !== null
+        ? Number(req.body.galaxyNumber)
+        : null;
+    const all = Boolean(req.body?.all);
+    await clearObservatorySky({ galaxyNumber, all });
+    const data = await getObservatoryStatus(all ? 1 : galaxyNumber);
+    return res.json({ success: true, data });
+  } catch (err: any) {
+    console.error('[Observatory] Erro ao limpar o céu estrelado:', err.message);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ============================================================================
 // BAZAR CLANDESTINO DO ARLEQUIM & AVATAR DA GUILDA
 // ============================================================================
 app.get('/api/guild-bazaar/status', async (_req: Request, res: Response) => {
@@ -3172,6 +3604,7 @@ app.listen(PORT, '0.0.0.0', async () => {
     await ensurePoolPopulatedIfEmpty();
     await ensureChimeraTables();
     await ensureBingoTables();
+    await ensureObservatoryTables();
     await ensureRetrospectiveTables();
   } catch (tErr: any) {
     console.error('[Trophies] Erro ao inicializar troféus/universos no boot:', tErr.message);

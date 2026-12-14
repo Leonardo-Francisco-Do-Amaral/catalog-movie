@@ -119,7 +119,7 @@ export default function ApiRefreshToastContainer() {
     const handler = (e) => {
       if (!e?.detail) return;
       const id = `api_ref_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-      const timeoutMs = e.detail.isBatch ? 28000 : 7200;
+      const timeoutMs = e.detail.isBatch || e.detail.isDublagemBatch ? 28000 : 7200;
       setToasts((prev) => [{ id, data: e.detail, timeoutMs }, ...prev.slice(0, 1)]);
       setTimeout(() => dismiss(id), timeoutMs);
     };
@@ -233,6 +233,106 @@ export default function ApiRefreshToastContainer() {
               <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-zinc-900">
                 <div
                   className="h-full bg-emerald-400"
+                  style={{ animation: `apiToastBar ${timeoutMs}ms linear forwards` }}
+                />
+              </div>
+            </div>
+          );
+        }
+
+        // Modo Relatório em Lote dos Dubladores BR (Dublagens Wikia / Fandom API)
+        if (data.isDublagemBatch) {
+          const updatedDubladores = data.updatedDubladores || [];
+          const hasUpdates = updatedDubladores.length > 0;
+
+          return (
+            <div
+              key={id}
+              style={{ animation: 'apiToastSlideIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards' }}
+              className="pointer-events-auto relative overflow-hidden rounded-2xl bg-zinc-950/98 border border-cyan-500/45 p-4 shadow-[0_22px_60px_rgba(0,0,0,0.9)] backdrop-blur-2xl"
+            >
+              <div className="flex items-start justify-between gap-2.5 border-b border-zinc-800/80 pb-2.5">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <div className="w-7 h-7 rounded-xl bg-cyan-500/15 border border-cyan-500/40 flex items-center justify-center shrink-0">
+                    {hasUpdates ? (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                    ) : (
+                      <RefreshCw className="w-4 h-4 text-cyan-400" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-black text-cyan-300 tracking-tight">
+                      🎙️ API Dublagens Fandom Sincronizada!
+                    </p>
+                    <p className="text-[11px] font-semibold text-zinc-300 mt-0.5">
+                      {data.processed} verificados •{' '}
+                      <span className="text-emerald-400 font-bold">{data.updatedCount} atualizados</span> •{' '}
+                      <span className="text-zinc-400">{data.unchangedCount} sem alteração</span>
+                      {data.errorCount > 0 && (
+                        <span className="text-rose-400"> • {data.errorCount} erro(s)</span>
+                      )}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => dismiss(id)}
+                  className="text-zinc-500 hover:text-zinc-200 p-1 rounded-lg hover:bg-zinc-800/60 transition-colors cursor-pointer shrink-0"
+                  title="Fechar relatório"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {hasUpdates ? (
+                <div className="mt-2.5 max-h-72 overflow-y-auto pr-1 flex flex-col gap-2.5 scrollbar-thin scrollbar-thumb-zinc-700">
+                  {updatedDubladores.map((item) => (
+                    <div
+                      key={item.starId}
+                      className="bg-zinc-900/75 border border-zinc-800/80 rounded-xl p-2.5 flex flex-col gap-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-[11px] font-black text-amber-300 truncate">
+                          🎙️ {item.name}
+                        </p>
+                        <span className="text-[10px] font-mono font-bold text-emerald-300 shrink-0">
+                          {item.beforeCount}/{item.ceiling} ({item.beforePct}%) → {item.afterCount}/{item.ceiling} ({item.afterPct}%)
+                        </span>
+                      </div>
+                      {item.photoAdded && (
+                        <span className="text-[10px] font-bold text-cyan-300">
+                          📸 Retrato oficial carregado via Dublagem Fandom
+                        </span>
+                      )}
+                      {Array.isArray(item.addedFilms) && item.addedFilms.length > 0 && (
+                        <div className="flex flex-wrap gap-1 pt-0.5">
+                          {item.addedFilms.slice(0, 6).map((f, idx) => (
+                            <span
+                              key={`${item.starId}_${idx}`}
+                              className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] text-emerald-200 font-semibold truncate max-w-[210px]"
+                            >
+                              + {f.title}{f.releaseYear ? ` (${f.releaseYear})` : ''}
+                            </span>
+                          ))}
+                          {item.addedFilms.length > 6 && (
+                            <span className="px-1.5 py-0.5 rounded bg-zinc-800 text-[10px] text-zinc-400 font-mono">
+                              +{item.addedFilms.length - 6} mais
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-2.5 text-[11px] text-zinc-400 leading-relaxed">
+                  Todos os dubladores brasileiros já estão em dia ({data.totalWorksIndexed || 0} obras consultadas na API do Fandom).
+                </p>
+              )}
+
+              <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-zinc-900">
+                <div
+                  className="h-full bg-cyan-400"
                   style={{ animation: `apiToastBar ${timeoutMs}ms linear forwards` }}
                 />
               </div>

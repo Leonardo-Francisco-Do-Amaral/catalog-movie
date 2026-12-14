@@ -6,6 +6,24 @@
 
 export const UNIVERSE_MUSIC_PLAY_EVENT = 'cine-universe-music-play';
 export const UNIVERSE_MUSIC_STOP_EVENT = 'cine-universe-music-stop';
+export const UNIVERSE_MUSIC_STATE_EVENT = 'cine-universe-music-state';
+
+let currentFloatingTrackSnapshot = null;
+
+export function getCurrentFloatingTrack() {
+  return currentFloatingTrackSnapshot;
+}
+
+export function setCurrentFloatingTrackSnapshot(trackPayload) {
+  currentFloatingTrackSnapshot = trackPayload || null;
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent(UNIVERSE_MUSIC_STATE_EVENT, {
+        detail: { track: currentFloatingTrackSnapshot },
+      })
+    );
+  }
+}
 
 export const UNIVERSE_DEFAULT_VICTORY_TRACK = {
   url: '/sounds/universos/20th_century_fox-cut.mp3',
@@ -150,6 +168,16 @@ export const UNIVERSE_MEGA_TRACK_MAP = {
     child: null,
     mythic: null,
   },
+  // Mítico 15: Rebobina a Fita! Sessão da Tarde Vol. 1 (fanfarra clássica padrão)
+  mega_sessao_tarde_v1: {
+    child: null,
+    mythic: null,
+  },
+  // Mítico 16: Rebobina a Fita! Sessão da Tarde Vol. 2 (fanfarra clássica padrão)
+  mega_sessao_tarde_v2: {
+    child: null,
+    mythic: null,
+  },
 };
 
 /**
@@ -258,6 +286,27 @@ const MEGA_CHILD_GROUPS = {
     'saga_87_evil_dead',
     'saga_88_quiet_place',
   ],
+  mega_sessao_tarde_v1: [
+    'saga_92_3_ninjas',
+    'saga_93_karate_kid',
+    'saga_94_tmnt',
+    'saga_95_power_rangers',
+    'saga_96_transformers',
+    'saga_97_spy_kids',
+    'saga_98_sharkboy_heroes',
+    'saga_99_ghostbusters',
+  ],
+  mega_sessao_tarde_v2: [
+    'saga_100_jumanji_zathura',
+    'saga_101_night_museum',
+    'saga_102_home_alone',
+    'saga_103_scooby_doo',
+    'saga_104_peter_pan',
+    'saga_105_willy_wonka',
+    'saga_106_blue_lagoon',
+    'saga_107_journey_earth',
+    'saga_108_sessao_perolas',
+  ],
 };
 
 export const CHILD_SAGA_TO_MEGA_ID = Object.entries(MEGA_CHILD_GROUPS).reduce((acc, [megaId, childIds]) => {
@@ -347,9 +396,11 @@ export function resolveUniverseVictoryTrack(victoryEvent) {
 
 /**
  * Dispara a faixa no player persistente global (<UniverseMusicPlayer />).
+ * Aceita áudio local (`url`) ou player embutido (`spotifyEmbedUrl`).
  */
 export function playUniverseMusicTrack(trackPayload) {
-  if (typeof window === 'undefined' || !trackPayload?.url) return;
+  if (typeof window === 'undefined' || (!trackPayload?.url && !trackPayload?.spotifyEmbedUrl)) return;
+  setCurrentFloatingTrackSnapshot(trackPayload);
   window.dispatchEvent(new CustomEvent(UNIVERSE_MUSIC_PLAY_EVENT, { detail: trackPayload }));
 }
 
@@ -358,5 +409,6 @@ export function playUniverseMusicTrack(trackPayload) {
  */
 export function stopUniverseMusicPlayer() {
   if (typeof window === 'undefined') return;
+  setCurrentFloatingTrackSnapshot(null);
   window.dispatchEvent(new CustomEvent(UNIVERSE_MUSIC_STOP_EVENT));
 }

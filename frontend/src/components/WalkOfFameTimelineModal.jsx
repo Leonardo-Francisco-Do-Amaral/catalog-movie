@@ -14,7 +14,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { isDubladorStar, resolveWalkMediaUrl } from '../utils/walkOfFameStickers';
+import { isComposerStar, isDubladorStar, resolveWalkMediaUrl } from '../utils/walkOfFameStickers';
 import {
   isAudioMuted,
   playWalkOfFameTimelineOpenSound,
@@ -70,7 +70,8 @@ function ratingBadgeStyle(rating, delta) {
 }
 
 export default function WalkOfFameTimelineModal({ star, onClose }) {
-  const [sortMode, setSortMode] = useState('watched'); // 'watched' | 'release'
+  const isComposer = isComposerStar(star);
+  const [sortMode, setSortMode] = useState(() => (isComposer ? 'release' : 'watched')); // 'watched' | 'release'
   const [isPlaying, setIsPlaying] = useState(true);
   const [slowMode, setSlowMode] = useState(true);
   const [revealedCount, setRevealedCount] = useState(1);
@@ -176,6 +177,10 @@ export default function WalkOfFameTimelineModal({ star, onClose }) {
   const starId = star?.id || null;
 
   // Reinicia suavemente ao abrir ou mudar de ordem + toca som de abertura
+  useEffect(() => {
+    setSortMode(isComposer ? 'release' : 'watched');
+  }, [starId, isComposer]);
+
   useEffect(() => {
     if (!starId) return undefined;
     setRevealedCount(1);
@@ -308,8 +313,16 @@ export default function WalkOfFameTimelineModal({ star, onClose }) {
               )}
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="px-2 py-0.5 rounded bg-sky-500/20 border border-sky-400/45 text-sky-200 font-mono text-[10px] font-black uppercase">
-                    🎞️ Linha do Tempo Cinemática • 75%+
+                  <span
+                    className={`px-2 py-0.5 rounded border font-mono text-[10px] font-black uppercase ${
+                      isComposer
+                        ? 'bg-indigo-500/20 border-indigo-400/50 text-indigo-200'
+                        : 'bg-sky-500/20 border-sky-400/45 text-sky-200'
+                    }`}
+                  >
+                    {isComposer
+                      ? '🎼 Partitura Cinemática (Modo Sinfonia) • 75%+'
+                      : '🎞️ Linha do Tempo Cinemática • 75%+'}
                   </span>
                   {star.isSimulated && (
                     <span className="px-2 py-0.5 rounded bg-purple-500/20 border border-purple-400/45 text-purple-200 font-mono text-[10px] font-black">
@@ -525,16 +538,45 @@ export default function WalkOfFameTimelineModal({ star, onClose }) {
                   strokeDasharray="4 8"
                 />
 
-                {/* Trilho reto completo em background escuro */}
-                <line
-                  x1={firstX}
-                  y1={AXIS_Y}
-                  x2={lastX}
-                  y2={AXIS_Y}
-                  stroke="rgba(255,255,255,0.12)"
-                  strokeWidth="3"
-                  strokeDasharray="6 6"
-                />
+                {/* Trilho reto completo em background escuro OU Pentagrama Musical (Compositores) */}
+                {isComposer ? (
+                  <>
+                    {[-22, -11, 0, 11, 22].map((offsetY) => (
+                      <line
+                        key={offsetY}
+                        x1={20}
+                        y1={AXIS_Y + offsetY}
+                        x2={stageWidth - 20}
+                        y2={AXIS_Y + offsetY}
+                        stroke={
+                          offsetY === 0
+                            ? 'rgba(251, 191, 36, 0.25)'
+                            : 'rgba(129, 140, 248, 0.26)'
+                        }
+                        strokeWidth={offsetY === 0 ? '1.5' : '1'}
+                      />
+                    ))}
+                    <text
+                      x="26"
+                      y={AXIS_Y + 18}
+                      fill="#fde68a"
+                      fontSize="44"
+                      opacity="0.88"
+                    >
+                      𝄞
+                    </text>
+                  </>
+                ) : (
+                  <line
+                    x1={firstX}
+                    y1={AXIS_Y}
+                    x2={lastX}
+                    y2={AXIS_Y}
+                    stroke="rgba(255,255,255,0.12)"
+                    strokeWidth="3"
+                    strokeDasharray="6 6"
+                  />
+                )}
 
                 {/* Trilho reto aceso que avança conforme os filmes aparecem */}
                 <line
@@ -549,7 +591,7 @@ export default function WalkOfFameTimelineModal({ star, onClose }) {
                 />
 
                 {/* Etiqueta da Média Geral no começo do eixo */}
-                <g transform={`translate(18, ${AXIS_Y - 12})`}>
+                <g transform={`translate(${isComposer ? 58 : 18}, ${AXIS_Y - 12})`}>
                   <rect
                     width="82"
                     height="24"
@@ -773,7 +815,7 @@ export default function WalkOfFameTimelineModal({ star, onClose }) {
                               : 'bg-zinc-600'
                           }`}
                         />
-                        <span>{axisLabel}</span>
+                        <span>{isComposer ? `♪ ${axisLabel}` : axisLabel}</span>
                       </div>
                     </div>
                   </React.Fragment>

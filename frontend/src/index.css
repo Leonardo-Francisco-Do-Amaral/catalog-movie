@@ -28,6 +28,11 @@ html, body, #root {
   80% { transform: translateX(5px); }
 }
 
+@keyframes vinylLpSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
 /* ============================================================================
    Animações Cósmicas / Míticas do Códice dos Universos
    ============================================================================ */

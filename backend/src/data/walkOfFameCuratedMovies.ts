@@ -9528,11 +9528,8 @@ export const WALK_OF_FAME_CURATED_MOVIES: Record<string, WalkCuratedMovieReq[]> 
     { "name": "Logan (2017)", "patterns": ["logan"], "year": 2017, "exclude": ["lucky logan", "logan lucky"], "character": "Laura / X-23", "memberNames": ["Dafne Keen"] },
     { "name": "Deadpool & Wolverine (2024)", "patterns": ["deadpool & wolverine", "deadpool e wolverine", "deadpool and wolverine"], "year": 2024, "character": "Laura / X-23", "memberNames": ["Dafne Keen"] },
     { "name": "Fuga Para a Liberdade (2016)", "patterns": ["fuga para a liberdade", "hunt for the wilderpeople"], "year": 2016, "character": "Ricky Baker", "memberNames": ["Julian Dennison"] },
-    { "name": "Peter Pan (2015)", "patterns": ["peter pan"], "year": 2015, "exclude": ["1953", "wendy", "hook"], "character": "Peter Pan", "memberNames": ["Levi Miller"] },
     { "name": "Kokuho: O Preço da Perfeição (2025)", "patterns": ["kokuho"], "year": 2025, "character": "Kikuo (jovem)", "memberNames": ["Soya Kurokawa"] },
     { "name": "Velocidade do Obturador (2025)", "patterns": ["velocidade do obturador", "shutter speed"], "year": 2025, "character": "Cas", "memberNames": ["Lou Goossens"] },
-    { "name": "Cão Vermelho: True Blue (2016)", "patterns": ["cao vermelho: true blue", "cão vermelho: true blue", "red dog: true blue"], "year": 2016, "character": "Mick", "memberNames": ["Levi Miller"] },
-    { "name": "Perigo Próximo (2017)", "patterns": ["perigo proximo", "perigo próximo", "better watch out"], "year": 2017, "character": "Luke", "memberNames": ["Levi Miller"] },
     { "name": "Hamnet: A Vida Antes de Hamlet (2025)", "patterns": ["hamnet"], "year": 2025, "character": "Hamlet", "memberNames": ["Noah Jupe"] },
     { "name": "Gintama (2017)", "patterns": ["gintama"], "year": 2017, "exclude": ["gintama 2", "final"], "character": "Toshiro Hijikata", "memberNames": ["Yuya Yagira"] },
     { "name": "O Menino de Asakusa (2021)", "patterns": ["o menino de asakusa", "asakusa kid"], "year": 2021, "character": "Takeshi Kitano", "memberNames": ["Yuya Yagira"] },
@@ -10524,5 +10521,19 @@ export const WALK_OF_FAME_CURATED_MOVIES: Record<string, WalkCuratedMovieReq[]> 
     { "name": "Machete (2010)", "patterns": ["machete"], "year": 2010, "exclude": ["machete kills", "machete mata"], "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
     { "name": "As Aventuras de Sharkboy e Lavagirl em 3-D (2005)", "patterns": ["sharkboy e lavagirl", "sharkboy and lavagirl"], "year": 2005, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" },
     { "name": "Pequenos Grandes Heróis (2020)", "patterns": ["pequenos grandes herois", "pequenos grandes heróis", "we can be heroes"], "year": 2020, "character": "🎬✍️ Dirigiu & Roteirizou", "roleType": "both" }
+  ],
+  "cf_meninos_nunca_crescem": [
+    { "name": "Peter Pan (1924)", "patterns": ["peter pan"], "year": 1924, "character": "Peter Pan", "memberNames": ["Betty Bronson"] },
+    { "name": "Peter Pan (1953)", "patterns": ["peter pan"], "year": 1953, "exclude": ["2003", "2015", "terra do nunca", "wendy"], "character": "Peter Pan (voz & referência)", "memberNames": ["Bobby Driscoll"] },
+    { "name": "Peter Pan: De Volta à Terra do Nunca (2002)", "patterns": ["de volta a terra do nunca", "de volta à terra do nunca", "return to never land"], "year": 2002, "character": "Peter Pan (voz)", "memberNames": ["Blayne Weaver"] },
+    { "name": "Peter Pan (2003)", "patterns": ["peter pan"], "year": 2003, "exclude": ["1953", "2015", "terra do nunca", "wendy"], "character": "Peter Pan", "memberNames": ["Jeremy Sumpter"] },
+    { "name": "Em Busca da Terra do Nunca (2004)", "patterns": ["em busca da terra do nunca", "finding neverland"], "year": 2004, "character": "Peter Llewelyn Davies", "memberNames": ["Freddie Highmore"] },
+    { "name": "Peter Pan (2015)", "patterns": ["peter pan"], "year": 2015, "exclude": ["1953", "wendy", "hook"], "character": "Peter Pan", "memberNames": ["Levi Miller"] },
+    { "name": "Alice e Peter: Onde Nascem os Sonhos (2020)", "patterns": ["alice e peter", "come away"], "year": 2020, "character": "Peter", "memberNames": ["Jordan A. Nash"] },
+    { "name": "Peter Pan & Wendy (2023)", "patterns": ["peter pan & wendy", "peter pan e wendy", "peter pan and wendy"], "year": 2023, "character": "Peter Pan", "memberNames": ["Alexander Molony"] },
+    { "name": "A Fantástica Fábrica de Chocolate (2005)", "patterns": ["fantastica fabrica de chocolate", "fantástica fábrica de chocolate", "charlie and the chocolate factory"], "year": 2005, "character": "Charlie Bucket", "memberNames": ["Freddie Highmore"] },
+    { "name": "Perigo Próximo (2017)", "patterns": ["perigo proximo", "perigo próximo", "better watch out"], "year": 2017, "character": "Luke", "memberNames": ["Levi Miller"] },
+    { "name": "Cão Vermelho: True Blue (2016)", "patterns": ["cao vermelho: true blue", "cão vermelho: true blue", "red dog: true blue"], "year": 2016, "character": "Mick", "memberNames": ["Levi Miller"] },
+    { "name": "Uma Dobra no Tempo (2018)", "patterns": ["uma dobra no tempo", "a wrinkle in time"], "year": 2018, "character": "Calvin O'Keefe", "memberNames": ["Levi Miller"] }
   ]
 };

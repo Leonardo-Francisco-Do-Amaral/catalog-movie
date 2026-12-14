@@ -44,6 +44,11 @@ import {
   getQuickBingoXpSummary,
 } from './bingoService';
 import {
+  EMPTY_OBSERVATORY_XP_SUMMARY,
+  getQuickObservatoryXpSummary,
+  ObservatoryXpSummary,
+} from './observatoryService';
+import {
   computeMovieCatalogGold,
   ensureGuildBazaarTables,
   GuildGoldBreakdown,
@@ -282,6 +287,7 @@ export interface UserXpStatus extends LevelProgressInfo {
     secretDraw: SecretDrawXpSummary;
     chimera: ChimeraXpSummary;
     bingo: BingoXpSummary;
+    observatory: ObservatoryXpSummary;
   };
 }
 
@@ -300,7 +306,8 @@ export interface XpGainTag {
     | 'walk_of_fame'
     | 'secret_draw'
     | 'chimera'
-    | 'bingo';
+    | 'bingo'
+    | 'observatory';
   icon: string;
   label: string;
   xp: number;
@@ -490,7 +497,8 @@ export function buildUserXpStatus(
   walkOfFameSummary: WalkOfFameXpSummary = EMPTY_WALK_OF_FAME_XP_SUMMARY,
   secretDrawSummary: SecretDrawXpSummary = EMPTY_SECRET_DRAW_XP_SUMMARY,
   chimeraSummary: ChimeraXpSummary = EMPTY_CHIMERA_XP_SUMMARY,
-  bingoSummary: BingoXpSummary = EMPTY_BINGO_XP_SUMMARY
+  bingoSummary: BingoXpSummary = EMPTY_BINGO_XP_SUMMARY,
+  observatorySummary: ObservatoryXpSummary = EMPTY_OBSERVATORY_XP_SUMMARY
 ): UserXpStatus {
   // 1. XP (todos os filmes) e Ouro ("Dois Extremos", teto 25 🪙 — apenas novos cadastros a partir de agora)
   const catalogMoviesArr = Array.isArray(worldData.catalogMovies) ? worldData.catalogMovies : [];
@@ -666,8 +674,15 @@ export function buildUserXpStatus(
   // 4. XP da Máquina do Tempo (Anos Conquistados + Bônus de Décadas Completas)
   const timeMachineSummary = computeTimeMachineXpSummary(worldData.catalogMovies || []);
 
-  // 5. XP do Códice dos Universos (Checkpoints +30 XP, Sagas 100%, Mega-Sagas Míticas)
-  const universesSummary = universeSummary || EMPTY_UNIVERSE_XP_SUMMARY;
+  // 5. Códice dos Universos (rastreamento e troféus continuam ativos; XP foi migrado para o Observatório Astral)
+  const rawUniverseSummary = universeSummary || EMPTY_UNIVERSE_XP_SUMMARY;
+  const universesSummary: UniverseXpSummary = {
+    ...rawUniverseSummary,
+    checkpointsXp: 0,
+    sagasXp: 0,
+    megaSagasXp: 0,
+    totalXp: 0,
+  };
 
   // 6. XP da Calçada da Fama (Computado exclusivamente ao abrir pacotinhos)
   const safeWalkOfFameSummary = walkOfFameSummary || EMPTY_WALK_OF_FAME_XP_SUMMARY;
@@ -681,12 +696,15 @@ export function buildUserXpStatus(
   // 9. XP do Bingo Mensal (Casas, Linhas e Cartela Cheia recolhidos)
   const safeBingoSummary = bingoSummary || EMPTY_BINGO_XP_SUMMARY;
 
+  // 10. XP do Observatório Astral (Estrelas colhidas + Constelações + Portais + Legado do Antigo Universo)
+  const safeObservatorySummary = observatorySummary || EMPTY_OBSERVATORY_XP_SUMMARY;
+
   const totalXp =
     moviesXp +
     countriesXp +
     trophiesXp +
     timeMachineSummary.totalXp +
-    universesSummary.totalXp +
+    safeObservatorySummary.totalXp +
     safeWalkOfFameSummary.totalXp +
     safeSecretDrawSummary.totalXp +
     safeChimeraSummary.totalXp +
@@ -729,6 +747,7 @@ export function buildUserXpStatus(
       secretDraw: safeSecretDrawSummary,
       chimera: safeChimeraSummary,
       bingo: safeBingoSummary,
+      observatory: safeObservatorySummary,
     },
   };
 }
@@ -980,7 +999,7 @@ export async function getQuickXpSnapshot(
   options: { worldData?: WorldChallengePayload; trophiesOverride?: any[] } = {}
 ): Promise<UserXpStatus> {
   await ensureGuildBazaarTables().catch(() => {});
-  const [worldData, trophiesRes, universeSummary, walkOfFameSummary, secretDrawSummary, chimeraSummary, bingoSummary, bazaarRowRes, rewardedMoviesRes] = await Promise.all([
+  const [worldData, trophiesRes, observatorySummary, universeSummary, walkOfFameSummary, secretDrawSummary, chimeraSummary, bingoSummary, bazaarRowRes, rewardedMoviesRes] = await Promise.all([
     options.worldData ? Promise.resolve(options.worldData) : buildWorldChallengePayload(),
     options.trophiesOverride
       ? Promise.resolve(null)
@@ -990,6 +1009,7 @@ export async function getQuickXpSnapshot(
           FROM trophies t
           LEFT JOIN user_trophies ut ON ut.trophy_id = t.id
         `),
+    getQuickObservatoryXpSummary().catch(() => EMPTY_OBSERVATORY_XP_SUMMARY),
     getQuickUniverseXpSummary().catch(() => EMPTY_UNIVERSE_XP_SUMMARY),
     getQuickWalkOfFameXpSummary().catch(() => EMPTY_WALK_OF_FAME_XP_SUMMARY),
     getQuickSecretDrawXpSummary().catch(() => EMPTY_SECRET_DRAW_XP_SUMMARY),
@@ -1018,7 +1038,16 @@ export async function getQuickXpSnapshot(
             : undefined,
       }));
 
-  const status = buildUserXpStatus(worldData, trophiesList, universeSummary, walkOfFameSummary, secretDrawSummary, chimeraSummary, bingoSummary);
+  const status = buildUserXpStatus(
+    worldData,
+    trophiesList,
+    universeSummary,
+    walkOfFameSummary,
+    secretDrawSummary,
+    chimeraSummary,
+    bingoSummary,
+    observatorySummary
+  );
 
   const moviesByVoteBand: Record<
     MovieGoldBandKey,
@@ -1057,11 +1086,12 @@ export async function getQuickXpSnapshot(
   const secretGoldPicks = Math.max(0, Number(secretDrawSummary?.totalGold || 0));
   const chimeraGoldTotal = Math.max(0, Number(chimeraSummary?.totalGold || 0));
   const bingoGoldTotal = Math.max(0, Number(bingoSummary?.totalGold || 0));
+  const observatoryGoldTotal = Math.max(0, Number(observatorySummary?.totalGold || 0));
   const boxesOpenedCount = Math.max(0, Number(bzRow?.boxes_opened_count || 0));
   const lootboxGoldEarned = Math.max(0, Number(bzRow?.lootbox_gold_earned || 0));
   const specialCardsGold = Math.max(
     0,
-    bonusCoins - (secretGoldPicks + chimeraGoldTotal + bingoGoldTotal + lootboxGoldEarned)
+    bonusCoins - (secretGoldPicks + chimeraGoldTotal + bingoGoldTotal + observatoryGoldTotal + lootboxGoldEarned)
   );
 
   if (status.sources?.movies) {
@@ -1107,6 +1137,12 @@ export async function getQuickXpSnapshot(
         count: Object.values(bingoSummary?.claimedMap || {}).filter((x) => Number(x?.gold || 0) > 0)
           .length,
         totalGold: bingoGoldTotal,
+      },
+      observatory: {
+        count:
+          Number(observatorySummary?.starsHarvestedCount || 0) +
+          Number(observatorySummary?.portalsOpenedCount || 0),
+        totalGold: observatoryGoldTotal,
       },
       mysteryBox: {
         boxesOpened: boxesOpenedCount,
@@ -1343,59 +1379,54 @@ export function computeXpGainEvent(
     });
   }
 
-  // 4.5. Tags do Códice dos Universos (Checkpoints +30 XP, Sagas 100% e Mega-Sagas Míticas)
-  const prevUni = prev.sources?.universes;
-  const nextUni = next.sources?.universes;
+  // 4.5. Tags do Observatório Astral (Estrelas colhidas, Bônus de Constelações & Portais; Códice não gera mais XP novo)
   const universeCheckpoints: NewlyHitUniverseCheckpoint[] = [];
+  const prevObs = prev.sources?.observatory || EMPTY_OBSERVATORY_XP_SUMMARY;
+  const nextObs = next.sources?.observatory || EMPTY_OBSERVATORY_XP_SUMMARY;
 
-  if (nextUni) {
-    const prevCpMap = prevUni?.unlockedCheckpointKeys || {};
-    for (const [key, cp] of Object.entries(nextUni.unlockedCheckpointKeys || {})) {
-      if (!prevCpMap[key]) {
-        universeCheckpoints.push({
-          sagaId: cp.sagaId,
-          sagaTitle: cp.sagaTitle,
-          icon: cp.icon,
-          threshold: cp.threshold,
-          xp: cp.xp,
-          quote: cp.quote,
-          watchedCount: cp.threshold,
-          totalCount: cp.threshold,
-        });
-        tags.push({
-          type: 'universe_checkpoint',
-          icon: cp.icon || '💬',
-          label: `+${cp.xp} XP — Marco da Saga ${cp.sagaTitle}`,
-          xp: cp.xp,
-        });
-      }
+  for (const [k, entry] of Object.entries(nextObs.harvestedStarsMap || {})) {
+    if (!prevObs.harvestedStarsMap?.[k]) {
+      const eXp = Math.max(0, Number(entry.xp || 0));
+      const eGold = Math.max(0, Number(entry.gold || 0));
+      taggedGold += eGold;
+      tags.push({
+        type: 'observatory',
+        icon: '🔭',
+        label:
+          eGold > 0
+            ? `+${eXp} XP • +${eGold} 🪙 Estrela (${entry.title})`
+            : `+${eXp} XP Estrela (${entry.title})`,
+        xp: eXp,
+        rarityOrTier: 'rare',
+      });
     }
-
-    const prevSagaMap = prevUni?.completedSagas || {};
-    for (const [id, sg] of Object.entries(nextUni.completedSagas || {})) {
-      if (!prevSagaMap[id]) {
-        const meta = TROPHY_TIER_META[sg.tier] || TROPHY_TIER_META.silver;
-        tags.push({
-          type: 'universe_saga',
-          icon: meta.icon,
-          label: `+${sg.xp} XP Saga ${meta.label} (${sg.title})`,
-          xp: sg.xp,
-          rarityOrTier: sg.tier,
-        });
-      }
+  }
+  for (const [k, entry] of Object.entries(nextObs.constellationBonusesMap || {})) {
+    if (!prevObs.constellationBonusesMap?.[k]) {
+      const eXp = Math.max(0, Number(entry.xp || 0));
+      const eGold = Math.max(0, Number(entry.gold || 0));
+      taggedGold += eGold;
+      tags.push({
+        type: 'observatory',
+        icon: '✨',
+        label: `+${eXp} XP Poder (${entry.title})`,
+        xp: eXp,
+        rarityOrTier: 'gold',
+      });
     }
-
-    const prevMegaMap = prevUni?.completedMegaSagas || {};
-    for (const [id, ms] of Object.entries(nextUni.completedMegaSagas || {})) {
-      if (!prevMegaMap[id]) {
-        tags.push({
-          type: 'universe_mega',
-          icon: '💎',
-          label: `+${ms.xp} XP Mega-Saga Mítica (${ms.title})`,
-          xp: ms.xp,
-          rarityOrTier: 'mythic',
-        });
-      }
+  }
+  for (const [k, entry] of Object.entries(nextObs.portalsMap || {})) {
+    if (!prevObs.portalsMap?.[k]) {
+      const eXp = Math.max(0, Number(entry.xp || 0));
+      const eGold = Math.max(0, Number(entry.gold || 0));
+      taggedGold += eGold;
+      tags.push({
+        type: 'observatory',
+        icon: '🚀',
+        label: `+${eXp} XP • +${eGold} 🪙 ${entry.title}`,
+        xp: eXp,
+        rarityOrTier: 'mythic',
+      });
     }
   }
 

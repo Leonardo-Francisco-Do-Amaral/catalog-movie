@@ -22,6 +22,15 @@ function getTagBadgeStyle(tag) {
   if (tag.type === 'universe_mega') {
     return 'bg-fuchsia-500/25 text-fuchsia-100 border-fuchsia-400/70';
   }
+  if (tag.type === 'observatory') {
+    if (tag.rarityOrTier === 'mythic') {
+      return 'bg-gradient-to-r from-cyan-500/25 via-indigo-500/25 to-amber-500/25 text-cyan-100 border-cyan-300/70 shadow-[0_0_14px_rgba(34,211,238,0.28)]';
+    }
+    if (tag.rarityOrTier === 'gold') {
+      return 'bg-amber-500/25 text-amber-100 border-amber-300/75 shadow-[0_0_12px_rgba(251,191,36,0.28)]';
+    }
+    return 'bg-cyan-500/20 text-cyan-100 border-cyan-400/60 shadow-[0_0_12px_rgba(34,211,238,0.22)]';
+  }
   if (tag.type === 'walk_of_fame') {
     return 'bg-amber-500/20 text-amber-200 border-amber-400/60 shadow-[0_0_12px_rgba(251,191,36,0.22)]';
   }

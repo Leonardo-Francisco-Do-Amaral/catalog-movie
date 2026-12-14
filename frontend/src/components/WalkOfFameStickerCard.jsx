@@ -6,6 +6,7 @@ import {
   IMMORTAL_AURA_PRESETS,
   isDirectorStar,
   isDubladorStar,
+  isComposerStar,
   resolveEffectiveImmortalAura,
   resolveUnlocksForPct,
   resolveWalkAutographName,
@@ -248,7 +249,7 @@ function FourPointGlint({ top, left, size, delay, dur, color }) {
   );
 }
 
-function FoilEffectOverlays({ effectId, pointer }) {
+function FoilEffectOverlays({ effectId, pointer, cleanComposerMode = false }) {
   const glowPos = `${pointer.x}% ${pointer.y}%`;
 
   return (
@@ -263,20 +264,21 @@ function FoilEffectOverlays({ effectId, pointer }) {
                 'radial-gradient(circle at 50% 85%, rgba(234,88,12,0.55), transparent 65%)',
             }}
           />
-          {BRONZE_SPARKS.map((sp, idx) => (
-            <span
-              key={idx}
-              className="absolute bottom-5 rounded-full pointer-events-none"
-              style={{
-                left: sp.left,
-                width: `${sp.size}px`,
-                height: `${sp.size}px`,
-                backgroundColor: sp.color,
-                boxShadow: `0 0 7px 2px ${sp.color}`,
-                animation: `stickerFloatUp ${sp.dur} ease-out ${sp.delay} infinite`,
-              }}
-            />
-          ))}
+          {!cleanComposerMode &&
+            BRONZE_SPARKS.map((sp, idx) => (
+              <span
+                key={idx}
+                className="absolute bottom-5 rounded-full pointer-events-none"
+                style={{
+                  left: sp.left,
+                  width: `${sp.size}px`,
+                  height: `${sp.size}px`,
+                  backgroundColor: sp.color,
+                  boxShadow: `0 0 7px 2px ${sp.color}`,
+                  animation: `stickerFloatUp ${sp.dur} ease-out ${sp.delay} infinite`,
+                }}
+              />
+            ))}
         </>
       )}
 
@@ -308,7 +310,7 @@ function FoilEffectOverlays({ effectId, pointer }) {
       )}
 
       {/* 60% (EFEITO 1): OURO LÍQUIDO 24K */}
-      {effectId === 'liquid_gold' && (
+      {effectId === 'liquid_gold' && !cleanComposerMode && (
         <>
           <div
             className="absolute inset-0 pointer-events-none opacity-38 mix-blend-soft-light"
@@ -328,7 +330,7 @@ function FoilEffectOverlays({ effectId, pointer }) {
       )}
 
       {/* 75% (EFEITO 13): CYBERPUNK SCANLINE PERCORRENDO TODA A FIGURA */}
-      {effectId === 'cyber_glitch' && (
+      {effectId === 'cyber_glitch' && !cleanComposerMode && (
         <>
           <div
             className="absolute inset-0 pointer-events-none opacity-28"
@@ -362,13 +364,15 @@ function FoilEffectOverlays({ effectId, pointer }) {
               backgroundSize: '36px 36px, 44px 44px, 100% 100%',
             }}
           />
-          <div
-            className="absolute -inset-y-8 w-20 pointer-events-none sticker-sheen-bar"
-            style={{
-              background:
-                'linear-gradient(90deg, transparent, rgba(224,242,254,0.88), rgba(56,189,248,0.52), transparent)',
-            }}
-          />
+          {!cleanComposerMode && (
+            <div
+              className="absolute -inset-y-8 w-20 pointer-events-none sticker-sheen-bar"
+              style={{
+                background:
+                  'linear-gradient(90deg, transparent, rgba(224,242,254,0.88), rgba(56,189,248,0.52), transparent)',
+              }}
+            />
+          )}
         </>
       )}
 
@@ -775,6 +779,134 @@ function DubladorMusicalNotesOverlay({ accentHex = '#fbbf24', subtle = false }) 
   );
 }
 
+/**
+ * Disco de Vinil LP realista com sulcos concêntricos e feixe de luz rotativo contínuo.
+ */
+function SpinningVinylDisc({
+  accentHex = '#fbbf24',
+  sizeClass = 'w-[90%] aspect-square',
+  positionClass = 'top-[7%] left-1/2 -translate-x-1/2',
+  durationSec = 6,
+  subtle = false,
+}) {
+  return (
+    <div
+      aria-hidden="true"
+      className={`pointer-events-none select-none absolute ${positionClass} ${sizeClass} rounded-full flex items-center justify-center z-[2] ${
+        subtle ? 'opacity-45' : 'opacity-100'
+      }`}
+    >
+      <div
+        className="w-full h-full rounded-full relative flex items-center justify-center shadow-[0_8px_28px_rgba(0,0,0,0.95)]"
+        style={{
+          animation: `vinylLpSpin ${durationSec}s linear infinite`,
+          background:
+            'repeating-radial-gradient(circle, #18181b 0px, #18181b 2px, #09090b 2.5px, #09090b 5px)',
+          border: `1.5px solid ${accentHex}aa`,
+        }}
+      >
+        <div
+          className="absolute inset-0 rounded-full pointer-events-none"
+          style={{
+            background: `conic-gradient(from 0deg, transparent 0deg 50deg, ${accentHex}55 82deg, rgba(255,255,255,0.28) 90deg, ${accentHex}44 98deg, transparent 130deg 230deg, ${accentHex}44 262deg, rgba(255,255,255,0.24) 270deg, transparent 305deg 360deg)`,
+          }}
+        />
+        <div
+          className="absolute inset-[16%] rounded-full border pointer-events-none"
+          style={{ borderColor: `${accentHex}55` }}
+        />
+        <div className="absolute inset-[31%] rounded-full border border-white/15 pointer-events-none" />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Braço metálico com agulha de vitrola pousando suavemente sobre o vinil.
+ */
+function TurntableTonearmSvg({ accentHex = '#fde68a' }) {
+  return (
+    <svg
+      viewBox="0 0 64 80"
+      aria-hidden="true"
+      className="pointer-events-none select-none absolute w-12 h-16 top-1 right-1 z-[9] drop-shadow-[0_4px_8px_rgba(0,0,0,0.95)]"
+    >
+      <circle cx="48" cy="14" r="7" fill="#18181b" stroke={accentHex} strokeWidth="1.6" />
+      <circle cx="48" cy="14" r="2.6" fill={accentHex} />
+      <path
+        d="M47 16 L36 48 L22 61"
+        fill="none"
+        stroke="#e2e8f0"
+        strokeWidth="2.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M47 16 L36 48 L22 61"
+        fill="none"
+        stroke={accentHex}
+        strokeWidth="1"
+        strokeOpacity="0.65"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <rect
+        x="16"
+        y="58"
+        width="9"
+        height="5"
+        rx="1.5"
+        transform="rotate(-42 20 60)"
+        fill={accentHex}
+      />
+    </svg>
+  );
+}
+
+/**
+ * Palco oficial do Compositor (Modelo 3 — Disco Vivo + Agulha):
+ * grande vinil girando ao redor do retrato em destaque com braço e agulha dourada.
+ */
+function ComposerVinylPortraitStage({
+  displayPhotoUrl,
+  starName,
+  starIcon,
+  accentHex = '#fbbf24',
+}) {
+  return (
+    <div className="relative w-full h-full bg-[radial-gradient(circle_at_50%_40%,#18181b_0%,#050507_82%)] overflow-hidden">
+      <SpinningVinylDisc
+        accentHex={accentHex}
+        sizeClass="w-[90%] aspect-square"
+        positionClass="top-[7%] left-1/2 -translate-x-1/2"
+        durationSec={6}
+      />
+      <div
+        className="absolute top-[22%] left-1/2 -translate-x-1/2 w-[50%] aspect-square rounded-full overflow-hidden z-[4] border-2 bg-zinc-950"
+        style={{
+          borderColor: accentHex,
+          boxShadow: `0 0 16px ${accentHex}66, inset 0 0 10px rgba(0,0,0,0.7)`,
+        }}
+      >
+        {displayPhotoUrl ? (
+          <img
+            src={displayPhotoUrl}
+            alt={starName}
+            loading="lazy"
+            decoding="async"
+            className="w-full h-full object-cover object-top"
+          />
+        ) : (
+          <div className="w-full h-full bg-zinc-900 flex items-center justify-center text-4xl">
+            {starIcon}
+          </div>
+        )}
+      </div>
+      <TurntableTonearmSvg accentHex={accentHex} />
+    </div>
+  );
+}
+
 const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
   star,
   isStuck = false,
@@ -799,6 +931,7 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
 
   const isDirectorCard = isDirectorStar(star);
   const isDubladorCard = !isDirectorCard && isDubladorStar(star);
+  const isComposerCard = !isDirectorCard && !isDubladorCard && isComposerStar(star);
   const hasSideRails = isDirectorCard || isDubladorCard;
   const isNewEraVisionary = Boolean(star.isNewEraVisionary);
   const unlockFloor = isDirectorCard ? (isNewEraVisionary ? 40 : 20) : 15;
@@ -807,15 +940,34 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
     star.unlocks ||
     resolveUnlocksForPct(effectivePct, isDirectorCard, isNewEraVisionary, isDubladorCard);
 
-  const isUnlocked = Boolean(
-    overrideTierKey ||
-      forceUnlocked ||
-      (overridePct !== null
-        ? effectivePct >= unlockFloor
-        : star.isStickerUnlocked || effectivePct >= unlockFloor)
+  const hasPendingPack = Boolean(
+    !overrideTierKey &&
+      overridePct === null &&
+      !forceUnlocked &&
+      !demoBadge &&
+      !star.isSimulated &&
+      star.pendingPackId
   );
+  const hasSealedNewPack = Boolean(
+    hasPendingPack &&
+      !isStuck &&
+      (star.pendingPackType === 'new_sticker' ||
+        !star.pendingPackFromTier ||
+        star.pendingPackFromTier === 'cement' ||
+        star.pendingPackFromTier === 'carving')
+  );
+  const isUnlocked =
+    !hasSealedNewPack &&
+    Boolean(
+      overrideTierKey ||
+        forceUnlocked ||
+        (overridePct !== null
+          ? effectivePct >= unlockFloor
+          : star.isStickerUnlocked || effectivePct >= unlockFloor)
+    );
   const hasPendingOverlayUpgrade = Boolean(
     !overrideTierKey &&
+      !hasPendingPack &&
       isStuck &&
       star.hasRarityUpgradeToStick &&
       star.stuckTier
@@ -864,7 +1016,11 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
     ? auraPreset.shadow
     : visualTheme.boxShadow;
   const signatureFilm =
-    unlocks.galaUnlocked || unlocks.immortalUnlocked ? star.signatureFilm : null;
+    unlocks.galaUnlocked ||
+    unlocks.immortalUnlocked ||
+    (isComposerCard && unlocks.timelineUnlocked)
+      ? star.signatureFilm
+      : null;
 
   const displayPhotoUrl = resolveWalkMediaUrl(
     unlocks.skinsUnlocked && star.activePhotoUrl ? star.activePhotoUrl : star.photoUrl
@@ -936,6 +1092,12 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
           icon: '🎙️',
           title: 'Dublador(a) — Estúdio de Voz & Dublagem',
           className: 'bg-cyan-950/90 border-cyan-400/55',
+        }
+      : star.kind === 'composer'
+      ? {
+          icon: '🎼',
+          title: 'Maestro & Compositor — Trilhas Sonoras',
+          className: 'bg-indigo-950/90 border-indigo-400/60 text-indigo-100',
         }
       : isCoupleCard
       ? {
@@ -1023,13 +1185,14 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
       star.nextMilestone?.remainingFilms ||
       Math.max(1, Math.round(((unlockFloor - effectivePct) / 100) * (star.ceiling || 6)));
     return (
-      <button
-        type="button"
-        onClick={() => onSelect?.(star)}
-        className={`group relative aspect-[3/4] rounded-2xl border-2 border-dashed border-zinc-700/80 bg-zinc-900/55 hover:bg-zinc-900/85 hover:border-zinc-500 ${
-          hasSideRails ? 'px-4 py-3' : 'p-3'
-        } flex flex-col justify-between text-center transition-all cursor-pointer`}
-      >
+      <div className="relative aspect-[3/4]">
+        <button
+          type="button"
+          onClick={() => onSelect?.(star)}
+          className={`group relative z-10 w-full h-full rounded-2xl border-2 border-dashed border-zinc-700/80 bg-zinc-900/55 hover:bg-zinc-900/85 hover:border-zinc-500 ${
+            hasSideRails ? 'px-4 py-3' : 'p-3'
+          } flex flex-col justify-between text-center transition-all cursor-pointer`}
+        >
         {isDirectorCard && <Director35mmRails variant="locked" compact />}
         {isDubladorCard && <DubladorSoundwaveRails variant="locked" compact />}
         <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] font-mono text-zinc-400">
@@ -1052,8 +1215,19 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
         </div>
 
         <div className="flex flex-col items-center gap-2 my-auto">
-          <div className="w-14 h-14 rounded-full border-2 border-dashed border-zinc-700 bg-zinc-950/85 flex items-center justify-center text-2xl opacity-45 group-hover:opacity-80 transition-opacity">
-            {star.icon}
+          <div className="relative w-16 h-16 flex items-center justify-center">
+            {isComposerCard && (
+              <SpinningVinylDisc
+                accentHex="#71717a"
+                sizeClass="w-16 h-16"
+                positionClass="inset-0"
+                durationSec={12}
+                subtle
+              />
+            )}
+            <div className="relative z-10 w-12 h-12 rounded-full border-2 border-dashed border-zinc-700 bg-zinc-950/90 flex items-center justify-center text-xl opacity-65 group-hover:opacity-90 transition-opacity">
+              {star.icon}
+            </div>
           </div>
           <div className="w-full px-1">
             <p
@@ -1102,6 +1276,7 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
           Figurinha Bloqueada • Ver Dossiê →
         </span>
       </button>
+      </div>
     );
   }
 
@@ -1111,7 +1286,7 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
   if (!isStuck) {
     return (
       <div className="relative aspect-[3/4] sticker-flip-scene">
-        <div className={`sticker-flip-inner ${isFlipped && isGroupSelectable ? 'is-flipped' : ''}`}>
+        <div className={`relative z-10 sticker-flip-inner ${isFlipped && isGroupSelectable ? 'is-flipped' : ''}`}>
           <div
             onClick={() => onSelect?.(star)}
             role="button"
@@ -1213,17 +1388,19 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onStick?.(star.id);
-              }}
-              className="w-full py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-zinc-950 font-black text-xs shadow-lg flex items-center justify-center gap-1.5 transition-transform active:scale-95 cursor-pointer"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Colar Figurinha!</span>
-            </button>
+            {!hasPendingPack && onStick && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onStick?.(star.id);
+                }}
+                className="w-full py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-zinc-950 font-black text-xs shadow-lg flex items-center justify-center gap-1.5 transition-transform active:scale-95 cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Colar Figurinha!</span>
+              </button>
+            )}
           </div>
 
           {isGroupSelectable && (
@@ -1329,43 +1506,59 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
                     : visualTheme.innerTrimColor,
               }}
             >
-              {displayPhotoUrl ? (
-                <img
-                  src={displayPhotoUrl}
-                  alt={star.name}
-                  loading="lazy"
-                  decoding="async"
-                  className="w-full h-full object-cover object-top"
-                />
-              ) : (
-                <div className="w-full h-full bg-zinc-900 flex items-center justify-center text-5xl">
-                  {star.icon}
-                </div>
-              )}
-
-              <FoilEffectOverlays effectId={visualTheme.metallicType} pointer={pointer} />
-
-              {isDubladorCard && (
-                <>
-                  <div
-                    aria-hidden="true"
-                    className="absolute inset-x-0 bottom-0 h-28 pointer-events-none opacity-35"
-                    style={{
-                      backgroundImage:
-                        'repeating-linear-gradient(90deg, rgba(251,191,36,0.22) 0px, rgba(251,191,36,0.22) 2px, transparent 2px, transparent 7px)',
-                      maskImage: 'linear-gradient(to top, rgba(0,0,0,0.85), transparent)',
-                      WebkitMaskImage: 'linear-gradient(to top, rgba(0,0,0,0.85), transparent)',
-                    }}
-                  />
-                  <DubladorMusicalNotesOverlay
+              <div className="relative flex-1 min-h-0 w-full overflow-hidden flex flex-col">
+                {isComposerCard ? (
+                  <ComposerVinylPortraitStage
+                    displayPhotoUrl={displayPhotoUrl}
+                    starName={star.name}
+                    starIcon={star.icon}
                     accentHex={
                       unlocks.immortalUnlocked && !useCustomShowcaseFrame
                         ? auraPreset.accent
                         : visualTheme.accentHex || '#fbbf24'
                     }
                   />
-                </>
-              )}
+                ) : displayPhotoUrl ? (
+                  <img
+                    src={displayPhotoUrl}
+                    alt={star.name}
+                    loading="lazy"
+                    decoding="async"
+                    className="w-full h-full object-cover object-top"
+                  />
+                ) : (
+                  <div className="w-full h-full bg-zinc-900 flex items-center justify-center text-5xl">
+                    {star.icon}
+                  </div>
+                )}
+
+                <FoilEffectOverlays
+                  effectId={visualTheme.metallicType}
+                  pointer={pointer}
+                  cleanComposerMode={isComposerCard}
+                />
+
+                {isDubladorCard && (
+                  <>
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-x-0 bottom-0 h-28 pointer-events-none opacity-35"
+                      style={{
+                        backgroundImage:
+                          'repeating-linear-gradient(90deg, rgba(251,191,36,0.22) 0px, rgba(251,191,36,0.22) 2px, transparent 2px, transparent 7px)',
+                        maskImage: 'linear-gradient(to top, rgba(0,0,0,0.85), transparent)',
+                        WebkitMaskImage: 'linear-gradient(to top, rgba(0,0,0,0.85), transparent)',
+                      }}
+                    />
+                    <DubladorMusicalNotesOverlay
+                      accentHex={
+                        unlocks.immortalUnlocked && !useCustomShowcaseFrame
+                          ? auraPreset.accent
+                          : visualTheme.accentHex || '#fbbf24'
+                      }
+                    />
+                  </>
+                )}
 
               {/* Barra de alisamento do Rolo Adesivo */}
               {justStuck && (
@@ -1582,9 +1775,15 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
                           : visualTheme.accentHex
                       }88`,
                     }}
-                    title={`Obra-Prima Favorita: ${signatureFilm.title}`}
+                    title={
+                      isComposerCard
+                        ? `Disco de Ouro: ${signatureFilm.title}`
+                        : `Obra-Prima Favorita: ${signatureFilm.title}`
+                    }
                   >
-                    <span className="truncate">🏆 {signatureFilm.title}</span>
+                    <span className="truncate">
+                      {isComposerCard ? '💿' : '🏆'} {signatureFilm.title}
+                    </span>
                     {typeof signatureFilm.userRating === 'number' && (
                       <span className="font-mono font-black text-amber-300 shrink-0">
                         ★{signatureFilm.userRating.toFixed(1)}
@@ -1655,6 +1854,7 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
                     </span>
                   )}
                 </div>
+              </div>
               </div>
             </div>
             </div>

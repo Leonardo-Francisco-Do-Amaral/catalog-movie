@@ -10,6 +10,7 @@ const TimeMachinePage = React.lazy(() => import('../components/TimeMachinePage')
 const TrophiesPage = React.lazy(() => import('./TrophiesPage'));
 const UniverseCodexPage = React.lazy(() => import('./UniverseCodexPage'));
 const WalkOfFamePage = React.lazy(() => import('./WalkOfFamePage'));
+const StudioBoulevardPage = React.lazy(() => import('./StudioBoulevardPage'));
 const GuildaDestinoPage = React.lazy(() => import('./GuildaDestinoPage'));
 const RetrospectivePage = React.lazy(() => import('./RetrospectivePage'));
 import WalkOfFamePackToast from '../components/WalkOfFamePackToast';
@@ -266,6 +267,7 @@ export default function Dashboard({ onLockApp = null }) {
   const [secretReadyCount, setSecretReadyCount] = useState(0);
   const [chimeraReadyCount, setChimeraReadyCount] = useState(0);
   const [bingoReadyCount, setBingoReadyCount] = useState(0);
+  const [observatoryReadyCount, setObservatoryReadyCount] = useState(0);
   const [toastWalkOfFamePacks, setToastWalkOfFamePacks] = useState([]);
   const [walkOfFameRefreshKey, setWalkOfFameRefreshKey] = useState(0);
   const activeTabRef = useRef(activeTab);
@@ -303,6 +305,7 @@ export default function Dashboard({ onLockApp = null }) {
       { key: 'secret', url: `${API_BASE_URL}/secret-draw/status`, setter: setSecretReadyCount },
       { key: 'chimera', url: `${API_BASE_URL}/chimeras/status`, setter: setChimeraReadyCount },
       { key: 'bingo', url: `${API_BASE_URL}/bingo/status`, setter: setBingoReadyCount },
+      { key: 'observatory', url: `${API_BASE_URL}/observatory/status`, setter: setObservatoryReadyCount },
     ].filter((item) => onlyTarget === 'all' || item.key === onlyTarget);
 
     await Promise.allSettled(
@@ -601,15 +604,26 @@ export default function Dashboard({ onLockApp = null }) {
       return;
     }
     if (nextTab === 'walk_of_fame' && nextScope) {
-      setWalkOfFameScope(['directors', 'dubladores'].includes(nextScope) ? nextScope : 'actors');
+      setWalkOfFameScope(
+        ['directors', 'dubladores', 'composers'].includes(nextScope) ? nextScope : 'actors'
+      );
     }
-    if (nextTab === 'secret_draw' || nextTab === 'chimera') {
+    if (
+      nextTab === 'secret_draw' ||
+      nextTab === 'chimera' ||
+      nextTab === 'bingo' ||
+      nextTab === 'observatory'
+    ) {
       setGuildaSubTab(nextTab);
       setActiveTab('guilda');
       return;
     }
     if (nextTab === 'guilda') {
-      setGuildaSubTab(['class', 'secret_draw', 'chimera'].includes(nextScope) ? nextScope : 'class');
+      setGuildaSubTab(
+        ['class', 'secret_draw', 'chimera', 'bingo', 'observatory', 'bazaar'].includes(nextScope)
+          ? nextScope
+          : 'class'
+      );
       setActiveTab('guilda');
       return;
     }
@@ -644,6 +658,12 @@ export default function Dashboard({ onLockApp = null }) {
       if (h === '#diretores' || h === '#directors') {
         setWalkOfFameScope('directors');
         setActiveTab('walk_of_fame');
+      } else if (h === '#dubladores' || h === '#vozes') {
+        setWalkOfFameScope('dubladores');
+        setActiveTab('walk_of_fame');
+      } else if (h === '#compositores' || h === '#composers') {
+        setWalkOfFameScope('composers');
+        setActiveTab('walk_of_fame');
       } else if (h === '#album' || h === '#walk_of_fame') {
         setWalkOfFameScope('actors');
         setActiveTab('walk_of_fame');
@@ -655,6 +675,9 @@ export default function Dashboard({ onLockApp = null }) {
         setActiveTab('guilda');
       } else if (h === '#chimera' || h === '#quimera' || h === '#quimera-cinefila') {
         setGuildaSubTab('chimera');
+        setActiveTab('guilda');
+      } else if (h === '#observatory' || h === '#observatorio' || h === '#observatorio-astral') {
+        setGuildaSubTab('observatory');
         setActiveTab('guilda');
       }
     };
@@ -771,13 +794,16 @@ export default function Dashboard({ onLockApp = null }) {
     const onSecretSync = () => fetchGuildReadyCounts('secret');
     const onChimeraSync = () => fetchGuildReadyCounts('chimera');
     const onBingoSync = () => fetchGuildReadyCounts('bingo');
+    const onObservatorySync = () => fetchGuildReadyCounts('observatory');
     window.addEventListener('cine-secret-draw-sync', onSecretSync);
     window.addEventListener('cine-chimera-sync', onChimeraSync);
     window.addEventListener('cine-bingo-sync', onBingoSync);
+    window.addEventListener('cine-observatory-sync', onObservatorySync);
     return () => {
       window.removeEventListener('cine-secret-draw-sync', onSecretSync);
       window.removeEventListener('cine-chimera-sync', onChimeraSync);
       window.removeEventListener('cine-bingo-sync', onBingoSync);
+      window.removeEventListener('cine-observatory-sync', onObservatorySync);
     };
   }, [fetchGuildReadyCounts]);
 
@@ -1401,7 +1427,7 @@ export default function Dashboard({ onLockApp = null }) {
         audioCounts={audioCounts}
         walkOfFamePackCount={walkOfFamePacks.length}
         chimeraReadyCount={chimeraReadyCount}
-        guildReadyCount={secretReadyCount + chimeraReadyCount + bingoReadyCount}
+        guildReadyCount={secretReadyCount + chimeraReadyCount + bingoReadyCount + observatoryReadyCount}
         onLockApp={onLockApp}
       />
 
@@ -1424,6 +1450,7 @@ export default function Dashboard({ onLockApp = null }) {
             <span className="text-zinc-500 text-sm font-semibold tracking-wider uppercase">Carregando Catálogo...</span>
           </div>
         ) : activeTab === 'analytics' ||
+          activeTab === 'studio_boulevard' ||
           activeTab === 'retrospective' ||
           activeTab === 'challenge' ||
           activeTab === 'trophies' ||
@@ -1447,6 +1474,8 @@ export default function Dashboard({ onLockApp = null }) {
                 xpStatus={xpStatus}
                 onNavigateTab={handleNavigateTab}
               />
+            ) : activeTab === 'studio_boulevard' ? (
+              <StudioBoulevardPage movies={allMovies} />
             ) : activeTab === 'retrospective' ? (
               <RetrospectivePage movies={allMovies} />
             ) : activeTab === 'challenge' ? (
@@ -1503,6 +1532,8 @@ export default function Dashboard({ onLockApp = null }) {
                 onChimeraReadyCountChange={setChimeraReadyCount}
                 bingoReadyCount={bingoReadyCount}
                 onBingoReadyCountChange={setBingoReadyCount}
+                observatoryReadyCount={observatoryReadyCount}
+                onObservatoryReadyCountChange={setObservatoryReadyCount}
                 onRefreshGuildCounts={fetchGuildReadyCounts}
                 onXpStatusChange={(nextXp) => {
                   if (nextXp) applyXpStatus(nextXp);
@@ -1523,6 +1554,15 @@ export default function Dashboard({ onLockApp = null }) {
                   setInitialReleaseYear(relY ? String(relY) : '');
                   setInitialTmdbId(sug?.tmdbId || null);
                   setReviewSearchQuery(sug?.title || sug?.originalTitle || '');
+                  setIsFormOpen(true);
+                }}
+                onOpenAddMovieForObservatory={(star) => {
+                  setEditingMovie(null);
+                  setActiveSecretDrawCard(null);
+                  const relY = star?.year;
+                  setInitialReleaseYear(relY ? String(relY) : '');
+                  setInitialTmdbId(null);
+                  setReviewSearchQuery(star?.originalTitle || star?.title || '');
                   setIsFormOpen(true);
                 }}
               />
@@ -1866,6 +1906,7 @@ export default function Dashboard({ onLockApp = null }) {
           setSecretDrawRefreshKey((k) => k + 1);
           fetchGuildReadyCounts();
           window.dispatchEvent(new CustomEvent('cine-bingo-sync'));
+          window.dispatchEvent(new CustomEvent('cine-observatory-sync'));
 
           const savedMovieId = savedMovie?.movie_id || savedMovie?.id || null;
           const savedMovieTitle = savedMovie?.title || null;

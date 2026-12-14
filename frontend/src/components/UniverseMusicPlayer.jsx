@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Disc3, Music2, Pause, Play, Square, VolumeX, X } from 'lucide-react';
+import { Disc3, ExternalLink, Music2, Pause, Play, Square, VolumeX, X } from 'lucide-react';
 import { isAudioMuted } from '../utils/trophyAudio';
 import {
   UNIVERSE_MUSIC_PLAY_EVENT,
   UNIVERSE_MUSIC_STOP_EVENT,
   encodeAudioUrl,
+  setCurrentFloatingTrackSnapshot,
 } from '../utils/universeAudio';
 
 const TIER_ACCENTS = {
@@ -94,6 +95,7 @@ export default function UniverseMusicPlayer() {
   const handleClose = useCallback(() => {
     disposeAudio();
     setTrack(null);
+    setCurrentFloatingTrackSnapshot(null);
     setIsPlaying(false);
     setHasEnded(false);
     setCurrentTime(0);
@@ -161,7 +163,8 @@ export default function UniverseMusicPlayer() {
   useEffect(() => {
     const onPlayTrack = (e) => {
       const detail = e?.detail;
-      if (!detail?.url) return;
+      const isSpotifyMode = detail?.kind === 'spotify' && Boolean(detail?.spotifyEmbedUrl);
+      if (!detail?.url && !isSpotifyMode) return;
 
       disposeAudio();
 
@@ -172,6 +175,11 @@ export default function UniverseMusicPlayer() {
       setDuration(0);
       setAutoplayBlocked(false);
       setTrack(detail);
+
+      if (isSpotifyMode) {
+        setIsPlaying(true);
+        return;
+      }
 
       const src = detail.encodedUrl || encodeAudioUrl(detail.url);
       const audio = new Audio(src);
@@ -252,14 +260,17 @@ export default function UniverseMusicPlayer() {
 
   const tierKey = String(track.tier || 'gold').toLowerCase();
   const accent = TIER_ACCENTS[tierKey] || TIER_ACCENTS.gold;
+  const isSpotifyTrack = track.kind === 'spotify' && Boolean(track.spotifyEmbedUrl);
   const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
 
   const playerNode = (
     <aside
-      aria-label="Player de Trilha do Universo"
-      className={`fixed bottom-3 left-3 sm:bottom-5 sm:left-5 z-[10020] w-[calc(100vw-1.5rem)] sm:w-[348px] rounded-2xl border ${accent.border} bg-zinc-950/92 backdrop-blur-xl ${accent.glow} text-zinc-100 p-3.5 transition-all`}
+      aria-label="Player Persistente de Trilha"
+      className={`fixed bottom-3 left-3 sm:bottom-5 sm:left-5 z-[10020] w-[calc(100vw-1.5rem)] ${
+        isSpotifyTrack ? 'sm:w-[368px]' : 'sm:w-[348px]'
+      } rounded-2xl border ${accent.border} bg-zinc-950/92 backdrop-blur-xl ${accent.glow} text-zinc-100 p-3.5 transition-all`}
     >
-      {/* Topo: Disco Animado + Origem do Universo + Botão Fechar */}
+      {/* Topo: Disco Animado + Origem do Universo / Maestro + Botão Fechar */}
       <div className="flex items-start justify-between gap-2.5">
         <div className="flex items-center gap-2.5 min-w-0">
           <div
@@ -271,7 +282,11 @@ export default function UniverseMusicPlayer() {
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <span className={`px-1.5 py-0.5 rounded-md border text-[9px] font-black uppercase tracking-wider ${accent.badge}`}>
-                {track.entityType === 'mega_saga' ? 'Mega-Saga' : accent.label}
+                {isSpotifyTrack
+                  ? 'Trilha Flutuante'
+                  : track.entityType === 'mega_saga'
+                  ? 'Mega-Saga'
+                  : accent.label}
               </span>
               {track.universeTitle && (
                 <span className="text-[10px] font-semibold text-zinc-400 truncate">
@@ -300,84 +315,119 @@ export default function UniverseMusicPlayer() {
         </button>
       </div>
 
-      {/* Barra de Progresso Clicável + Tempo */}
-      <div className="mt-3 space-y-1.5">
-        <div
-          role="slider"
-          tabIndex={0}
-          aria-label="Progresso da música"
-          aria-valuemin={0}
-          aria-valuemax={Math.round(duration || 0)}
-          aria-valuenow={Math.round(currentTime || 0)}
-          onClick={handleSeek}
-          onKeyDown={(e) => {
-            if (!audioRef.current || !duration) return;
-            if (e.key === 'ArrowRight') {
-              audioRef.current.currentTime = Math.min(duration, audioRef.current.currentTime + 5);
-            } else if (e.key === 'ArrowLeft') {
-              audioRef.current.currentTime = Math.max(0, audioRef.current.currentTime - 5);
-            }
-          }}
-          className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden cursor-pointer group"
-        >
-          <div
-            className={`h-full rounded-full bg-gradient-to-r ${accent.progress} transition-[width] duration-150`}
-            style={{ width: `${progressPct}%` }}
+      {isSpotifyTrack ? (
+        <div className="mt-3 flex flex-col gap-2">
+          <iframe
+            key={track.spotifyEmbedUrl}
+            title={`Spotify Flutuante - ${track.title}`}
+            src={track.spotifyEmbedUrl}
+            width="100%"
+            height="80"
+            frameBorder="0"
+            allowFullScreen
+            allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+            loading="lazy"
+            className="w-full rounded-xl bg-black"
           />
-        </div>
-
-        <div className="flex items-center justify-between text-[10px] font-mono text-zinc-400">
-          <span>{formatTime(currentTime)}</span>
-          <span className="text-[9px] uppercase tracking-wider font-sans font-bold text-zinc-500">
-            {globalMuted ? (
-              <span className="inline-flex items-center gap-1 text-amber-400">
-                <VolumeX className="w-3 h-3" /> Áudio silenciado
-              </span>
-            ) : autoplayBlocked ? (
-              <span className="text-amber-300">Clique em Tocar</span>
-            ) : hasEnded ? (
-              'Concluída'
-            ) : isPlaying ? (
-              'Tocando no site'
-            ) : (
-              'Parado'
+          <div className="flex items-center justify-between gap-2 text-[10px]">
+            <span className="text-zinc-400 truncate">
+              Continua tocando enquanto você navega no app
+            </span>
+            {track.externalUrl && (
+              <a
+                href={track.externalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-bold text-emerald-300 hover:text-emerald-200 shrink-0"
+              >
+                <span>Spotify</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
             )}
-          </span>
-          <span>{formatTime(duration)}</span>
+          </div>
         </div>
-      </div>
+      ) : (
+        <>
+          {/* Barra de Progresso Clicável + Tempo */}
+          <div className="mt-3 space-y-1.5">
+            <div
+              role="slider"
+              tabIndex={0}
+              aria-label="Progresso da música"
+              aria-valuemin={0}
+              aria-valuemax={Math.round(duration || 0)}
+              aria-valuenow={Math.round(currentTime || 0)}
+              onClick={handleSeek}
+              onKeyDown={(e) => {
+                if (!audioRef.current || !duration) return;
+                if (e.key === 'ArrowRight') {
+                  audioRef.current.currentTime = Math.min(duration, audioRef.current.currentTime + 5);
+                } else if (e.key === 'ArrowLeft') {
+                  audioRef.current.currentTime = Math.max(0, audioRef.current.currentTime - 5);
+                }
+              }}
+              className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden cursor-pointer group"
+            >
+              <div
+                className={`h-full rounded-full bg-gradient-to-r ${accent.progress} transition-[width] duration-150`}
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
 
-      {/* Controles Simples: Tocar/Pausar, Parar e Fechar */}
-      <div className="mt-2.5 flex items-center gap-2">
-        <button
-          type="button"
-          onClick={handleTogglePlay}
-          className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer ${accent.playBtn}`}
-        >
-          {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 fill-current" />}
-          <span>{isPlaying ? 'Pausar' : hasEnded ? 'Ouvir de Novo' : 'Tocar'}</span>
-        </button>
+            <div className="flex items-center justify-between text-[10px] font-mono text-zinc-400">
+              <span>{formatTime(currentTime)}</span>
+              <span className="text-[9px] uppercase tracking-wider font-sans font-bold text-zinc-500">
+                {globalMuted ? (
+                  <span className="inline-flex items-center gap-1 text-amber-400">
+                    <VolumeX className="w-3 h-3" /> Áudio silenciado
+                  </span>
+                ) : autoplayBlocked ? (
+                  <span className="text-amber-300">Clique em Tocar</span>
+                ) : hasEnded ? (
+                  'Concluída'
+                ) : isPlaying ? (
+                  'Tocando no site'
+                ) : (
+                  'Parado'
+                )}
+              </span>
+              <span>{formatTime(duration)}</span>
+            </div>
+          </div>
 
-        <button
-          type="button"
-          onClick={handleStopTrack}
-          title="Parar música e voltar ao início"
-          className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/12 text-zinc-200 text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer"
-        >
-          <Square className="w-3 h-3 fill-current" />
-          <span>Parar</span>
-        </button>
+          {/* Controles Simples: Tocar/Pausar, Parar e Fechar */}
+          <div className="mt-2.5 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleTogglePlay}
+              className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer ${accent.playBtn}`}
+            >
+              {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 fill-current" />}
+              <span>{isPlaying ? 'Pausar' : hasEnded ? 'Ouvir de Novo' : 'Tocar'}</span>
+            </button>
 
-        <button
-          type="button"
-          onClick={handleClose}
-          title="Parar e fechar player"
-          className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-200 text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer"
-        >
-          <X className="w-3.5 h-3.5" />
-          <span>Fechar</span>
-        </button>
-      </div>
+            <button
+              type="button"
+              onClick={handleStopTrack}
+              title="Parar música e voltar ao início"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/12 text-zinc-200 text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer"
+            >
+              <Square className="w-3 h-3 fill-current" />
+              <span>Parar</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleClose}
+              title="Parar e fechar player"
+              className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-200 text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>Fechar</span>
+            </button>
+          </div>
+        </>
+      )}
     </aside>
   );
 

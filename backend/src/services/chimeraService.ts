@@ -356,7 +356,7 @@ export const EMPTY_CHIMERA_XP_SUMMARY: ChimeraXpSummary = {
   claimedMap: {},
 };
 
-export const WEEKLY_CHIMERA_CHIPS_LIMIT = 4;
+export const WEEKLY_CHIMERA_CHIPS_LIMIT = 2;
 export const MAX_CHIMERA_CHIPS_BANK = 8;
 export const CHIMERA_DECLINE_CHIPS_LIMIT = 1;
 export const MAX_CHIMERA_DECLINE_BANK = 2;
@@ -724,8 +724,8 @@ export async function ensureChimeraTables(): Promise<void> {
     CREATE TABLE IF NOT EXISTS chimera_wallet (
       id INTEGER PRIMARY KEY DEFAULT 1,
       week_key VARCHAR(20) NOT NULL,
-      weekly_allowance INTEGER NOT NULL DEFAULT 3,
-      chips_remaining INTEGER NOT NULL DEFAULT 3,
+      weekly_allowance INTEGER NOT NULL DEFAULT 2,
+      chips_remaining INTEGER NOT NULL DEFAULT 2,
       chips_used_this_week INTEGER NOT NULL DEFAULT 0,
       decline_chips_remaining INTEGER NOT NULL DEFAULT 1,
       next_blessed_rolls INTEGER NOT NULL DEFAULT 0,

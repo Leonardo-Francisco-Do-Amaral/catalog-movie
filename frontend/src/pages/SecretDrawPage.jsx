@@ -712,8 +712,7 @@ export default function SecretDrawPage({
     const phaseTimer = setTimeout(() => setShuffleDeepLoading(true), 1350);
     const minShuffleWait = new Promise((resolve) => setTimeout(resolve, 1150));
     try {
-      const canChoose = Boolean(statusData?.chipsWallet?.canChooseCardCount);
-      const requestedCount = canChoose && countMode !== 'random' ? Number(countMode) : null;
+      const requestedCount = countMode === 'random' ? 'random' : Number(countMode);
       const [res] = await Promise.all([
         axios.post(`${API_BASE_URL}/secret-draw/draw`, { requestedCount, sagaRule }),
         minShuffleWait,
@@ -725,11 +724,13 @@ export default function SecretDrawPage({
           setBazaarProfile(res.data.bazaarStatus);
           dispatchHarlequinProfileSync(res.data.bazaarStatus);
         }
-        const cardsLen = res.data?.data?.round?.cards?.length || 3;
+        const cardsLen = res.data?.data?.round?.cards?.length || 10;
         triggerDealSequence(cardsLen);
         dispatchHarlequinWorldEvent('secret_draw', { cardsCount: cardsLen });
         setInfoBanner(
-          `🍀 Foi sorteado ${cardsLen} carta${cardsLen === 1 ? '' : 's'} — boa sorte! (${canChoose ? 'Escolha liberada neste ciclo' : '1ª Ficha aleatória'})`
+          `🍀 Foi sorteado ${cardsLen} carta${cardsLen === 1 ? '' : 's'} — boa sorte! (${
+            countMode === 'random' ? 'Quantidade aleatória (3–10)' : `${cardsLen} cartas selecionadas`
+          })`
         );
       }
     } catch (err) {
@@ -1381,11 +1382,12 @@ export default function SecretDrawPage({
   const xpSummary = statusData?.xpSummary || {};
   const chipsWallet = statusData?.chipsWallet || {
     weekKey: '',
-    weeklyAllowance: 3,
-    chipsRemaining: 3,
+    weeklyAllowance: 1,
+    chipsRemaining: 1,
     chipsUsedThisWeek: 0,
     maxChipsBank: 5,
     cycleDays: 15,
+    canChooseCardCount: true,
     boomerangAllowance: 2,
     boomerangChipsRemaining: 2,
     boomerangUsedThisWeek: 0,
@@ -1393,7 +1395,7 @@ export default function SecretDrawPage({
     nextResetLabel: 'Dias 1 e 15 do mês (Brasília)',
   };
   const chipsRemaining = Number(chipsWallet.chipsRemaining ?? 0);
-  const chipsAllowance = Number(chipsWallet.weeklyAllowance ?? 3);
+  const chipsAllowance = Number(chipsWallet.weeklyAllowance ?? 1);
   const maxChipsBank = Number(chipsWallet.maxChipsBank ?? 5);
   const boomerangChipsRemaining = Number(chipsWallet.boomerangChipsRemaining ?? 2);
   const boomerangAllowance = Number(chipsWallet.boomerangAllowance ?? 2);
@@ -1402,7 +1404,6 @@ export default function SecretDrawPage({
   const declineChipThreshold = Math.max(1, Number(chipsWallet.declineChipThreshold ?? 5));
   const declineChipsEarnedTotal = Math.max(0, Number(chipsWallet.declineChipsEarnedTotal ?? 0));
   const declinesLeftForChip = Math.max(1, declineChipThreshold - declineChipProgress);
-  const canChooseCardCount = Boolean(chipsWallet.canChooseCardCount);
   const activeWatchLimit = Number(statusData?.activeWatchLimit || 10);
   const activeWatchCount = Number(statusData?.activeWatchCount || 0);
   const currentRound = statusData?.currentRound || null;
@@ -1804,7 +1805,9 @@ export default function SecretDrawPage({
                         ? `Fila cheia (${activeWatchCount}/${activeWatchLimit}). Conclua ou decline um filme abaixo para sortear novamente.`
                         : chipsRemaining <= 0
                           ? `Suas fichas acabaram! Recarrega ${chipsWallet.nextResetLabel}.`
-                          : `Gasta 1 ficha (${chipsRemaining} restante${chipsRemaining === 1 ? '' : 's'}) e sorteia de 3 a 10 cartas`
+                          : countMode !== 'random'
+                            ? `Gasta 1 ficha (${chipsRemaining} restante${chipsRemaining === 1 ? '' : 's'}) e sorteia ${countMode} cartas`
+                            : `Gasta 1 ficha (${chipsRemaining} restante${chipsRemaining === 1 ? '' : 's'}) e sorteia de 3 a 10 cartas`
                     }
                     className="flex items-center gap-2 px-5 py-3 rounded-2xl text-xs sm:text-sm font-black uppercase tracking-wider bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 hover:brightness-110 text-slate-950 shadow-[0_10px_28px_rgba(245,158,11,0.28)] transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                   >
@@ -1813,7 +1816,7 @@ export default function SecretDrawPage({
                       ? 'Embaralhando...'
                       : isDeckClosedOutOfChips
                         ? `🔒 Recarrega ${chipsWallet.nextResetLabel}`
-                        : canChooseCardCount && countMode !== 'random'
+                        : countMode !== 'random'
                           ? `Sortear ${countMode} Cartas`
                           : 'Sortear Cartas (3–10)'}
                   </button>
@@ -1863,8 +1866,9 @@ export default function SecretDrawPage({
               {showRulesStrip && (
                 <div className="rounded-2xl border border-amber-400/25 bg-black/45 p-3.5 sm:p-4 flex flex-col gap-3">
                   <div className="text-xs text-zinc-300 leading-relaxed">
-                    As fichas são depositadas no <strong className="text-amber-300">dia 1º e no dia 15 de cada mês</strong> ({chipsAllowance} fichas por depósito, acumula até {maxChipsBank}) e cada sorteio abre de{' '}
-                    <strong className="text-white">3 a 10 cartas fechadas</strong>. Declínios são{' '}
+                    As fichas são depositadas no <strong className="text-amber-300">dia 1º e no dia 15 de cada mês</strong> ({chipsAllowance}{' '}
+                    {chipsAllowance === 1 ? 'ficha por depósito' : 'fichas por depósito'}, acumula até {maxChipsBank}) e cada sorteio abre{' '}
+                    <strong className="text-white">10 cartas por padrão</strong> (modificável de 3 a 10 ou aleatório). Declínios são{' '}
                     <strong className="text-emerald-300">ilimitados</strong> e <strong className="text-fuchsia-300">a cada {declineChipThreshold} declínios no Vórtice você ganha +1 🎟️ Ficha de Sorteio automaticamente</strong>; para devolver um filme ao baralho sem queimá-lo, use uma{' '}
                     <strong className="text-sky-300">Ficha Bumerangue</strong> ({boomerangAllowance} nos dias 1 e 15, máx. {maxBoomerangBank}).{' '}
                     Já assistidas no catálogo: <strong className="text-zinc-200">{pool.watchedCount || 0}</strong>.
@@ -1922,47 +1926,36 @@ export default function SecretDrawPage({
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5 border-t border-zinc-800/60 text-[11px]">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="text-zinc-500 font-black uppercase tracking-wider mr-1">Qtd. Cartas:</span>
-                      {!canChooseCardCount ? (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="px-2.5 py-1 rounded-lg font-black border bg-fuchsia-500/20 border-fuchsia-400/55 text-fuchsia-100">
-                            🎲 1ª Ficha: Sorteio Aleatório (3–10 cartas)
-                          </span>
-                          <span className="text-[10px] text-amber-300/85 font-semibold px-2 py-0.5 rounded-md bg-amber-500/10 border border-amber-400/30">
-                            🔒 Escolha manual libera a partir da 2ª ficha do ciclo
-                          </span>
-                        </div>
-                      ) : (
-                        <div className="flex flex-wrap items-center gap-1">
-                          <span className="text-[10px] font-black text-emerald-300 bg-emerald-500/15 border border-emerald-400/40 px-2 py-0.5 rounded-md mr-1">
-                            🔓 Escolha Liberada:
-                          </span>
+                      <div className="flex flex-wrap items-center gap-1">
+                        <span className="text-[10px] font-black text-emerald-300 bg-emerald-500/15 border border-emerald-400/40 px-2 py-0.5 rounded-md mr-1">
+                          🔓 Padrão 10 (Modificável):
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setCountMode('random')}
+                          className={`px-2 py-1 rounded-lg font-black border transition-all cursor-pointer ${
+                            countMode === 'random'
+                              ? 'bg-fuchsia-500/25 border-fuchsia-400/60 text-fuchsia-100'
+                              : 'bg-zinc-900 border-zinc-700 text-zinc-300 hover:border-zinc-500'
+                          }`}
+                        >
+                          🎲 Aleatório
+                        </button>
+                        {[3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
                           <button
+                            key={n}
                             type="button"
-                            onClick={() => setCountMode('random')}
-                            className={`px-2 py-1 rounded-lg font-black border transition-all cursor-pointer ${
-                              countMode === 'random'
-                                ? 'bg-fuchsia-500/25 border-fuchsia-400/60 text-fuchsia-100'
+                            onClick={() => setCountMode(String(n))}
+                            className={`w-7 py-1 rounded-lg font-black font-mono border transition-all cursor-pointer ${
+                              countMode === String(n)
+                                ? 'bg-amber-400 text-slate-950 border-amber-200 shadow'
                                 : 'bg-zinc-900 border-zinc-700 text-zinc-300 hover:border-zinc-500'
                             }`}
                           >
-                            🎲 Aleatório
+                            {n}
                           </button>
-                          {[3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
-                            <button
-                              key={n}
-                              type="button"
-                              onClick={() => setCountMode(String(n))}
-                              className={`w-7 py-1 rounded-lg font-black font-mono border transition-all cursor-pointer ${
-                                countMode === String(n)
-                                  ? 'bg-amber-400 text-slate-950 border-amber-200 shadow'
-                                  : 'bg-zinc-900 border-zinc-700 text-zinc-300 hover:border-zinc-500'
-                              }`}
-                            >
-                              {n}
-                            </button>
-                          ))}
-                        </div>
-                      )}
+                        ))}
+                      </div>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5">

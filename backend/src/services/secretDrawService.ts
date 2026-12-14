@@ -557,7 +557,7 @@ export interface SecretDrawRound {
 }
 
 export const MAX_ACTIVE_SECRET_PICKS = 10;
-export const WEEKLY_DRAW_CHIPS_LIMIT = 3;
+export const WEEKLY_DRAW_CHIPS_LIMIT = 1;
 export const MAX_DRAW_CHIPS_BANK = 5;
 export const WEEKLY_BOOMERANG_CHIPS_LIMIT = 2;
 export const MAX_BOOMERANG_CHIPS_BANK = 4;
@@ -747,8 +747,8 @@ export async function ensureSecretDrawTables(): Promise<void> {
     CREATE TABLE IF NOT EXISTS secret_draw_wallet (
       id INTEGER PRIMARY KEY DEFAULT 1,
       week_key VARCHAR(20) NOT NULL,
-      weekly_allowance INTEGER NOT NULL DEFAULT 2,
-      chips_remaining INTEGER NOT NULL DEFAULT 2,
+      weekly_allowance INTEGER NOT NULL DEFAULT 1,
+      chips_remaining INTEGER NOT NULL DEFAULT 1,
       chips_used_this_week INTEGER NOT NULL DEFAULT 0,
       boomerang_weekly_allowance INTEGER NOT NULL DEFAULT 2,
       boomerang_chips_remaining INTEGER NOT NULL DEFAULT 2,
@@ -863,7 +863,7 @@ function mapSecretDrawWalletRow(row: any, nextResetLabel: string): SecretDrawChi
     chipsUsedThisWeek: usedCount,
     maxChipsBank: MAX_DRAW_CHIPS_BANK,
     cycleDays: CYCLE_PERIOD_DAYS,
-    canChooseCardCount: usedCount >= 1,
+    canChooseCardCount: true,
     boomerangAllowance: WEEKLY_BOOMERANG_CHIPS_LIMIT,
     boomerangChipsRemaining: Math.max(
       0,
@@ -3165,14 +3165,14 @@ async function resolveFreshMovieBatchForSeats(params: {
 }
 
 export async function drawSecretCards(
-  options: number | { requestedCount?: number | null; sagaRule?: SecretDrawSagaRule } = {}
+  options: number | { requestedCount?: number | 'random' | null; sagaRule?: SecretDrawSagaRule } = {}
 ): Promise<{
   round: SecretDrawRound;
   poolSummary: any;
 }> {
   await ensurePoolPopulatedIfEmpty();
 
-  // Verifica saldo de fichas do ciclo dias 1 e 15 (3 por recarga, acúmulo máx. 5) antes de consultar APIs
+  // Verifica saldo de fichas do ciclo dias 1 e 15 (1 por recarga, acúmulo máx. 5) antes de consultar APIs
   const wallet = await ensureWeeklyChipsWallet();
   if (wallet.chipsRemaining <= 0) {
     throw new Error(
@@ -3187,15 +3187,17 @@ export async function drawSecretCards(
   ]);
   const extraCardsArmed = Math.max(0, Number(armedFlags.pendingExtraCards || 0));
 
-  // Regra das 2 fichas: a 1ª ficha da semana é SEMPRE sorteio aleatório (3 a 10); a 2ª libera escolher a quantidade!
+  // Escolha livre desde a 1ª ficha: padrão 10 cartas (modificável de 3 a 10 ou aleatório)
   const rawRequested = typeof options === 'number' ? options : options?.requestedCount;
   const parsedRequested =
-    wallet.canChooseCardCount && rawRequested != null && Number.isFinite(Number(rawRequested))
-      ? Math.max(3, Math.min(10, Math.floor(Number(rawRequested))))
-      : null;
+    rawRequested === 'random'
+      ? 3 + Math.floor(Math.random() * 8)
+      : rawRequested != null && Number.isFinite(Number(rawRequested))
+        ? Math.max(3, Math.min(10, Math.floor(Number(rawRequested))))
+        : 10;
   const baseCardCount = activeBuff?.forceCardCount
     ? Math.max(3, Math.min(15, Math.floor(Number(activeBuff.forceCardCount))))
-    : parsedRequested ?? 3 + Math.floor(Math.random() * 8);
+    : parsedRequested;
   const cardCount = Math.max(3, Math.min(18, baseCardCount + extraCardsArmed));
   const sagaRule: SecretDrawSagaRule =
     typeof options === 'object' && options?.sagaRule ? options.sagaRule : 'redirect_first';

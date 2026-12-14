@@ -199,6 +199,10 @@ export interface GuildGoldBreakdown {
       count: number;
       totalGold: number;
     };
+    observatory: {
+      count: number;
+      totalGold: number;
+    };
     mysteryBox: {
       boxesOpened: number;
       totalGold: number;
@@ -1159,19 +1163,33 @@ async function computeGoldEconomyForRow(
          (SELECT COUNT(*) FILTER (WHERE gold_awarded > 0)::int FROM chimera_contracts WHERE status = 'claimed') AS chimera_cnt,
          (SELECT COALESCE(SUM(gold_awarded), 0)::int FROM chimera_contracts WHERE status = 'claimed') AS chimera_total,
          (SELECT COUNT(*) FILTER (WHERE gold_awarded > 0)::int FROM bingo_boards) AS bingo_cnt,
-         (SELECT COALESCE(SUM(gold_awarded), 0)::int FROM bingo_boards) AS bingo_total`
-    ).catch(() => ({
-      rows: [
-        {
-          secret_cnt: 0,
-          secret_total: 0,
-          chimera_cnt: 0,
-          chimera_total: 0,
-          bingo_cnt: 0,
-          bingo_total: 0,
-        },
-      ],
-    })),
+         (SELECT COALESCE(SUM(gold_awarded), 0)::int FROM bingo_boards) AS bingo_total,
+         (SELECT COUNT(*) FILTER (WHERE gold_awarded > 0 AND COALESCE(is_lab, FALSE) = FALSE)::int FROM observatory_reward_events) AS obs_cnt,
+         (SELECT COALESCE(SUM(gold_awarded), 0)::int FROM observatory_reward_events WHERE COALESCE(is_lab, FALSE) = FALSE) AS obs_total`
+    ).catch(async () => {
+      const baseRes = await query(
+        `SELECT
+           (SELECT COUNT(*) FILTER (WHERE gold_awarded > 0)::int FROM secret_draw_picks WHERE status = 'completed') AS secret_cnt,
+           (SELECT COALESCE(SUM(gold_awarded), 0)::int FROM secret_draw_picks WHERE status = 'completed') AS secret_total,
+           (SELECT COUNT(*) FILTER (WHERE gold_awarded > 0)::int FROM chimera_contracts WHERE status = 'claimed') AS chimera_cnt,
+           (SELECT COALESCE(SUM(gold_awarded), 0)::int FROM chimera_contracts WHERE status = 'claimed') AS chimera_total,
+           (SELECT COUNT(*) FILTER (WHERE gold_awarded > 0)::int FROM bingo_boards) AS bingo_cnt,
+           (SELECT COALESCE(SUM(gold_awarded), 0)::int FROM bingo_boards) AS bingo_total`
+      ).catch(() => ({
+        rows: [
+          {
+            secret_cnt: 0,
+            secret_total: 0,
+            chimera_cnt: 0,
+            chimera_total: 0,
+            bingo_cnt: 0,
+            bingo_total: 0,
+          },
+        ],
+      }));
+      const r0 = baseRes.rows?.[0] || {};
+      return { rows: [{ ...r0, obs_cnt: 0, obs_total: 0 }] };
+    }),
   ]);
 
   const byBand = buildEmptyMoviesGoldBands();
@@ -1204,12 +1222,14 @@ async function computeGoldEconomyForRow(
   const chimeraGoldTotal = Math.max(0, Number(gs.chimera_total || 0));
   const bingoGoldCount = Math.max(0, Number(gs.bingo_cnt || 0));
   const bingoGoldTotal = Math.max(0, Number(gs.bingo_total || 0));
+  const observatoryGoldCount = Math.max(0, Number(gs.obs_cnt || 0));
+  const observatoryGoldTotal = Math.max(0, Number(gs.obs_total || 0));
   const boxesOpenedCount = Math.max(0, Number(row.boxes_opened_count || 0));
   const lootboxGoldEarned = Math.max(0, Number(row.lootbox_gold_earned || 0));
 
   const specialCardsGold = Math.max(
     0,
-    bonusCoins - (secretGoldPicks + chimeraGoldTotal + bingoGoldTotal + lootboxGoldEarned)
+    bonusCoins - (secretGoldPicks + chimeraGoldTotal + bingoGoldTotal + observatoryGoldTotal + lootboxGoldEarned)
   );
 
   return {
@@ -1246,6 +1266,10 @@ async function computeGoldEconomyForRow(
         bingo: {
           count: bingoGoldCount,
           totalGold: bingoGoldTotal,
+        },
+        observatory: {
+          count: observatoryGoldCount,
+          totalGold: observatoryGoldTotal,
         },
         mysteryBox: {
           boxesOpened: boxesOpenedCount,
@@ -1681,6 +1705,23 @@ export async function grantTacticalPowerCharge(
     [JSON.stringify(nextCharges)]
   );
   return buildStatusFromRow(upd.rows[0], monthInfo);
+}
+
+/**
+ * Credita Chaves do Relicário 35mm diretamente na carteira do Bazar (ex.: prêmio da Constelação de Cassiopeia).
+ */
+export async function grantMysteryBoxTickets(amount = 1): Promise<number> {
+  const safeAmt = Math.max(1, Math.min(20, Math.floor(Number(amount) || 1)));
+  await ensureAndSyncBazaarRow();
+  const upd = await query(
+    `UPDATE guild_bazaar_profile
+     SET mystery_box_tickets = COALESCE(mystery_box_tickets, 0) + $1,
+         updated_at = CURRENT_TIMESTAMP
+     WHERE id = 1
+     RETURNING mystery_box_tickets`,
+    [safeAmt]
+  );
+  return Math.max(0, Number(upd.rows[0]?.mystery_box_tickets || 0));
 }
 
 export async function getSecretArmedFlags(): Promise<SecretArmedFlags> {
