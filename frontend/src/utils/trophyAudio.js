@@ -224,6 +224,9 @@ const SOUND_PATHS = {
   walkOfFameTimelineComplete: null,
   walkOfFameLockUnlock: null,
   walkOfFameSignatureWrite: null,
+  futureCapsule: {
+    barrierBreak: '/sounds/extras-memes/banco-reserva/barrier-break-1.mp3',
+  },
 };
 
 const TIER_ALIAS_MAP = {
@@ -2418,5 +2421,153 @@ export function playComposerVinylPreview(tierKey = 'bronze') {
       delay: 0.12 + idx * 0.11,
     });
   });
+  return true;
+}
+
+let cachedCapsuleBarrierAudio = null;
+
+/**
+ * Fase inicial do ritual ("chamado"): aquece o arquivo barrier-break-1.mp3 e toca
+ * apenas um acorde arcano ascendente enquanto o card avança para o centro da tela.
+ */
+export function playFutureCapsuleChargeHum() {
+  if (typeof window === 'undefined' || isAudioMuted()) return false;
+  getAudioContext();
+  try {
+    if (!cachedCapsuleBarrierAudio && typeof Audio !== 'undefined') {
+      cachedCapsuleBarrierAudio = new Audio(encodeAudioSrc(SOUND_PATHS.futureCapsule.barrierBreak));
+      cachedCapsuleBarrierAudio.preload = 'auto';
+      cachedCapsuleBarrierAudio.load();
+    }
+  } catch {
+    // ignore preload errors
+  }
+
+  playSynthTimelineTone({
+    frequency: 196.0,
+    endFrequency: 329.63,
+    duration: 0.62,
+    gainPeak: 0.05,
+    type: 'sine',
+    delay: 0.02,
+  });
+  return true;
+}
+
+/**
+ * Sincronizado com a animação de quebra do cadeado (rachadura -> estouro dos fragmentos):
+ * dispara barrier-break-1.mp3 (~1,93s) junto com estalo e estilhaço cristalino.
+ */
+export function playFutureCapsuleLockBreakSound() {
+  if (typeof window === 'undefined' || isAudioMuted()) return false;
+  let playedPreloaded = false;
+  try {
+    if (cachedCapsuleBarrierAudio) {
+      cachedCapsuleBarrierAudio.pause();
+      cachedCapsuleBarrierAudio.currentTime = 0;
+      cachedCapsuleBarrierAudio.volume = 0.9;
+      activeConcurrentAudioEls.add(cachedCapsuleBarrierAudio);
+      cachedCapsuleBarrierAudio.onended = () => {
+        activeConcurrentAudioEls.delete(cachedCapsuleBarrierAudio);
+      };
+      const p = cachedCapsuleBarrierAudio.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          activeConcurrentAudioEls.delete(cachedCapsuleBarrierAudio);
+        });
+      }
+      playedPreloaded = true;
+    }
+  } catch {
+    playedPreloaded = false;
+  }
+
+  if (!playedPreloaded) {
+    playAudioFile(SOUND_PATHS.futureCapsule.barrierBreak, {
+      volume: 0.9,
+      interrupt: false,
+    });
+  }
+
+  // Camada de fissura no momento inicial da quebra (0ms) + clarão no estouro (~680ms)
+  playSynthTimelineTone({
+    frequency: 523.25,
+    endFrequency: 783.99,
+    duration: 0.24,
+    gainPeak: 0.05,
+    type: 'triangle',
+    delay: 0.02,
+  });
+
+  [659.25, 987.77, 1318.51].forEach((freq, idx) => {
+    playSynthTimelineTone({
+      frequency: freq,
+      endFrequency: freq * 1.02,
+      duration: 0.45,
+      gainPeak: 0.055,
+      type: 'sine',
+      delay: 0.68 + idx * 0.05,
+    });
+  });
+  return true;
+}
+
+/**
+ * Som tátil de rasgo em papel picotado ao abrir o Bilhete do Eu do Passado.
+ */
+export function playFutureCapsuleTicketTearSound() {
+  if (typeof window === 'undefined' || isAudioMuted()) return false;
+  const ctx = getAudioContext();
+  if (!ctx) return false;
+
+  try {
+    const durationSec = 0.42;
+    const bufferSize = Math.max(1, Math.floor(ctx.sampleRate * durationSec));
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+
+    // Ruído com micro-pulsos ritmados imitando os dentes do picote do ingresso
+    for (let i = 0; i < bufferSize; i++) {
+      const t = i / bufferSize;
+      const toothPulse = 0.45 + 0.55 * Math.abs(Math.sin(t * Math.PI * 19));
+      const envelope = Math.sin(Math.min(1, t * 5) * (Math.PI / 2)) * (1 - Math.pow(t, 2.2));
+      data[i] = (Math.random() * 2 - 1) * toothPulse * envelope;
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.setValueAtTime(1.8, ctx.currentTime);
+    filter.frequency.setValueAtTime(1500, ctx.currentTime);
+    filter.frequency.exponentialRampToValueAtTime(3400, ctx.currentTime + 0.28);
+    filter.frequency.exponentialRampToValueAtTime(1100, ctx.currentTime + durationSec);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.001, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.28, ctx.currentTime + 0.04);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + durationSec);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+
+    src.start(ctx.currentTime);
+    src.stop(ctx.currentTime + durationSec + 0.02);
+  } catch {
+    // ignore WebAudio noise failure
+  }
+
+  // Pequeno acorde acolhedor quando o papel abre
+  playSynthTimelineTone({
+    frequency: 587.33,
+    endFrequency: 783.99,
+    duration: 0.24,
+    gainPeak: 0.045,
+    type: 'sine',
+    delay: 0.24,
+  });
+
   return true;
 }

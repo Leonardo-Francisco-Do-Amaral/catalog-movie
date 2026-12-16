@@ -1,9 +1,11 @@
 import { query } from '../config/database';
 import { matchCuratedCandidate } from './trophyService';
+import { cleanMovieTitleStr } from './trophies/catalogIndex';
 import {
   FandomWorkCandidate,
   fetchFandomDubladorPage,
   matchesFandomWorkStrictly,
+  normalizeFandomTitleKey,
   upsertFandomDubladorCacheRow,
 } from './fandomDublagemService';
 import {
@@ -703,8 +705,9 @@ async function resolvePersonMetadata(
   existingMap: Map<string, any>,
   forceRefresh: boolean,
   starKind: WalkStarKind | string = 'actor',
-  tmdbIdOverride?: number
-): Promise<PersonLookupResult> {
+  tmdbIdOverride?: number,
+  skipExternalFetch = false
+): Promise<{ result: PersonLookupResult; skippedExternal: boolean }> {
   const existing = existingMap.get(cacheKey);
   const existingHasTmdb = Boolean(existing?.tmdb_person_id);
   const matchesTmdbOverride = !tmdbIdOverride || Number(existing?.tmdb_person_id) === Number(tmdbIdOverride);
@@ -722,18 +725,56 @@ async function resolvePersonMetadata(
       matchesTmdbOverride &&
         hasTmdbOrNotNeeded &&
         hasExtraChecked &&
-        hasCrewMatch &&
-        (existing.profile_json?.profilePath || existing.wiki_thumbnail || existing.wiki_extract)
+        hasCrewMatch
     );
     if ((isFresh && hasUsefulData) || (!process.env.TMDB_BEARER_TOKEN && existingHasValidTmdb)) {
       return {
-        cacheKey,
-        profile: existing.profile_json || {},
-        credits: Array.isArray(existing.credits_json) ? existing.credits_json : [],
-        wikiExtract: existing.wiki_extract || null,
-        wikiThumbnail: existing.wiki_thumbnail || null,
+        result: {
+          cacheKey,
+          profile: existing.profile_json || {},
+          credits: Array.isArray(existing.credits_json) ? existing.credits_json : [],
+          wikiExtract: existing.wiki_extract || null,
+          wikiThumbnail: existing.wiki_thumbnail || null,
+        },
+        skippedExternal: false,
       };
     }
+  }
+
+  if (skipExternalFetch && !forceRefresh) {
+    if (existing) {
+      return {
+        result: {
+          cacheKey,
+          profile: existing.profile_json || {},
+          credits: Array.isArray(existing.credits_json) ? existing.credits_json : [],
+          wikiExtract: existing.wiki_extract || null,
+          wikiThumbnail: existing.wiki_thumbnail || null,
+        },
+        skippedExternal: true,
+      };
+    }
+    return {
+      result: {
+        cacheKey,
+        profile: {
+          tmdbId: tmdbIdOverride || null,
+          name: searchQuery,
+          birthday: null,
+          deathday: null,
+          placeOfBirth: null,
+          biography: null,
+          profilePath: null,
+          popularity: null,
+          imdbId: null,
+          tmdbTotalFeatureCount: 0,
+        },
+        credits: [],
+        wikiExtract: null,
+        wikiThumbnail: null,
+      },
+      skippedExternal: true,
+    };
   }
 
   const fresh = await fetchPersonFromApis(cacheKey, searchQuery, wikiTitle, starKind, tmdbIdOverride);
@@ -828,7 +869,7 @@ async function resolvePersonMetadata(
     }
   }
 
-  return result;
+  return { result, skippedExternal: false };
 }
 
 const PT_MONTH_TO_NUM: Record<string, string> = {
@@ -1109,6 +1150,8 @@ interface CatalogMovieJoined {
   db_writers: string[];
   tmdb_genres?: any[] | null;
   _normTitles?: string[];
+  cleanTitles?: string[];
+  _fandomTitleKeys?: string[];
   _castIdSet?: Set<number>;
   _normDirectors?: Set<string>;
   _normWriters?: Set<string>;
@@ -1334,12 +1377,13 @@ function buildGroupMemberSummary(
     nationalityCode?: string;
     nationalityCodes?: string[];
     nationalityLabel?: string;
+    isPosthumous?: boolean;
   },
   resolved: PersonLookupResult,
   memberWatchedFilms: any[] = [],
   memberMovies: CatalogMovieJoined[] = []
 ) {
-  const ageMeta = calculateAgeMetadata(resolved.profile.birthday, resolved.profile.deathday, false);
+  const ageMeta = calculateAgeMetadata(resolved.profile.birthday, resolved.profile.deathday, Boolean(def.isPosthumous));
   const photoUrl = resolved.profile.profilePath
     ? `${TMDB_IMG_W500}${resolved.profile.profilePath}`
     : resolved.wikiThumbnail || null;
@@ -1732,6 +1776,7 @@ let inFlightWalkBase: Promise<{
   base: WalkOfFameBaseCache;
   albumRows: any[];
   packRows: any[];
+  hasSkippedExternal?: boolean;
 }> | null = null;
 
 export function invalidateWalkOfFameCache(): void {
@@ -2014,10 +2059,14 @@ function toCompactMutationResponse(hydrated: ReturnType<typeof hydrateWalkOfFame
 const ALBUM_STATE_SELECT_SQL = `SELECT star_id, stuck_tier, previous_stuck_tier, stuck_extra_stars, last_notified_tier, last_notified_extra_stars, stuck_at, selected_skin_url, selected_skin_label, custom_skin_url, custom_skin_label, is_full_art, is_favorite_guardian, immortal_aura, signature_movie_id, featured_member_name, claimed_xp_pct, claimed_xp_extra_stars FROM walk_of_fame_album_state`;
 const PENDING_PACKS_SELECT_SQL = `SELECT id, star_id, pack_type, from_tier, to_tier, from_pct, to_pct, extra_stars_unlocked, trigger_movie_id, trigger_movie_title, status, created_at FROM walk_of_fame_packs WHERE status = 'pending' ORDER BY created_at DESC, id DESC`;
 
-async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
+async function computeWalkOfFameBase(
+  forceRefresh: boolean,
+  skipExternalFetch = false
+): Promise<{
   base: WalkOfFameBaseCache;
   albumRows: any[];
   packRows: any[];
+  hasSkippedExternal: boolean;
 }> {
   await ensureWalkOfFameTables();
 
@@ -2162,6 +2211,8 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
       db_writers: dbWriters,
       tmdb_genres: Array.isArray(r.genres_json) ? r.genres_json : null,
       _normTitles: [normalizeLookupText(title), normalizeLookupText(originalTitle)].filter(Boolean),
+      cleanTitles: [cleanMovieTitleStr(title), cleanMovieTitleStr(originalTitle)].filter(Boolean),
+      _fandomTitleKeys: [normalizeFandomTitleKey(title), normalizeFandomTitleKey(originalTitle)].filter(Boolean),
       _castIdSet: castIdSet,
       _normDirectors: normDirectors,
       _normWriters: normWriters,
@@ -2203,14 +2254,26 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
               : star.kind === 'composer'
               ? 'composer'
               : 'actor',
+          tmdbId: gm.tmdbId,
         });
       }
     }
   }
 
-  const resolvedList = await runInChunks(lookupJobs, 3, (job) =>
-    resolvePersonMetadata(job.cacheKey, job.searchQuery, job.wikiTitle, cacheMap, forceRefresh, job.starKind, job.tmdbId)
+  const resolvedWrapped = await runInChunks(lookupJobs, 3, (job) =>
+    resolvePersonMetadata(
+      job.cacheKey,
+      job.searchQuery,
+      job.wikiTitle,
+      cacheMap,
+      forceRefresh,
+      job.starKind,
+      job.tmdbId,
+      skipExternalFetch
+    )
   );
+  const hasSkippedExternal = resolvedWrapped.some((w) => w.skippedExternal);
+  const resolvedList = resolvedWrapped.map((w) => w.result);
 
   const resolvedByKey = new Map<string, PersonLookupResult>();
   for (const item of resolvedList) {
@@ -2595,6 +2658,17 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
         }
       }
     } else if (isBrazilianDublador && fandomWorks.length > 0) {
+      const fandomWorksByKey = new Map<string, Array<{ work: FandomWorkCandidate; idx: number }>>();
+      for (let idx = 0; idx < fandomWorks.length; idx++) {
+        const w = fandomWorks[idx];
+        for (const p of w.patterns || []) {
+          if (!p) continue;
+          const bucket = fandomWorksByKey.get(p);
+          if (bucket) bucket.push({ work: w, idx });
+          else fandomWorksByKey.set(p, [{ work: w, idx }]);
+        }
+      }
+
       const isCuratedExcluded = (m: CatalogMovieJoined) =>
         curatedReqs.some(
           (req) =>
@@ -2608,7 +2682,18 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
 
       for (const m of catalogMovies) {
         if (matchedCatalogIds.has(m.movie_id) || isCuratedExcluded(m)) continue;
-        const fHit = fandomWorks.find((w) => matchesFandomWorkStrictly(m, w));
+        let bestHit: { work: FandomWorkCandidate; idx: number } | null = null;
+        for (const k of m._fandomTitleKeys || []) {
+          const candidates = fandomWorksByKey.get(k);
+          if (!candidates) continue;
+          for (const cand of candidates) {
+            if (bestHit && cand.idx >= bestHit.idx) continue;
+            if (matchesFandomWorkStrictly(m, cand.work)) {
+              bestHit = cand;
+            }
+          }
+        }
+        const fHit = bestHit?.work;
         if (!fHit) continue;
 
         matchedCatalogIds.add(m.movie_id);
@@ -2645,9 +2730,10 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
         ...watchedFilms.map((w) => normalizeLookupText(w.title)),
         ...watchedFilms.map((w) => normalizeLookupText(w.originalTitle)),
       ]);
-      for (const minVotes of [80, 15]) {
+      for (const minVotes of [80, 15, 0]) {
+        if (minVotes === 0 && pendingFilms.length >= 6) break;
         for (const c of combinedCredits) {
-          if (pendingFilms.length >= 12) break;
+          if (pendingFilms.length >= (minVotes === 0 ? 6 : 12)) break;
           const norm = normalizeLookupText(c.title);
           if (!norm || seenPendingNorm.has(norm)) continue;
           if (!c.poster_path || c.vote_count < minVotes) continue;
@@ -3239,31 +3325,44 @@ async function computeWalkOfFameBase(forceRefresh: boolean): Promise<{
     base,
     albumRows: albumStateRes.rows,
     packRows: packsRes.rows,
+    hasSkippedExternal,
   };
 }
 
-export async function buildWalkOfFamePayload(options?: { forceRefresh?: boolean; bypassCache?: boolean }) {
+async function resolveWalkOfFameBaseAndRows(options?: {
+  forceRefresh?: boolean;
+  bypassCache?: boolean;
+  skipExternalFetch?: boolean;
+}): Promise<{
+  base: WalkOfFameBaseCache;
+  albumRows: any[];
+  packRows: any[];
+}> {
   const forceRefresh = Boolean(options?.forceRefresh);
   const bypassCache = Boolean(options?.bypassCache);
+  const skipExternalFetch = Boolean(options?.skipExternalFetch);
 
   if (!forceRefresh && !bypassCache && cachedWalkBase) {
     const [albumStateRes, packsRes] = await Promise.all([
       query(ALBUM_STATE_SELECT_SQL),
       query(PENDING_PACKS_SELECT_SQL),
     ]);
-    return hydrateWalkOfFamePayload(cachedWalkBase, albumStateRes.rows, packsRes.rows);
+    return {
+      base: cachedWalkBase,
+      albumRows: albumStateRes.rows,
+      packRows: packsRes.rows,
+    };
   }
 
   if (bypassCache) {
-    const computed = await computeWalkOfFameBase(forceRefresh);
-    return hydrateWalkOfFamePayload(computed.base, computed.albumRows, computed.packRows);
+    return computeWalkOfFameBase(forceRefresh, skipExternalFetch);
   }
 
   if (!inFlightWalkBase) {
     const reqGen = walkCacheGeneration;
-    const promise = computeWalkOfFameBase(forceRefresh)
+    const promise = computeWalkOfFameBase(forceRefresh, skipExternalFetch)
       .then((computed) => {
-        if (reqGen === walkCacheGeneration) {
+        if (reqGen === walkCacheGeneration && !computed.hasSkippedExternal) {
           cachedWalkBase = computed.base;
         }
         return computed;
@@ -3276,8 +3375,16 @@ export async function buildWalkOfFamePayload(options?: { forceRefresh?: boolean;
     inFlightWalkBase = promise;
   }
 
-  const computed = await inFlightWalkBase;
-  return hydrateWalkOfFamePayload(computed.base, computed.albumRows, computed.packRows);
+  return inFlightWalkBase;
+}
+
+export async function buildWalkOfFamePayload(options?: {
+  forceRefresh?: boolean;
+  bypassCache?: boolean;
+  skipExternalFetch?: boolean;
+}) {
+  const resolved = await resolveWalkOfFameBaseAndRows(options);
+  return hydrateWalkOfFamePayload(resolved.base, resolved.albumRows, resolved.packRows);
 }
 
 function summarizeWalkStar(s: any) {
@@ -3343,7 +3450,11 @@ export async function checkWalkOfFameMovieTrigger(options: {
   movieTitle?: string | null;
 }) {
   const { movieId = null, movieTitle = null } = options;
-  const payload = await buildWalkOfFamePayload({ forceRefresh: false });
+  const resolved = await resolveWalkOfFameBaseAndRows({
+    forceRefresh: false,
+    skipExternalFetch: true,
+  });
+  const payload = hydrateWalkOfFamePayload(resolved.base, resolved.albumRows, resolved.packRows);
   const stateRes = await query(
     `SELECT star_id, stuck_tier, stuck_extra_stars, last_notified_tier, last_notified_extra_stars, claimed_xp_pct FROM walk_of_fame_album_state`
   );
@@ -3456,7 +3567,19 @@ export async function checkWalkOfFameMovieTrigger(options: {
     );
   }
 
-  const refreshed = await buildWalkOfFamePayload({ forceRefresh: false });
+  if (packsToInsert.length === 0) {
+    return {
+      createdPacks: [],
+      pendingPackCount: payload.pendingPacks.length,
+      pendingPacks: payload.pendingPacks,
+    };
+  }
+
+  const [freshAlbumRes, freshPacksRes] = await Promise.all([
+    query(ALBUM_STATE_SELECT_SQL),
+    query(PENDING_PACKS_SELECT_SQL),
+  ]);
+  const refreshed = hydrateWalkOfFamePayload(resolved.base, freshAlbumRes.rows, freshPacksRes.rows);
   const createdPackIdSet = new Set(newlyCreatedPackIds);
   const createdPacks = refreshed.pendingPacks.filter((p: any) => createdPackIdSet.has(p.packId));
 

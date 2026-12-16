@@ -5,12 +5,8 @@ import MovieCard from '../components/MovieCard';
 import MovieFormModal from '../components/MovieFormModal';
 const SpreadsheetImportModal = React.lazy(() => import('../components/SpreadsheetImportModal'));
 const AnalyticsDashboard = React.lazy(() => import('../components/AnalyticsDashboard'));
-const WorldChallengePage = React.lazy(() => import('../components/WorldChallengePage'));
-const TimeMachinePage = React.lazy(() => import('../components/TimeMachinePage'));
-const TrophiesPage = React.lazy(() => import('./TrophiesPage'));
 const UniverseCodexPage = React.lazy(() => import('./UniverseCodexPage'));
-const WalkOfFamePage = React.lazy(() => import('./WalkOfFamePage'));
-const StudioBoulevardPage = React.lazy(() => import('./StudioBoulevardPage'));
+const PrincipalPage = React.lazy(() => import('./PrincipalPage'));
 const GuildaDestinoPage = React.lazy(() => import('./GuildaDestinoPage'));
 const RetrospectivePage = React.lazy(() => import('./RetrospectivePage'));
 import WalkOfFamePackToast from '../components/WalkOfFamePackToast';
@@ -22,6 +18,7 @@ import UniverseVictoryBanner from '../components/UniverseVictoryBanner';
 import UniverseMusicPlayer from '../components/UniverseMusicPlayer';
 import HarlequinGlobalCompanion from '../components/HarlequinGlobalCompanion';
 import ApiRefreshToastContainer, { triggerApiRefreshToast } from '../components/ApiRefreshToastContainer';
+import FutureCapsuleMatchedToast from '../components/retrospective/FutureCapsuleMatchedToast';
 import {
   calculateClientXpStatus,
   computeXpGainEvent,
@@ -241,7 +238,9 @@ const MOCK_MOVIES = [
 export default function Dashboard({ onLockApp = null }) {
   const [allMovies, setAllMovies] = useState([]);
   const [filteredMovies, setFilteredMovies] = useState([]);
-  const [activeTab, setActiveTab] = useState('catalog');
+  const [activeTab, setActiveTab] = useState('home');
+  const [homeSubTab, setHomeSubTab] = useState('overview');
+  const [catalogSubTab, setCatalogSubTab] = useState('movies');
   
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTags, setSelectedTags] = useState([]);
@@ -268,9 +267,12 @@ export default function Dashboard({ onLockApp = null }) {
   const [chimeraReadyCount, setChimeraReadyCount] = useState(0);
   const [bingoReadyCount, setBingoReadyCount] = useState(0);
   const [observatoryReadyCount, setObservatoryReadyCount] = useState(0);
+  const [futureCapsuleReadyCount, setFutureCapsuleReadyCount] = useState(0);
+  const [retroSubTab, setRetroSubTab] = useState('retro');
   const [toastWalkOfFamePacks, setToastWalkOfFamePacks] = useState([]);
   const [walkOfFameRefreshKey, setWalkOfFameRefreshKey] = useState(0);
   const activeTabRef = useRef(activeTab);
+  const homeSubTabRef = useRef(homeSubTab);
   const checkMovieInFlightRef = useRef(0);
   const knownWalkPackIdsRef = useRef(new Set());
   const openedWalkPackIdsRef = useRef(new Set());
@@ -278,6 +280,10 @@ export default function Dashboard({ onLockApp = null }) {
   useEffect(() => {
     activeTabRef.current = activeTab;
   }, [activeTab]);
+
+  useEffect(() => {
+    homeSubTabRef.current = homeSubTab;
+  }, [homeSubTab]);
 
   const handleDismissWalkPackToast = useCallback(() => {
     setToastWalkOfFamePacks([]);
@@ -322,6 +328,17 @@ export default function Dashboard({ onLockApp = null }) {
     );
   }, []);
 
+  const fetchFutureCapsuleReadyCount = useCallback(async () => {
+    try {
+      const res = await axios.get(`${API_BASE_URL}/future-capsules/ready-count`);
+      if (res.data?.success && res.data?.data) {
+        setFutureCapsuleReadyCount(Number(res.data.data.readyCount || 0));
+      }
+    } catch {
+      // ignora erro se backend estiver offline
+    }
+  }, []);
+
   const checkMovieWalkOfFamePacks = useCallback(
     async (movieId, movieTitle) => {
       if (!movieId && !movieTitle) return;
@@ -363,9 +380,18 @@ export default function Dashboard({ onLockApp = null }) {
                 );
 
           if (packsToToast.length > 0) {
-            triggerWalkOfFamePackToast(packsToToast);
+            const newlyCreatedSet = new Set(packsToToast.map((p) => p.packId).filter(Boolean));
+            const toastSource =
+              pendingPacks.length >= packsToToast.length ? pendingPacks : packsToToast;
+            const enrichedPacks = toastSource.map((p) => ({
+              ...p,
+              isNewFromLastMovie: newlyCreatedSet.has(p.packId),
+              newlyCreatedCount: packsToToast.length,
+              totalPendingCount: toastSource.length,
+            }));
+            triggerWalkOfFamePackToast(enrichedPacks);
           }
-          if (activeTabRef.current === 'walk_of_fame') {
+          if (activeTabRef.current === 'home' && homeSubTabRef.current === 'walk_of_fame') {
             setWalkOfFameRefreshKey((k) => k + 1);
           }
         }
@@ -598,15 +624,54 @@ export default function Dashboard({ onLockApp = null }) {
   const [guildaSubTab, setGuildaSubTab] = useState('class');
 
   const handleNavigateTab = useCallback((nextTab, nextScope = null) => {
-    if (nextTab === 'directors_album') {
-      setWalkOfFameScope('directors');
-      setActiveTab('walk_of_fame');
+    if (nextTab === 'home') {
+      if (
+        ['overview', 'trophies', 'walk_of_fame', 'challenge', 'studio_boulevard'].includes(nextScope)
+      ) {
+        setHomeSubTab(nextScope);
+      } else if (nextScope === null) {
+        // mantém sub-aba atual ou volta ao saguão se explicitamente solicitado
+      }
+      setActiveTab('home');
       return;
     }
-    if (nextTab === 'walk_of_fame' && nextScope) {
-      setWalkOfFameScope(
-        ['directors', 'dubladores', 'composers'].includes(nextScope) ? nextScope : 'actors'
-      );
+    if (nextTab === 'trophies' || nextTab === 'challenge' || nextTab === 'studio_boulevard') {
+      setHomeSubTab(nextTab);
+      setActiveTab('home');
+      return;
+    }
+    if (nextTab === 'directors_album') {
+      setWalkOfFameScope('directors');
+      setHomeSubTab('walk_of_fame');
+      setActiveTab('home');
+      return;
+    }
+    if (nextTab === 'walk_of_fame') {
+      if (nextScope) {
+        setWalkOfFameScope(
+          ['directors', 'dubladores', 'composers'].includes(nextScope) ? nextScope : 'actors'
+        );
+      }
+      setHomeSubTab('walk_of_fame');
+      setActiveTab('home');
+      return;
+    }
+    if (nextTab === 'universes') {
+      setCatalogSubTab('universes');
+      setActiveTab('catalog');
+      return;
+    }
+    if (nextTab === 'catalog') {
+      if (nextScope === 'universes' || nextScope === 'movies') {
+        setCatalogSubTab(nextScope);
+      }
+      setActiveTab('catalog');
+      return;
+    }
+    if (nextTab === 'time_machine') {
+      setRetroSubTab('time_machine');
+      setActiveTab('retrospective');
+      return;
     }
     if (
       nextTab === 'secret_draw' ||
@@ -626,6 +691,11 @@ export default function Dashboard({ onLockApp = null }) {
       );
       setActiveTab('guilda');
       return;
+    }
+    if (nextTab === 'retrospective' && nextScope) {
+      setRetroSubTab(
+        ['future', 'time_machine', 'retro'].includes(nextScope) ? nextScope : 'retro'
+      );
     }
     setActiveTab(nextTab);
   }, []);
@@ -655,18 +725,43 @@ export default function Dashboard({ onLockApp = null }) {
   useEffect(() => {
     const checkHashTab = () => {
       const h = window.location.hash.toLowerCase();
-      if (h === '#diretores' || h === '#directors') {
+      if (h === '#principal' || h === '#home') {
+        setHomeSubTab('overview');
+        setActiveTab('home');
+      } else if (h === '#trofeus' || h === '#trophies') {
+        setHomeSubTab('trophies');
+        setActiveTab('home');
+      } else if (h === '#195' || h === '#desafio195') {
+        setHomeSubTab('challenge');
+        setActiveTab('home');
+      } else if (h === '#boulevard' || h === '#estudios') {
+        setHomeSubTab('studio_boulevard');
+        setActiveTab('home');
+      } else if (h === '#diretores' || h === '#directors') {
         setWalkOfFameScope('directors');
-        setActiveTab('walk_of_fame');
+        setHomeSubTab('walk_of_fame');
+        setActiveTab('home');
       } else if (h === '#dubladores' || h === '#vozes') {
         setWalkOfFameScope('dubladores');
-        setActiveTab('walk_of_fame');
+        setHomeSubTab('walk_of_fame');
+        setActiveTab('home');
       } else if (h === '#compositores' || h === '#composers') {
         setWalkOfFameScope('composers');
-        setActiveTab('walk_of_fame');
+        setHomeSubTab('walk_of_fame');
+        setActiveTab('home');
       } else if (h === '#album' || h === '#walk_of_fame') {
         setWalkOfFameScope('actors');
-        setActiveTab('walk_of_fame');
+        setHomeSubTab('walk_of_fame');
+        setActiveTab('home');
+      } else if (h === '#universos' || h === '#codice') {
+        setCatalogSubTab('universes');
+        setActiveTab('catalog');
+      } else if (h === '#catalogo') {
+        setCatalogSubTab('movies');
+        setActiveTab('catalog');
+      } else if (h === '#maquina-do-tempo' || h === '#tempo') {
+        setRetroSubTab('time_machine');
+        setActiveTab('retrospective');
       } else if (h === '#guilda' || h === '#rpg' || h === '#guilda-destino') {
         setGuildaSubTab('class');
         setActiveTab('guilda');
@@ -679,6 +774,12 @@ export default function Dashboard({ onLockApp = null }) {
       } else if (h === '#observatory' || h === '#observatorio' || h === '#observatorio-astral') {
         setGuildaSubTab('observatory');
         setActiveTab('guilda');
+      } else if (h === '#futuro' || h === '#capsula' || h === '#capsula-futuro') {
+        setRetroSubTab('future');
+        setActiveTab('retrospective');
+      } else if (h === '#retro' || h === '#retrospectiva') {
+        setRetroSubTab('retro');
+        setActiveTab('retrospective');
       }
     };
     checkHashTab();
@@ -788,24 +889,28 @@ export default function Dashboard({ onLockApp = null }) {
   useEffect(() => {
     fetchWalkOfFamePacks();
     fetchGuildReadyCounts();
-  }, [fetchWalkOfFamePacks, fetchGuildReadyCounts]);
+    fetchFutureCapsuleReadyCount();
+  }, [fetchWalkOfFamePacks, fetchGuildReadyCounts, fetchFutureCapsuleReadyCount]);
 
   useEffect(() => {
     const onSecretSync = () => fetchGuildReadyCounts('secret');
     const onChimeraSync = () => fetchGuildReadyCounts('chimera');
     const onBingoSync = () => fetchGuildReadyCounts('bingo');
     const onObservatorySync = () => fetchGuildReadyCounts('observatory');
+    const onFutureCapsuleSync = () => fetchFutureCapsuleReadyCount();
     window.addEventListener('cine-secret-draw-sync', onSecretSync);
     window.addEventListener('cine-chimera-sync', onChimeraSync);
     window.addEventListener('cine-bingo-sync', onBingoSync);
     window.addEventListener('cine-observatory-sync', onObservatorySync);
+    window.addEventListener('cine-future-capsules-sync', onFutureCapsuleSync);
     return () => {
       window.removeEventListener('cine-secret-draw-sync', onSecretSync);
       window.removeEventListener('cine-chimera-sync', onChimeraSync);
       window.removeEventListener('cine-bingo-sync', onBingoSync);
       window.removeEventListener('cine-observatory-sync', onObservatorySync);
+      window.removeEventListener('cine-future-capsules-sync', onFutureCapsuleSync);
     };
-  }, [fetchGuildReadyCounts]);
+  }, [fetchGuildReadyCounts, fetchFutureCapsuleReadyCount]);
 
   // Extrai tags, gêneros, países e áudios únicos de todos os filmes da base para os filtros
   useEffect(() => {
@@ -1413,6 +1518,7 @@ export default function Dashboard({ onLockApp = null }) {
         }}
         onOpenImport={() => setIsImportOpen(true)}
         activeTab={activeTab}
+        catalogSubTab={catalogSubTab}
         setActiveTab={handleNavigateTab}
         movies={allMovies}
         xpStatus={xpStatus}
@@ -1428,6 +1534,7 @@ export default function Dashboard({ onLockApp = null }) {
         walkOfFamePackCount={walkOfFamePacks.length}
         chimeraReadyCount={chimeraReadyCount}
         guildReadyCount={secretReadyCount + chimeraReadyCount + bingoReadyCount + observatoryReadyCount}
+        futureCapsuleReadyCount={futureCapsuleReadyCount}
         onLockApp={onLockApp}
       />
 
@@ -1449,15 +1556,10 @@ export default function Dashboard({ onLockApp = null }) {
             <RefreshCw className="w-8 h-8 text-amber-500 animate-spin" />
             <span className="text-zinc-500 text-sm font-semibold tracking-wider uppercase">Carregando Catálogo...</span>
           </div>
-        ) : activeTab === 'analytics' ||
-          activeTab === 'studio_boulevard' ||
+        ) : activeTab === 'home' ||
+          activeTab === 'analytics' ||
           activeTab === 'retrospective' ||
-          activeTab === 'challenge' ||
-          activeTab === 'trophies' ||
-          activeTab === 'walk_of_fame' ||
-          activeTab === 'universes' ||
-          activeTab === 'guilda' ||
-          activeTab === 'time_machine' ? (
+          activeTab === 'guilda' ? (
           <Suspense
             fallback={
               <div className="flex-grow min-h-[55vh] flex flex-col items-center justify-center gap-3">
@@ -1468,19 +1570,27 @@ export default function Dashboard({ onLockApp = null }) {
               </div>
             }
           >
-            {activeTab === 'analytics' ? (
-              <AnalyticsDashboard
+            {activeTab === 'home' ? (
+              <PrincipalPage
                 movies={allMovies}
                 xpStatus={xpStatus}
+                activeSubTab={homeSubTab}
+                onSubTabChange={setHomeSubTab}
                 onNavigateTab={handleNavigateTab}
-              />
-            ) : activeTab === 'studio_boulevard' ? (
-              <StudioBoulevardPage movies={allMovies} />
-            ) : activeTab === 'retrospective' ? (
-              <RetrospectivePage movies={allMovies} />
-            ) : activeTab === 'challenge' ? (
-              <WorldChallengePage
-                movies={allMovies}
+                onAddMovie={() => {
+                  setEditingMovie(null);
+                  setInitialReleaseYear('');
+                  setInitialTmdbId(null);
+                  setReviewSearchQuery('');
+                  setIsFormOpen(true);
+                }}
+                walkOfFameRefreshKey={walkOfFameRefreshKey}
+                walkOfFameScope={walkOfFameScope}
+                onWalkOfFameScopeChange={setWalkOfFameScope}
+                onWalkOfFamePacksChanged={handleWalkOfFamePacksChanged}
+                walkOfFamePackCount={walkOfFamePacks.length}
+                guildReadyCount={secretReadyCount + chimeraReadyCount + bingoReadyCount + observatoryReadyCount}
+                futureCapsuleReadyCount={futureCapsuleReadyCount}
                 onOpenAddMovieForCountry={(_countryName, wishTitle) => {
                   setEditingMovie(null);
                   setInitialReleaseYear('');
@@ -1488,18 +1598,6 @@ export default function Dashboard({ onLockApp = null }) {
                   setReviewSearchQuery(wishTitle || '');
                   setIsFormOpen(true);
                 }}
-              />
-            ) : activeTab === 'trophies' ? (
-              <TrophiesPage
-                movies={allMovies}
-                onOpenWalkOfFame={() => handleNavigateTab('walk_of_fame', 'actors')}
-              />
-            ) : activeTab === 'walk_of_fame' ? (
-              <WalkOfFamePage
-                key={walkOfFameRefreshKey}
-                initialScope={walkOfFameScope}
-                onScopeChange={setWalkOfFameScope}
-                onPacksChanged={handleWalkOfFamePacksChanged}
                 onOpenAddMovieForStar={(title, year) => {
                   setEditingMovie(null);
                   setInitialReleaseYear(year ? String(year) : '');
@@ -1508,18 +1606,36 @@ export default function Dashboard({ onLockApp = null }) {
                   setIsFormOpen(true);
                 }}
               />
-            ) : activeTab === 'universes' ? (
-              <UniverseCodexPage
+            ) : activeTab === 'analytics' ? (
+              <AnalyticsDashboard
+                movies={allMovies}
+                xpStatus={xpStatus}
+                onNavigateTab={handleNavigateTab}
+              />
+            ) : activeTab === 'retrospective' ? (
+              <RetrospectivePage
+                movies={allMovies}
+                initialSubTab={retroSubTab}
+                onSubTabChange={setRetroSubTab}
+                futureCapsuleReadyCount={futureCapsuleReadyCount}
+                onFutureCapsuleReadyCountChange={setFutureCapsuleReadyCount}
                 navbarSearchQuery={searchQuery}
-                onOpenAddMovieForUniverse={(movieTitle, releaseYear) => {
+                onOpenAddMovieForYear={(yearNumber, wishTitle) => {
                   setEditingMovie(null);
-                  setInitialReleaseYear(releaseYear ? String(releaseYear) : '');
+                  setInitialReleaseYear(yearNumber ? String(yearNumber) : '');
                   setInitialTmdbId(null);
-                  setReviewSearchQuery(movieTitle || '');
+                  setReviewSearchQuery(wishTitle || '');
+                  setIsFormOpen(true);
+                }}
+                onOpenAddMovieFromCapsule={(capsule) => {
+                  setEditingMovie(null);
+                  setInitialReleaseYear(capsule?.releaseYear ? String(capsule.releaseYear) : '');
+                  setInitialTmdbId(capsule?.tmdbId ? Number(capsule.tmdbId) : null);
+                  setReviewSearchQuery(capsule?.tmdbId ? '' : capsule?.title || '');
                   setIsFormOpen(true);
                 }}
               />
-            ) : activeTab === 'guilda' ? (
+            ) : (
               <GuildaDestinoPage
                 movies={allMovies}
                 xpStatus={xpStatus}
@@ -1566,23 +1682,66 @@ export default function Dashboard({ onLockApp = null }) {
                   setIsFormOpen(true);
                 }}
               />
-            ) : (
-              <TimeMachinePage
-                movies={allMovies}
-                navbarSearchQuery={searchQuery}
-                onOpenAddMovieForYear={(yearNumber, wishTitle) => {
-                  setEditingMovie(null);
-                  setInitialReleaseYear(yearNumber ? String(yearNumber) : '');
-                  setInitialTmdbId(null);
-                  setReviewSearchQuery(wishTitle || '');
-                  setIsFormOpen(true);
-                }}
-              />
             )}
           </Suspense>
         ) : (
-          /* Grelha Dinâmica Principal (Resultados de Busca / Todos os Filmes - 5 por linha no Desktop) */
-          <div ref={catalogGridTopRef} className="flex flex-col gap-6 scroll-mt-24">
+          <div className="flex flex-col gap-5">
+            {/* Alternador de Visão dentro de Catálogo: Filmes vs Códice dos Universos */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-zinc-950/90 p-2 shadow-lg">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setCatalogSubTab('movies')}
+                  className={`px-4 py-2 rounded-xl border text-xs font-black uppercase tracking-wider transition cursor-pointer inline-flex items-center gap-2 ${
+                    catalogSubTab === 'movies'
+                      ? 'border-amber-400/75 bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
+                      : 'border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  <span>🎥 Filmes ({allMovies.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCatalogSubTab('universes')}
+                  className={`px-4 py-2 rounded-xl border text-xs font-black uppercase tracking-wider transition cursor-pointer inline-flex items-center gap-2 ${
+                    catalogSubTab === 'universes'
+                      ? 'border-indigo-400/75 bg-indigo-400 text-slate-950 shadow-md shadow-indigo-400/25'
+                      : 'border-zinc-800 bg-zinc-900/70 text-indigo-300/90 hover:text-indigo-200 hover:bg-indigo-500/10'
+                  }`}
+                >
+                  <span>🌌 Códice dos Universos</span>
+                </button>
+              </div>
+              <span className="text-[10.5px] font-mono text-zinc-500 px-2 hidden sm:inline">
+                Catálogo • Filmes &amp; Sagas Conectadas
+              </span>
+            </div>
+
+            {catalogSubTab === 'universes' ? (
+              <Suspense
+                fallback={
+                  <div className="min-h-[50vh] flex flex-col items-center justify-center gap-3">
+                    <RefreshCw className="w-7 h-7 text-indigo-400 animate-spin" />
+                    <span className="text-zinc-500 text-xs font-black uppercase tracking-widest">
+                      Carregando Códice dos Universos...
+                    </span>
+                  </div>
+                }
+              >
+                <UniverseCodexPage
+                  navbarSearchQuery={searchQuery}
+                  onOpenAddMovieForUniverse={(movieTitle, releaseYear) => {
+                    setEditingMovie(null);
+                    setInitialReleaseYear(releaseYear ? String(releaseYear) : '');
+                    setInitialTmdbId(null);
+                    setReviewSearchQuery(movieTitle || '');
+                    setIsFormOpen(true);
+                  }}
+                />
+              </Suspense>
+            ) : (
+              /* Grelha Dinâmica Principal (Resultados de Busca / Todos os Filmes - 5 por linha no Desktop) */
+              <div ref={catalogGridTopRef} className="flex flex-col gap-6 scroll-mt-24">
             <div className="flex flex-col xl:flex-row xl:items-center justify-between border-b border-zinc-800/80 pb-4 px-1 gap-3">
               <div className="flex flex-wrap items-center gap-2.5 shrink-0 min-w-0">
                 <Film className="w-5 h-5 text-amber-400 shrink-0" />
@@ -1833,6 +1992,8 @@ export default function Dashboard({ onLockApp = null }) {
                 )}
               </>
             )}
+              </div>
+            )}
           </div>
         )}
       </main>
@@ -1905,6 +2066,7 @@ export default function Dashboard({ onLockApp = null }) {
           fetchData({ runTrophyScan: !updatedXpStatus, silent: true });
           setSecretDrawRefreshKey((k) => k + 1);
           fetchGuildReadyCounts();
+          fetchFutureCapsuleReadyCount();
           window.dispatchEvent(new CustomEvent('cine-bingo-sync'));
           window.dispatchEvent(new CustomEvent('cine-observatory-sync'));
 
@@ -1941,6 +2103,7 @@ export default function Dashboard({ onLockApp = null }) {
       <UniverseVictoryBanner />
       <UniverseMusicPlayer />
       <HarlequinGlobalCompanion />
+      <FutureCapsuleMatchedToast />
     </div>
   );
 }

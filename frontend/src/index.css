@@ -3790,3 +3790,194 @@ html, body, #root {
   border: 2px solid rgba(52, 211, 153, 0.68);
   animation: chimeraXpAura 3.4s ease-in-out infinite;
 }
+
+/* ============================================================================
+   Cápsula do Futuro — Rompimento do Selo Arcano & Duelo Lento Valor por Valor
+   ============================================================================ */
+@keyframes capsuleFlyForward {
+  0% {
+    opacity: 0;
+    transform: perspective(1000px) translateY(72px) scale(0.45) rotateX(16deg);
+  }
+  55% {
+    opacity: 1;
+    transform: perspective(1000px) translateY(-6px) scale(1.12) rotateX(-3deg);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1000px) translateY(0px) scale(1.04) rotateX(0deg);
+  }
+}
+
+@keyframes capsuleSealTremor {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  12% { transform: translate(-4px, 2px) rotate(-1.5deg); }
+  25% { transform: translate(4px, -3px) rotate(1.6deg); }
+  37% { transform: translate(-5px, -2px) rotate(-2deg); }
+  50% { transform: translate(5px, 2px) rotate(2deg); }
+  62% { transform: translate(-3px, 3px) rotate(-1.4deg); }
+  75% { transform: translate(4px, -2px) rotate(1.4deg); }
+  88% { transform: translate(-2px, 1px) rotate(-0.8deg); }
+}
+
+@keyframes capsuleShockwaveRing {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.45);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(4.2);
+  }
+}
+
+@keyframes capsuleShardFly {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0deg) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--shard-dx, 100px), var(--shard-dy, -90px)) rotate(var(--shard-rot, 45deg)) scale(0.35);
+  }
+}
+
+@keyframes duelSlideFromLeft {
+  0% {
+    opacity: 0;
+    transform: translateX(-44px) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes duelSlideFromRight {
+  0% {
+    opacity: 0;
+    transform: translateX(44px) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes duelStampSlam {
+  0% {
+    opacity: 0;
+    transform: scale(2.1) rotate(-8deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(0.93) rotate(-1.5deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.capsule-fly-forward {
+  animation: capsuleFlyForward 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.capsule-seal-tremor {
+  animation: capsuleSealTremor 0.28s linear infinite;
+}
+
+.capsule-shockwave-ring {
+  animation: capsuleShockwaveRing 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.capsule-shard-fly {
+  animation: capsuleShardFly 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.duel-slide-left {
+  animation: duelSlideFromLeft 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.duel-slide-right {
+  animation: duelSlideFromRight 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.duel-stamp-slam {
+  animation: duelStampSlam 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes capsuleTicketZipLine {
+  0% {
+    width: 0%;
+    opacity: 0.4;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    width: 100%;
+    opacity: 1;
+  }
+}
+
+@keyframes capsuleTicketTearStub {
+  0% {
+    transform: translate(0, 0) rotate(0deg);
+    opacity: 1;
+  }
+  35% {
+    transform: translate(-6px, -4px) rotate(-1.8deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-28px, -18px) rotate(-7deg) scale(0.95);
+    opacity: 0;
+  }
+}
+
+@keyframes capsuleTicketTearBody {
+  0% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+  35% {
+    transform: translateY(4px) rotate(1.2deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(18px) rotate(2.5deg) scale(0.97);
+    opacity: 0;
+  }
+}
+
+@keyframes capsuleTicketRevealUnfold {
+  0% {
+    opacity: 0;
+    transform: perspective(700px) rotateX(-16deg) translateY(8px) scale(0.96);
+  }
+  65% {
+    opacity: 1;
+    transform: perspective(700px) rotateX(3deg) translateY(-1px) scale(1.01);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(700px) rotateX(0deg) translateY(0) scale(1);
+  }
+}
+
+.capsule-ticket-zip-line {
+  animation: capsuleTicketZipLine 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.capsule-ticket-tear-stub {
+  animation: capsuleTicketTearStub 0.62s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.capsule-ticket-tear-body {
+  animation: capsuleTicketTearBody 0.62s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.capsule-ticket-unfold {
+  animation: capsuleTicketRevealUnfold 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}

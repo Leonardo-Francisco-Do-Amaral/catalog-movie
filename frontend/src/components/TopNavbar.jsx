@@ -88,7 +88,8 @@ export default function TopNavbar({
   clearFilters,
   onAddMovie,
   onOpenImport,
-  activeTab = 'catalog',
+  activeTab = 'home',
+  catalogSubTab = 'movies',
   setActiveTab = () => {},
   movies = [],
   xpStatus = null,
@@ -104,6 +105,7 @@ export default function TopNavbar({
   walkOfFamePackCount = 0,
   chimeraReadyCount = 0,
   guildReadyCount = 0,
+  futureCapsuleReadyCount = 0,
   onLockApp = null
 }) {
   const [openDropdown, setOpenDropdown] = useState(null);
@@ -522,7 +524,7 @@ export default function TopNavbar({
           <button
             type="button"
             onClick={() => {
-              setActiveTab('catalog');
+              setActiveTab('home', 'overview');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             className="flex items-center gap-2 sm:gap-2.5 cursor-pointer group shrink-0"
@@ -547,11 +549,10 @@ export default function TopNavbar({
                 setSearchQuery(e.target.value);
                 if (
                   activeTab !== 'catalog' &&
-                  activeTab !== 'time_machine' &&
-                  activeTab !== 'universes' &&
+                  activeTab !== 'retrospective' &&
                   e.target.value.trim()
                 ) {
-                  setActiveTab('catalog');
+                  setActiveTab('catalog', 'movies');
                 }
               }}
               placeholder="Buscar título, diretor, roteirista ou tag..."
@@ -626,7 +627,7 @@ export default function TopNavbar({
           </div>
 
           {/* Botão Mobile para expandir/recolher barra de filtros */}
-          {activeTab === 'catalog' && (
+          {activeTab === 'catalog' && catalogSubTab === 'movies' && (
             <button
               type="button"
               onClick={() => setMobileFiltersOpen((prev) => !prev)}
@@ -687,150 +688,77 @@ export default function TopNavbar({
 
       {/* LINHA 2: Barra de Navegação das Abas (Limpa, Alinhada e Centralizada) */}
       <div className="px-3 sm:px-6 lg:px-10 pb-2.5 flex items-center justify-center border-t border-zinc-900/90 pt-1.5">
-        <div className="w-full max-w-fit overflow-x-auto scrollbar-hide flex items-center flex-nowrap gap-1 bg-zinc-900/75 p-1 rounded-xl border border-zinc-800/75">
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('catalog');
-              setOpenDropdown(null);
-            }}
-            className={`px-3 py-1.5 text-[10px] uppercase font-black tracking-widest rounded-lg transition-all duration-300 cursor-pointer whitespace-nowrap shrink-0 ${
-              activeTab === 'catalog'
-                ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/10'
-                : 'text-zinc-400 hover:text-zinc-200'
-            }`}
-          >
-            🎥 Catálogo
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('analytics');
-              setOpenDropdown(null);
-            }}
-            className={`px-3 py-1.5 text-[10px] uppercase font-black tracking-widest rounded-lg transition-all duration-300 cursor-pointer whitespace-nowrap shrink-0 ${
-              activeTab === 'analytics'
-                ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/10'
-                : 'text-zinc-400 hover:text-zinc-200'
-            }`}
-          >
-            📊 Estatísticas
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('studio_boulevard');
-              setOpenDropdown(null);
-            }}
-            title="Boulevard dos Estúdios: fachadas de cinema das suas produtoras favoritas"
-            className={`px-3 py-1.5 text-[10px] uppercase font-black tracking-widest rounded-lg transition-all duration-300 cursor-pointer whitespace-nowrap shrink-0 ${
-              activeTab === 'studio_boulevard'
-                ? 'bg-red-500 text-white shadow-md shadow-red-500/25'
-                : 'text-red-300/90 hover:text-red-200 hover:bg-red-500/10'
-            }`}
-          >
-            🎭 Boulevard dos Estúdios
-          </button>
+        <div className="w-full max-w-fit overflow-x-auto scrollbar-hide flex items-center flex-nowrap gap-1.5 bg-zinc-900/75 p-1 rounded-xl border border-zinc-800/75">
           {(() => {
+            const packCount = Number(walkOfFamePackCount || 0);
             const pendingCoprodCount = Number(
               liveXpStatus?.sources?.countries?.pendingCoproductionsCount || 0
             );
+            const hasPrincipalAlerts = packCount > 0 || pendingCoprodCount > 0;
             return (
               <button
                 type="button"
                 onClick={() => {
-                  setActiveTab('challenge');
+                  setActiveTab('home', 'overview');
                   setOpenDropdown(null);
                 }}
                 title={
-                  pendingCoprodCount > 0
-                    ? `Desafio 195 • ${pendingCoprodCount} coprodução(ões) pendente(s) na Central de Curadoria!`
-                    : 'Desafio 195: Mapa-Múndi & Central de Curadoria de Coproduções'
+                  hasPrincipalAlerts
+                    ? `Principal • ${packCount} pacotinho(s) & ${pendingCoprodCount} coprodução(ões)`
+                    : 'Principal: Saguão, Troféus, Álbum da Fama, Desafio 195 & Boulevard dos Estúdios'
                 }
-                className={`inline-flex items-center px-3 py-1.5 text-[10px] uppercase font-black tracking-widest rounded-lg transition-all duration-300 cursor-pointer whitespace-nowrap shrink-0 ${
-                  activeTab === 'challenge'
-                    ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
-                    : pendingCoprodCount > 0
-                    ? 'text-amber-200 bg-amber-500/15 ring-1 ring-amber-400/70 hover:bg-amber-500/25 shadow-[0_0_16px_rgba(251,191,36,0.3)]'
-                    : 'text-emerald-400/90 hover:text-emerald-300 hover:bg-emerald-500/10'
+                className={`inline-flex items-center px-3.5 py-1.5 text-[10.5px] uppercase font-black tracking-widest rounded-lg transition-all duration-300 cursor-pointer whitespace-nowrap shrink-0 ${
+                  activeTab === 'home'
+                    ? 'bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 shadow-md shadow-amber-400/20'
+                    : hasPrincipalAlerts
+                      ? 'text-amber-200 bg-amber-500/15 ring-1 ring-amber-400/60 hover:bg-amber-500/25'
+                      : 'text-zinc-300 hover:text-white hover:bg-zinc-800/70'
                 }`}
               >
-                <span>🌍 Desafio 195</span>
+                <span>🏠 Principal</span>
+                {packCount > 0 && (
+                  <span className="ml-1.5 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[9px] font-black animate-pulse shadow">
+                    🎁 {packCount}
+                  </span>
+                )}
                 {pendingCoprodCount > 0 && (
-                  <span className="ml-1.5 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black animate-pulse shadow">
+                  <span className="ml-1 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black animate-pulse shadow">
                     ⚠️ {pendingCoprodCount}
                   </span>
                 )}
               </button>
             );
           })()}
+
           <button
             type="button"
             onClick={() => {
-              setActiveTab('walk_of_fame');
+              setActiveTab('catalog');
               setOpenDropdown(null);
             }}
-            title={
-              walkOfFamePackCount > 0
-                ? `${walkOfFamePackCount} pacotinho(s) misterioso(s) aguardando abertura no Álbum da Fama`
-                : 'Álbum da Fama: Atores, Vozes, Casais & Diretores'
-            }
-            className={`inline-flex items-center px-3 py-1.5 text-[10px] uppercase font-black tracking-widest rounded-lg transition-all duration-300 cursor-pointer whitespace-nowrap shrink-0 ${
-              activeTab === 'walk_of_fame'
-                ? 'bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 shadow-md shadow-amber-400/25'
-                : walkOfFamePackCount > 0
-                ? 'text-amber-200 bg-rose-500/15 ring-1 ring-rose-400/60 hover:bg-rose-500/25 shadow-[0_0_16px_rgba(244,63,94,0.28)]'
-                : 'text-amber-300/90 hover:text-amber-200 hover:bg-amber-400/10'
+            title="Catálogo de Filmes & Códice dos Universos"
+            className={`px-3.5 py-1.5 text-[10.5px] uppercase font-black tracking-widest rounded-lg transition-all duration-300 cursor-pointer whitespace-nowrap shrink-0 ${
+              activeTab === 'catalog'
+                ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/15'
+                : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
-            <span>📖 Álbum da Fama</span>
-            {walkOfFamePackCount > 0 && (
-              <span className="ml-1.5 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[9px] font-black animate-pulse shadow">
-                🎁 {walkOfFamePackCount}
-              </span>
-            )}
+            🎥 Catálogo
           </button>
+
           <button
             type="button"
             onClick={() => {
-              setActiveTab('trophies');
+              setActiveTab('analytics');
               setOpenDropdown(null);
             }}
-            className={`px-3 py-1.5 text-[10px] uppercase font-black tracking-widest rounded-lg transition-all duration-300 cursor-pointer whitespace-nowrap shrink-0 ${
-              activeTab === 'trophies'
-                ? 'bg-amber-400 text-slate-950 shadow-md shadow-amber-400/25'
-                : 'text-amber-400/90 hover:text-amber-300 hover:bg-amber-400/10'
+            className={`px-3.5 py-1.5 text-[10.5px] uppercase font-black tracking-widest rounded-lg transition-all duration-300 cursor-pointer whitespace-nowrap shrink-0 ${
+              activeTab === 'analytics'
+                ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/15'
+                : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
-            🏆 Troféus
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('time_machine');
-              setOpenDropdown(null);
-            }}
-            className={`px-3 py-1.5 text-[10px] uppercase font-black tracking-widest rounded-lg transition-all duration-300 cursor-pointer whitespace-nowrap shrink-0 ${
-              activeTab === 'time_machine'
-                ? 'bg-cyan-400 text-slate-950 shadow-md shadow-cyan-400/25'
-                : 'text-cyan-300/90 hover:text-cyan-200 hover:bg-cyan-400/10'
-            }`}
-          >
-            ⏳ Máquina do Tempo
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('universes');
-              setOpenDropdown(null);
-            }}
-            className={`px-3 py-1.5 text-[10px] uppercase font-black tracking-widest rounded-lg transition-all duration-300 cursor-pointer whitespace-nowrap shrink-0 ${
-              activeTab === 'universes'
-                ? 'bg-indigo-400 text-slate-950 shadow-md shadow-indigo-400/25'
-                : 'text-indigo-300/90 hover:text-indigo-200 hover:bg-indigo-400/10'
-            }`}
-          >
-            🌌 Códice dos Universos
+            📊 Estatísticas
           </button>
 
           {(() => {
@@ -847,7 +775,7 @@ export default function TopNavbar({
                     ? `Guilda do Destino • ${totalGuildBadgeCount} recompensa(s) pronta(s) para colher XP!`
                     : 'Guilda do Destino: Classe RPG, Sessão Secreta, Quimera, Bingo Mensal & Observatório Astral'
                 }
-                className={`inline-flex items-center px-3 py-1.5 text-[10px] uppercase font-black tracking-widest rounded-lg transition-all duration-300 cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center px-3.5 py-1.5 text-[10.5px] uppercase font-black tracking-widest rounded-lg transition-all duration-300 cursor-pointer whitespace-nowrap shrink-0 ${
                   activeTab === 'guilda'
                     ? 'bg-gradient-to-r from-amber-400 via-fuchsia-500 to-emerald-400 text-slate-950 shadow-md shadow-amber-400/25'
                     : totalGuildBadgeCount > 0
@@ -864,26 +792,38 @@ export default function TopNavbar({
               </button>
             );
           })()}
+
           <button
             type="button"
             onClick={() => {
               setActiveTab('retrospective');
               setOpenDropdown(null);
             }}
-            title="Retrospectiva Anual: Noite de Gala, Guilda & Cartões Postáveis"
-            className={`px-3 py-1.5 text-[10px] uppercase font-black tracking-widest rounded-lg transition-all duration-300 cursor-pointer whitespace-nowrap shrink-0 ${
+            title={
+              futureCapsuleReadyCount > 0
+                ? `Passado & Futuro • ${futureCapsuleReadyCount} cápsula(s) pronta(s) para revelar!`
+                : 'Passado & Futuro: Máquina do Tempo, Retrospectiva Anual & Cápsula do Futuro'
+            }
+            className={`inline-flex items-center px-3.5 py-1.5 text-[10.5px] uppercase font-black tracking-widest rounded-lg transition-all duration-300 cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === 'retrospective'
-                ? 'bg-gradient-to-r from-amber-400 via-rose-500 to-amber-400 text-slate-950 shadow-md shadow-rose-500/25'
+                ? 'bg-gradient-to-r from-amber-400 via-rose-500 to-purple-500 text-slate-950 shadow-md shadow-rose-500/25'
+                : futureCapsuleReadyCount > 0
+                ? 'text-fuchsia-200 bg-fuchsia-500/15 ring-1 ring-fuchsia-400/70 hover:bg-fuchsia-500/25 shadow-[0_0_16px_rgba(217,70,239,0.3)]'
                 : 'text-rose-300/90 hover:text-amber-200 hover:bg-rose-500/10'
             }`}
           >
-            🎞️ Retrospectiva
+            <span>🎞️ Passado &amp; Futuro</span>
+            {futureCapsuleReadyCount > 0 && (
+              <span className="ml-1.5 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-fuchsia-400 text-slate-950 text-[9px] font-black animate-pulse shadow">
+                🔮 {futureCapsuleReadyCount}
+              </span>
+            )}
           </button>
         </div>
       </div>
 
-      {/* LINHA 2: Barra Horizontal de Filtros Compactos em Dropdowns (Apenas na aba Catálogo) */}
-      {activeTab === 'catalog' && (
+      {/* LINHA 2: Barra Horizontal de Filtros Compactos em Dropdowns (Apenas na aba Catálogo > Filmes) */}
+      {activeTab === 'catalog' && catalogSubTab === 'movies' && (
         <div
           className={`${
             mobileFiltersOpen ? 'flex' : 'hidden lg:flex'
@@ -1245,8 +1185,8 @@ export default function TopNavbar({
         bazaarProfile={bazaarProfile}
         catalogStats={rpgStats}
         onNavigateTab={(tab, subTab) => {
-          setActiveTab(tab);
-          if (subTab) {
+          setActiveTab(tab, subTab);
+          if (tab === 'guilda' && subTab) {
             window.dispatchEvent(new CustomEvent('cine-guilda-navigate', { detail: { mode: subTab } }));
           }
         }}

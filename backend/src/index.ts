@@ -166,6 +166,23 @@ import {
   labResetGuildBazaar,
 } from './services/guildBazaarService';
 import { getStudioShowcase } from './services/studioBoulevardService';
+import {
+  ensureFutureCapsulesTable,
+  searchTmdbAntiSpoiler,
+  createFutureCapsule,
+  deleteFutureCapsule,
+  clearLabFutureCapsules,
+  matchSealedCapsuleOnMovieAdd,
+  revealFutureCapsule,
+  saveFutureCapsuleReply,
+  labSimulateCapsuleMatch,
+  labRewindCapsule,
+  getFutureCapsulesReadyCount,
+  getFutureCapsulesDashboard,
+  startCapsuleReleaseDateRefreshJob,
+  getCapsuleReleaseDateRefreshJob,
+  cancelCapsuleReleaseDateRefreshJob,
+} from './services/futureCapsuleService';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
@@ -1268,6 +1285,29 @@ app.post('/api/movies/add', upload.single('poster_file'), async (req: Request, r
         xpGain: computeXpGainEvent(prevXp, fallbackXp),
       };
     });
+    const futureCapsuleMatched = await matchSealedCapsuleOnMovieAdd({
+      movieId,
+      tmdbId: effectiveTmdbId,
+      title: String(title || ''),
+      originalTitle: original_title ? String(original_title) : null,
+      releaseYear: parseNullableNumeric(release_year),
+      releaseDate: cleanReleaseDate,
+      monthSeen: parseNullableNumeric(month_seen),
+      yearSeen: parseNullableNumeric(year_seen),
+      watchedAt: new Date(),
+      posterUrl: finalPosterUrl,
+      userRating: parseNumeric(user_rating, 0),
+      imdbRating: parseNullableNumeric(imdb_rating),
+      metacriticScore: parseNullableNumeric(metacritic_score),
+      rottenTomatoesScore: parseNullableNumeric(rotten_tomatoes_score),
+      platform: platform ? String(platform) : null,
+      tags: parsedTags,
+      newlyUnlockedTrophies: savedEvents.newlyUnlocked || [],
+      progressedTrophies: savedEvents.progressedTrophies || [],
+    }).catch((fcErr: any) => {
+      console.warn('[FutureCapsules] Erro ao verificar cápsula lacrada pós-cadastro:', fcErr?.message);
+      return null;
+    });
     return res.json({
       success: true,
       isGhost: false,
@@ -1275,6 +1315,7 @@ app.post('/api/movies/add', upload.single('poster_file'), async (req: Request, r
       secretDrawCompleted,
       chimeraMatched,
       observatoryMatched,
+      futureCapsuleMatched,
       ...savedEvents,
     });
   } catch (err: any) {
@@ -3554,6 +3595,163 @@ app.post('/api/retrospective/snapshot', async (req: Request, res: Response) => {
   }
 });
 
+// ============================================================================
+// CÁPSULA DO FUTURO (PASSADO & FUTURO — WATCHLIST PROFÉTICA & DUELO)
+// ============================================================================
+app.get('/api/future-capsules/dashboard', async (req: Request, res: Response) => {
+  try {
+    const includeLab = req.query?.includeLab !== 'false';
+    const data = await getFutureCapsulesDashboard({ includeLab });
+    return res.json({ success: true, data });
+  } catch (err: any) {
+    console.error('[FutureCapsules] Erro ao carregar dashboard:', err.message);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/future-capsules/ready-count', async (_req: Request, res: Response) => {
+  try {
+    const readyCount = await getFutureCapsulesReadyCount();
+    return res.json({ success: true, data: { readyCount } });
+  } catch (err: any) {
+    console.error('[FutureCapsules] Erro ao buscar contador:', err.message);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/future-capsules/search-tmdb', async (req: Request, res: Response) => {
+  try {
+    const queryText = String(req.query?.query || '');
+    if (!queryText.trim()) {
+      return res.json({ success: true, results: [] });
+    }
+    const results = await searchTmdbAntiSpoiler(queryText);
+    return res.json({ success: true, results });
+  } catch (err: any) {
+    console.error('[FutureCapsules] Erro na busca anti-spoiler TMDB:', err.message);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/future-capsules', async (req: Request, res: Response) => {
+  try {
+    const includeLab = req.query?.includeLab !== 'false' && req.body?.includeLab !== false;
+    const capsule = await createFutureCapsule(req.body || {});
+    const dashboard = await getFutureCapsulesDashboard({ includeLab });
+    return res.json({ success: true, data: { capsule, dashboard } });
+  } catch (err: any) {
+    console.error('[FutureCapsules] Erro ao criar cápsula:', err.message);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/future-capsules/refresh-dates/start', async (req: Request, res: Response) => {
+  try {
+    const includeLab = req.query?.includeLab === 'true' || req.body?.includeLab === true;
+    const job = await startCapsuleReleaseDateRefreshJob({ includeLab });
+    return res.json({ success: true, jobId: job.jobId, total: job.total, status: job.status });
+  } catch (err: any) {
+    console.error('[FutureCapsules] Erro ao iniciar atualização de datas TMDB:', err.message);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/future-capsules/refresh-dates/status/:jobId', async (req: Request, res: Response) => {
+  const job = getCapsuleReleaseDateRefreshJob(String(req.params.jobId));
+  if (!job) {
+    return res.status(404).json({ success: false, error: 'Sessão de atualização de cápsulas não encontrada.' });
+  }
+  const dashboard =
+    job.status !== 'running'
+      ? await getFutureCapsulesDashboard({ includeLab: job.includeLab }).catch(() => null)
+      : null;
+  return res.json({ success: true, data: { ...job, ...(dashboard ? { dashboard } : {}) } });
+});
+
+app.post('/api/future-capsules/refresh-dates/cancel/:jobId', (req: Request, res: Response) => {
+  const cancelled = cancelCapsuleReleaseDateRefreshJob(String(req.params.jobId));
+  return res.json({ success: cancelled });
+});
+
+app.delete('/api/future-capsules/lab/clear', async (_req: Request, res: Response) => {
+  try {
+    const removedCount = await clearLabFutureCapsules();
+    const dashboard = await getFutureCapsulesDashboard({ includeLab: true });
+    return res.json({ success: true, data: { removedCount, dashboard } });
+  } catch (err: any) {
+    console.error('[FutureCapsules] Erro ao limpar Lab:', err.message);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.delete('/api/future-capsules/:id', async (req: Request, res: Response) => {
+  try {
+    const id = Number(req.params.id);
+    const includeLab = req.query?.includeLab !== 'false';
+    await deleteFutureCapsule(id);
+    const dashboard = await getFutureCapsulesDashboard({ includeLab });
+    return res.json({ success: true, data: { dashboard } });
+  } catch (err: any) {
+    console.error('[FutureCapsules] Erro ao remover cápsula:', err.message);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/future-capsules/:id/reveal', async (req: Request, res: Response) => {
+  try {
+    const id = Number(req.params.id);
+    const includeLab = req.query?.includeLab !== 'false' && req.body?.includeLab !== false;
+    const result = await revealFutureCapsule(id, { includeLab });
+    return res.json({ success: true, data: result });
+  } catch (err: any) {
+    console.error('[FutureCapsules] Erro ao revelar cápsula:', err.message);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/future-capsules/:id/reply', async (req: Request, res: Response) => {
+  try {
+    const id = Number(req.params.id);
+    const includeLab = req.query?.includeLab !== 'false' && req.body?.includeLab !== false;
+    const replyFromFuture =
+      typeof req.body?.replyFromFuture === 'string'
+        ? req.body.replyFromFuture
+        : typeof req.body?.reply === 'string'
+          ? req.body.reply
+          : '';
+    const result = await saveFutureCapsuleReply(id, replyFromFuture);
+    const dashboard = await getFutureCapsulesDashboard({ includeLab });
+    return res.json({ success: true, data: { ...result, dashboard } });
+  } catch (err: any) {
+    console.error('[FutureCapsules] Erro ao salvar resposta do futuro:', err.message);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/future-capsules/lab/simulate', async (req: Request, res: Response) => {
+  try {
+    const capsule = await labSimulateCapsuleMatch(req.body || {});
+    const dashboard = await getFutureCapsulesDashboard({ includeLab: true });
+    return res.json({ success: true, data: { capsule, dashboard } });
+  } catch (err: any) {
+    console.error('[FutureCapsules] Erro na simulação Lab:', err.message);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/future-capsules/:id/lab/rewind', async (req: Request, res: Response) => {
+  try {
+    const id = Number(req.params.id);
+    const targetStatus = req.body?.targetStatus === 'sealed' ? 'sealed' : 'ready_to_reveal';
+    const capsule = await labRewindCapsule(id, targetStatus);
+    const dashboard = await getFutureCapsulesDashboard({ includeLab: true });
+    return res.json({ success: true, data: { capsule, dashboard } });
+  } catch (err: any) {
+    console.error('[FutureCapsules] Erro ao rebobinar cápsula no Lab:', err.message);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
 // Servir o build estático do front-end em produção (Render / Web Service único)
 const frontendDistCandidates = [
   path.resolve(__dirname, '../../frontend/dist'),
@@ -3606,6 +3804,7 @@ app.listen(PORT, '0.0.0.0', async () => {
     await ensureBingoTables();
     await ensureObservatoryTables();
     await ensureRetrospectiveTables();
+    await ensureFutureCapsulesTable();
   } catch (tErr: any) {
     console.error('[Trophies] Erro ao inicializar troféus/universos no boot:', tErr.message);
   }

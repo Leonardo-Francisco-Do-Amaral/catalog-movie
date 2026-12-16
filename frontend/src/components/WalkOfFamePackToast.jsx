@@ -1,6 +1,8 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Gift, X, Lock } from 'lucide-react';
 import { playWalkOfFameLockUnlockSound } from '../utils/trophyAudio';
+
+const TOAST_DURATION_MS = 14000;
 
 export default function WalkOfFamePackToast({
   packs = [],
@@ -13,6 +15,17 @@ export default function WalkOfFamePackToast({
   const first = Array.isArray(packs) && packs.length > 0 ? packs[0] : null;
   const count = Array.isArray(packs) ? packs.length : 0;
   const firstPackId = first?.packId || null;
+
+  const [isHovered, setIsHovered] = useState(false);
+  const [remainingMs, setRemainingMs] = useState(TOAST_DURATION_MS);
+  const timerStartRef = useRef(0);
+
+  const hasFirst = Boolean(first);
+
+  useEffect(() => {
+    setIsHovered(false);
+    setRemainingMs(TOAST_DURATION_MS);
+  }, [hasFirst, firstPackId, count]);
 
   useEffect(() => {
     if (!first) {
@@ -33,27 +46,50 @@ export default function WalkOfFamePackToast({
   }, [first, count]);
 
   useEffect(() => {
-    if (!first) return undefined;
+    if (!hasFirst || isHovered) return undefined;
+    timerStartRef.current = Date.now();
     const timer = setTimeout(() => {
       onDismissRef.current?.();
-    }, 8500);
+    }, remainingMs);
     return () => clearTimeout(timer);
-  }, [firstPackId, count]);
+  }, [hasFirst, firstPackId, count, isHovered, remainingMs]);
 
   if (!first) return null;
+
+  const newlyCreatedCount =
+    !first.isDemo && Number(first.newlyCreatedCount || 0) > 0
+      ? Number(first.newlyCreatedCount)
+      : count;
+  const hasAccumulatedOlder = !first.isDemo && count > newlyCreatedCount;
+  const olderCount = Math.max(0, count - newlyCreatedCount);
 
   const headline =
     count > 1
       ? `Você tem ${count} pacotes aguardando no Álbum!`
       : 'Você tem um pacote aguardando no Álbum!';
 
-  const subline =
-    count > 1
+  const subline = hasAccumulatedOlder
+    ? `${newlyCreatedCount} novo(s) neste filme + ${olderCount} pendente(s) anterior(es). Abra um por vez na aba 📖 Álbum da Fama!`
+    : count > 1
       ? 'Confira o contador na aba 📖 Álbum da Fama no topo para abrir um por vez (sem spoilers!).'
       : 'Confira o contador na aba 📖 Álbum da Fama no topo para revelar quem saiu e resgatar o XP!';
 
+  const handleMouseEnter = () => {
+    setIsHovered(true);
+    if (timerStartRef.current > 0) {
+      const elapsed = Date.now() - timerStartRef.current;
+      setRemainingMs((prev) => Math.max(prev - elapsed, 1000));
+    }
+  };
+
+  const handleMouseLeave = () => {
+    setIsHovered(false);
+  };
+
   return (
     <div
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
       className="fixed bottom-5 left-5 z-[9850] max-w-xs sm:max-w-sm w-[calc(100vw-2.5rem)] rounded-2xl p-[2px] transition-all"
       style={{
         animation: 'walkPackSlideUp 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards',
@@ -72,6 +108,10 @@ export default function WalkOfFamePackToast({
             opacity: 1;
             transform: translate3d(0, 0, 0) scale(1);
           }
+        }
+        @keyframes walkPackTimerBar {
+          0% { width: 100%; }
+          100% { width: 0%; }
         }
       `}</style>
       <div className="rounded-[14px] bg-zinc-950/95 backdrop-blur-xl p-3.5 relative overflow-hidden">
@@ -95,10 +135,15 @@ export default function WalkOfFamePackToast({
 
           <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 min-w-0">
+              <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
                 <span className="text-[10px] font-black uppercase tracking-wider font-mono text-amber-300 truncate">
                   📖 Álbum da Fama
                 </span>
+                {hasAccumulatedOlder && (
+                  <span className="px-1.5 py-0.5 rounded bg-rose-500/25 border border-rose-400/50 text-[8.5px] font-mono font-black text-rose-200 uppercase shrink-0">
+                    +{newlyCreatedCount} {newlyCreatedCount === 1 ? 'novo' : 'novos'}
+                  </span>
+                )}
                 {first.isDemo && (
                   <span className="px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-[8px] font-mono font-black text-cyan-200 uppercase shrink-0">
                     Simulação
@@ -118,6 +163,17 @@ export default function WalkOfFamePackToast({
             <p className="text-sm font-black text-white leading-tight mt-0.5">{headline}</p>
             <p className="text-[11px] text-zinc-300 leading-snug mt-1">{subline}</p>
           </div>
+        </div>
+
+        <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-zinc-800/80 overflow-hidden">
+          <div
+            key={`${firstPackId || 'none'}_${count}`}
+            className="h-full origin-left bg-amber-400"
+            style={{
+              animation: `walkPackTimerBar ${TOAST_DURATION_MS}ms linear forwards`,
+              animationPlayState: isHovered ? 'paused' : 'running',
+            }}
+          />
         </div>
       </div>
     </div>

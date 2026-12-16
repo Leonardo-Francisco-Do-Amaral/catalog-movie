@@ -1,5 +1,203 @@
 import { FULL_MONTH_NAMES, MONTH_NAMES, resolvePosterUrl } from './analyticsEngine';
 
+export const PERSONAL_CAPSULE_TAGS_META = [
+  { name: 'Abuso Familiar', icon: '💔' },
+  { name: 'Criança Malvada', icon: '😈' },
+  { name: 'Em Família', icon: '👨‍👩‍👧‍👦' },
+  { name: 'Emocionante', icon: '🥹' },
+  { name: 'Final Épico', icon: '🎆' },
+  { name: 'Gore', icon: '🩸' },
+  { name: 'Trágico', icon: '🥀' },
+  { name: 'Vilão', icon: '🦹' },
+];
+
+export const CRITIC_CONSENSUS_CATEGORIES = [
+  {
+    id: 'tragedy',
+    min: 0,
+    max: 29,
+    defaultScore: 18,
+    icon: '💀',
+    label: 'Massa Falida',
+    rangeLabel: '0–29%',
+    desc: 'A crítica vai massacrar sem piedade',
+    pillCls: 'border-rose-500/60 bg-rose-950/60 text-rose-200',
+  },
+  {
+    id: 'cold',
+    min: 30,
+    max: 49,
+    defaultScore: 40,
+    icon: '🍅',
+    label: 'Rejeição Fria',
+    rangeLabel: '30–49%',
+    desc: 'Vai torcer o nariz com vontade',
+    pillCls: 'border-orange-500/60 bg-orange-950/50 text-orange-200',
+  },
+  {
+    id: 'divided',
+    min: 50,
+    max: 64,
+    defaultScore: 57,
+    icon: '⚖️',
+    label: 'Dividiu a Sala',
+    rangeLabel: '50–64%',
+    desc: 'Metade aplaude, metade reclama',
+    pillCls: 'border-yellow-500/60 bg-yellow-950/45 text-yellow-200',
+  },
+  {
+    id: 'solid',
+    min: 65,
+    max: 76,
+    defaultScore: 71,
+    icon: '👍',
+    label: 'Passou de Ano',
+    rangeLabel: '65–76%',
+    desc: 'Aprovação sólida, sem exagero',
+    pillCls: 'border-emerald-400/60 bg-emerald-950/45 text-emerald-200',
+  },
+  {
+    id: 'acclaimed',
+    min: 77,
+    max: 89,
+    defaultScore: 83,
+    icon: '🔥',
+    label: 'Muito Aclamado',
+    rangeLabel: '77–89%',
+    desc: 'Os críticos vão elogiar forte',
+    pillCls: 'border-cyan-400/60 bg-cyan-950/50 text-cyan-200',
+  },
+  {
+    id: 'beloved',
+    min: 90,
+    max: 100,
+    defaultScore: 94,
+    icon: '👑',
+    label: 'Os Críticos Vão Amar',
+    rangeLabel: '90–100%',
+    desc: 'Média acima de 90 — aclamação geral!',
+    pillCls: 'border-amber-300/75 bg-amber-500/25 text-amber-100',
+  },
+];
+
+export function resolveCriticCategoryClient(score100) {
+  if (score100 === null || score100 === undefined || !Number.isFinite(Number(score100))) return null;
+  const s = Math.max(0, Math.min(100, Math.round(Number(score100))));
+  return (
+    CRITIC_CONSENSUS_CATEGORIES.find((c) => s >= c.min && s <= c.max) ||
+    CRITIC_CONSENSUS_CATEGORIES[CRITIC_CONSENSUS_CATEGORIES.length - 1]
+  );
+}
+
+export const CAPSULE_ARCANE_SEAL_META = {
+  id: 'arcane',
+  name: 'Jaula Rúnica Arcana',
+  badge: '🔮 Selo Arcano',
+  desc: 'Círculo místico giratório + cadeado de cristal roxo e dourado',
+};
+
+export const CAPSULE_SYNC_PHASE_MAP = {
+  stars_colorful_2: {
+    phaseId: 'stars_colorful_2',
+    starTier: 'colorful_2',
+    icon: '🌟🌟',
+    label: '2 Estrelas Coloridas',
+    shortLabel: '2 Coloridas',
+    desc: 'Acima de 90% — previsão quase cirúrgica em todos os atributos!',
+    isSynced: true,
+    ringStroke: '#f472b6',
+    badgeCls:
+      'bg-gradient-to-r from-amber-400/25 via-fuchsia-400/25 to-cyan-400/25 text-amber-100 border-amber-300/75',
+    glowCls: 'shadow-[0_0_40px_rgba(232,121,249,0.45)]',
+  },
+  stars_yellow_1_5: {
+    phaseId: 'stars_yellow_1_5',
+    starTier: 'yellow_1_5',
+    icon: '⭐✨',
+    label: '1,5 Estrela Amarela',
+    shortLabel: '1,5 Amarela',
+    desc: 'Entre 80% e 89% — leitura muito forte da sua sessão real.',
+    isSynced: true,
+    ringStroke: '#facc15',
+    badgeCls: 'bg-amber-500/25 text-amber-100 border-amber-300/75',
+    glowCls: 'shadow-[0_0_32px_rgba(250,204,21,0.38)]',
+  },
+  stars_yellow_1: {
+    phaseId: 'stars_yellow_1',
+    starTier: 'yellow_1',
+    icon: '⭐',
+    label: '1 Estrela Amarela',
+    shortLabel: '1 Amarela',
+    desc: 'Entre 70% e 79% — boa sintonia na maioria das comparações.',
+    isSynced: true,
+    ringStroke: '#eab308',
+    badgeCls: 'bg-yellow-500/20 text-yellow-100 border-yellow-400/70',
+    glowCls: 'shadow-[0_0_28px_rgba(234,179,8,0.35)]',
+  },
+  stars_yellow_0_5: {
+    phaseId: 'stars_yellow_0_5',
+    starTier: 'yellow_0_5',
+    icon: '🌗',
+    label: 'Meia Estrela Amarela',
+    shortLabel: '½ Amarela',
+    desc: 'Entre 60% e 69% — você pegou o rumo certo da sessão.',
+    isSynced: true,
+    ringStroke: '#fde047',
+    badgeCls: 'bg-yellow-500/15 text-yellow-200 border-yellow-400/55',
+    glowCls: 'shadow-[0_0_24px_rgba(253,224,71,0.28)]',
+  },
+  stars_none: {
+    phaseId: 'stars_none',
+    starTier: 'none',
+    icon: '➖',
+    label: 'Sem Estrelas',
+    shortLabel: 'Nada',
+    desc: 'Entre 41% e 59% — zona neutra, metade acerto e metade surpresa.',
+    isSynced: false,
+    ringStroke: '#71717a',
+    badgeCls: 'bg-zinc-800/80 text-zinc-200 border-zinc-600/70',
+    glowCls: 'shadow-[0_0_20px_rgba(161,161,170,0.2)]',
+  },
+  stars_black_1: {
+    phaseId: 'stars_black_1',
+    starTier: 'black_1',
+    icon: '🖤',
+    label: '1 Estrela Preta',
+    shortLabel: '1 Preta',
+    desc: 'Entre 26% e 40% — o filme real fugiu bem do que você imaginou.',
+    isSynced: false,
+    ringStroke: '#94a3b8',
+    badgeCls: 'bg-zinc-950/90 text-zinc-200 border-zinc-400/60',
+    glowCls: 'shadow-[0_0_24px_rgba(148,163,184,0.25)]',
+  },
+  stars_black_2: {
+    phaseId: 'stars_black_2',
+    starTier: 'black_2',
+    icon: '🖤🖤',
+    label: '2 Estrelas Pretas',
+    shortLabel: '2 Pretas',
+    desc: '25% ou menos — reviravolta total em relação ao que você apostou!',
+    isSynced: false,
+    ringStroke: '#f43f5e',
+    badgeCls: 'bg-black/95 text-rose-200 border-rose-400/65',
+    glowCls: 'shadow-[0_0_28px_rgba(244,63,94,0.35)]',
+  },
+};
+
+export function resolveSyncPhaseClient(duelResultOrAccuracy) {
+  const acc =
+    typeof duelResultOrAccuracy === 'number'
+      ? duelResultOrAccuracy
+      : Number(duelResultOrAccuracy?.accuracy || 0);
+  if (acc >= 90) return CAPSULE_SYNC_PHASE_MAP.stars_colorful_2;
+  if (acc >= 80) return CAPSULE_SYNC_PHASE_MAP.stars_yellow_1_5;
+  if (acc >= 70) return CAPSULE_SYNC_PHASE_MAP.stars_yellow_1;
+  if (acc >= 60) return CAPSULE_SYNC_PHASE_MAP.stars_yellow_0_5;
+  if (acc > 40) return CAPSULE_SYNC_PHASE_MAP.stars_none;
+  if (acc > 25) return CAPSULE_SYNC_PHASE_MAP.stars_black_1;
+  return CAPSULE_SYNC_PHASE_MAP.stars_black_2;
+}
+
 export const GOLD_RANK_THEMES = {
   1: {
     badge: '#1 • CAMPEÃO DO ANO',
@@ -1934,4 +2132,87 @@ export function formatGuildTierMeta(tier) {
   const k = String(tier || 'common').toLowerCase();
   return RETRO_GUILD_TIER_META[k] || RETRO_GUILD_TIER_META.common;
 }
+
+export function getLocalTodayYmdClient(now = new Date()) {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function cleanCapsuleYmd(raw) {
+  if (!raw) return null;
+  const s = String(raw).trim();
+  return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null;
+}
+
+export function resolveCapsuleVaultEraClient(releaseDate, releaseYear, now = new Date()) {
+  const todayYmd = getLocalTodayYmdClient(now);
+  const currentYear = now.getFullYear();
+  const cleanDate = cleanCapsuleYmd(releaseDate);
+  const yrNum =
+    releaseYear != null && Number.isFinite(Number(releaseYear))
+      ? Number(releaseYear)
+      : cleanDate
+        ? Number(cleanDate.slice(0, 4))
+        : null;
+
+  if (cleanDate) {
+    if (cleanDate > todayYmd) return 'future';
+    if (Number(cleanDate.slice(0, 4)) === currentYear) return 'present';
+    return 'past';
+  }
+
+  if (!yrNum || yrNum >= currentYear) return 'future';
+  return 'past';
+}
+
+export function formatCapsuleReleaseDatePt(releaseDate, releaseYear) {
+  const cleanDate = cleanCapsuleYmd(releaseDate);
+  if (cleanDate) {
+    const [y, m, d] = cleanDate.split('-');
+    return {
+      label: `${d}/${m}/${y}`,
+      hasExactDate: true,
+      ymd: cleanDate,
+    };
+  }
+  if (releaseYear != null && Number.isFinite(Number(releaseYear))) {
+    return {
+      label: `${releaseYear} (s/ dia)`,
+      hasExactDate: false,
+      ymd: null,
+    };
+  }
+  return {
+    label: 'Sem data',
+    hasExactDate: false,
+    ymd: null,
+  };
+}
+
+export function formatCapsuleFutureCountdown(releaseDate, now = new Date()) {
+  const cleanDate = cleanCapsuleYmd(releaseDate);
+  if (!cleanDate) return 'Sem data oficial';
+  const [y, m, d] = cleanDate.split('-').map(Number);
+  const targetMs = Date.UTC(y, m - 1, d);
+  const todayMs = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const diffDays = Math.round((targetMs - todayMs) / 86400000);
+  if (diffDays <= 0) return 'Estreia hoje!';
+  if (diffDays === 1) return 'Amanhã';
+  if (diffDays < 30) return `em ${diffDays}d`;
+  const months = Math.round(diffDays / 30.4);
+  if (months < 12) return `em ${months} ${months === 1 ? 'mês' : 'meses'}`;
+  const years = Math.floor(diffDays / 365);
+  const remM = Math.round((diffDays - years * 365) / 30.4);
+  if (remM <= 0) return `em ${years} ${years === 1 ? 'ano' : 'anos'}`;
+  return `em ${years}a ${remM}m`;
+}
+
+export const CAPSULE_VAULT_ERA_LABELS = {
+  past: 'Relicário do Passado',
+  present: 'Janela do Agora',
+  future: 'Horizonte do Futuro',
+};
+
 

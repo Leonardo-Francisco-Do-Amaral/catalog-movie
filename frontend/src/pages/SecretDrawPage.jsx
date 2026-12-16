@@ -509,6 +509,24 @@ export default function SecretDrawPage({
   const [burstSeats, setBurstSeats] = useState({});
   const [spotlightSeat, setSpotlightSeat] = useState(null);
   const [miniCatalogFilter, setMiniCatalogFilter] = useState('all');
+  const [collapsedSecretShelves, setCollapsedSecretShelves] = useState(() => {
+    try {
+      const saved = window.localStorage.getItem('secret_draw_collapsed_shelves_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') {
+          return {
+            completed: Boolean(parsed.completed),
+            boomerang: Boolean(parsed.boomerang),
+            declined: Boolean(parsed.declined),
+          };
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return { completed: false, boomerang: false, declined: false };
+  });
   const [selectedPickId, setSelectedPickId] = useState(null);
   const [justSelectedPickId, setJustSelectedPickId] = useState(null);
   const [synopsisExpanded, setSynopsisExpanded] = useState(false);
@@ -557,6 +575,18 @@ export default function SecretDrawPage({
     } catch {
       // ignore storage errors
     }
+  };
+
+  const handleToggleSecretShelf = (shelfKey) => {
+    setCollapsedSecretShelves((prev) => {
+      const next = { ...prev, [shelfKey]: !prev[shelfKey] };
+      try {
+        window.localStorage.setItem('secret_draw_collapsed_shelves_v1', JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
   };
 
   const clearDealTimers = () => {
@@ -1415,6 +1445,9 @@ export default function SecretDrawPage({
   const miniCatalogEntries = Array.isArray(statusData?.miniCatalog) ? statusData.miniCatalog : [];
   const activeQueuePicks = miniCatalogEntries.filter((entry) => entry.status === 'active');
   const readyToClaimPicks = miniCatalogEntries.filter((entry) => entry.status === 'ready_to_claim');
+  const completedQueuePicks = miniCatalogEntries.filter((entry) => entry.status === 'completed');
+  const boomerangQueuePicks = miniCatalogEntries.filter((entry) => entry.status === 'boomerang');
+  const declinedQueuePicks = miniCatalogEntries.filter((entry) => entry.status === 'declined');
   const hasQueuedOrPendingSecretMovies =
     activeWatchCount > 0 || activeQueuePicks.length > 0 || readyToClaimPicks.length > 0;
   const isDeckClosedOutOfChips =
@@ -2616,7 +2649,9 @@ export default function SecretDrawPage({
                       ? 'Intercalando as cartas no feltro antes de distribuir sua mão'
                       : shuffleDeepLoading
                         ? 'Sorteando títulos inéditos da planilha, buscando pôsteres no TMDB/OMDb, checando ordem de sagas e calculando marcos ocultos — mãos maiores levam alguns segundinhos.'
-                        : 'Cortando o baralho da planilha e separando de 3 a 10 cartas misteriosas...'}
+                        : countMode !== 'random'
+                          ? `Cortando o baralho da planilha e separando ${countMode} cartas misteriosas...`
+                          : 'Cortando o baralho da planilha e separando de 3 a 10 cartas misteriosas...'}
                 </div>
               </div>
             </div>
@@ -3625,7 +3660,9 @@ export default function SecretDrawPage({
                 onClick={handleDrawCards}
                 className="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider hover:brightness-110 shadow cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950"
               >
-                🎲 Embaralhar &amp; Sortear (3–10)
+                {countMode !== 'random'
+                  ? `🎲 Embaralhar & Sortear ${countMode} Cartas`
+                  : '🎲 Embaralhar & Sortear (3–10)'}
               </button>
               {showLabTools && (
                 <button
@@ -3820,12 +3857,36 @@ export default function SecretDrawPage({
 
             <div className="flex flex-wrap items-center gap-1.5">
               {[
-                { id: 'all', label: `Todas (${miniCatalogEntries.length})` },
-                { id: 'ready_to_claim', label: `✨ P/ Colher (${readyToClaimPicks.length})` },
-                { id: 'active', label: `🔥 P/ Assistir (${miniCatalogEntries.filter((x) => x.status === 'active').length})` },
-                { id: 'completed', label: `✅ Catalogadas (${miniCatalogEntries.filter((x) => x.status === 'completed').length})` },
-                { id: 'boomerang', label: `🪃 Bumerangue (${miniCatalogEntries.filter((x) => x.status === 'boomerang').length})` },
-                { id: 'declined', label: `✂️ Declinadas (${miniCatalogEntries.filter((x) => x.status === 'declined').length})` },
+                {
+                  id: 'all',
+                  label: `Todas (${miniCatalogEntries.length})`,
+                  activeCls: 'bg-amber-400 text-slate-950 border-amber-200 shadow',
+                },
+                {
+                  id: 'ready_to_claim',
+                  label: `✨ P/ Colher (${readyToClaimPicks.length})`,
+                  activeCls: 'bg-gradient-to-r from-amber-300 to-yellow-300 text-slate-950 border-amber-100 shadow',
+                },
+                {
+                  id: 'active',
+                  label: `🔥 Em Fila (${activeQueuePicks.length})`,
+                  activeCls: 'bg-gradient-to-r from-amber-400 to-orange-400 text-slate-950 border-amber-200 shadow',
+                },
+                {
+                  id: 'completed',
+                  label: `✅ Concluídas (${completedQueuePicks.length})`,
+                  activeCls: 'bg-emerald-400 text-slate-950 border-emerald-200 shadow',
+                },
+                {
+                  id: 'boomerang',
+                  label: `🪃 Bumerangue (${boomerangQueuePicks.length})`,
+                  activeCls: 'bg-sky-400 text-slate-950 border-sky-200 shadow',
+                },
+                {
+                  id: 'declined',
+                  label: `✂️ Declinadas (${declinedQueuePicks.length})`,
+                  activeCls: 'bg-rose-500 text-white border-rose-300 shadow',
+                },
               ].map((tab) => (
                 <button
                   key={tab.id}
@@ -3833,7 +3894,7 @@ export default function SecretDrawPage({
                   onClick={() => setMiniCatalogFilter(tab.id)}
                   className={`px-3 py-1.5 rounded-xl text-[11px] font-black border transition-all cursor-pointer ${
                     miniCatalogFilter === tab.id
-                      ? 'bg-amber-400 text-slate-950 border-amber-200 shadow'
+                      ? tab.activeCls
                       : 'bg-zinc-900 text-zinc-300 border-zinc-700 hover:border-zinc-500'
                   }`}
                 >
@@ -4320,263 +4381,439 @@ export default function SecretDrawPage({
             );
           })()}
 
-          {/* GRADE COMPACTA DE CARDS MENORES COM ANIMAÇÕES ORBITAIS POR DIFICULDADE */}
-          {filteredMiniCatalog.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-amber-400/25 bg-black/35 px-4 py-6 text-center flex flex-col items-center gap-1.5">
-              <span className="text-xl">🎭</span>
-              <p className="text-xs sm:text-sm font-black text-amber-200">
-                {miniCatalogFilter === 'active' || !hasQueuedOrPendingSecretMovies
-                  ? 'Você viu todos os filmes que o Arlequim sorteou — parabéns!'
-                  : 'Nenhuma carta nesta categoria no momento.'}
-              </p>
-              <p className="text-[11px] sm:text-xs text-zinc-400 max-w-lg">
-                {miniCatalogFilter === 'active' || !hasQueuedOrPendingSecretMovies
-                  ? 'Espero que tenha gostado… ou não. Será que o Arlequim se importa?'
-                  : 'Escolha outro filtro acima ou puxe novas cartas na mesa quando tiver fichas disponíveis.'}
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 gap-3">
-              {filteredMiniCatalog.map((entry) => {
-                const gCard = entry.card;
-                const gDiff = entry.difficulty || gCard?.difficulty || 'common';
-                const gSuit = SUIT_META[gDiff] || SUIT_META.common;
-                const isSelected = Number(focusedPick?.id) === Number(entry.id);
-                const isDeclined = entry.status === 'declined';
-                const isBoomerang = entry.status === 'boomerang';
-                const isDismissed = isDeclined || isBoomerang;
-                const isReadyToClaim = entry.status === 'ready_to_claim';
-                const isActive = entry.status === 'active';
-                const isCompleted = entry.status === 'completed';
-                const isDecliningCardNow = Number(decliningPickId) === Number(entry.id);
-                const isBoomerangingCardNow = Number(boomerangingPickId) === Number(entry.id);
+          {/* GRADE COMPACTA SEPARADA POR ALAS TEMÁTICAS (EM FILA / CONCLUÍDAS / BUMERANGUE / DECLINADAS) */}
+          {(() => {
+            const renderMiniCatalogCard = (entry) => {
+              const gCard = entry.card;
+              const gDiff = entry.difficulty || gCard?.difficulty || 'common';
+              const gSuit = SUIT_META[gDiff] || SUIT_META.common;
+              const isSelected = Number(focusedPick?.id) === Number(entry.id);
+              const isDeclined = entry.status === 'declined';
+              const isBoomerang = entry.status === 'boomerang';
+              const isDismissed = isDeclined || isBoomerang;
+              const isReadyToClaim = entry.status === 'ready_to_claim';
+              const isActive = entry.status === 'active';
+              const isCompleted = entry.status === 'completed';
+              const isDecliningCardNow = Number(decliningPickId) === Number(entry.id);
+              const isBoomerangingCardNow = Number(boomerangingPickId) === Number(entry.id);
 
-                return (
-                  <button
-                    key={entry.id}
-                    type="button"
-                    title={
-                      gCard?.resolved?.synopsis
-                        ? `${gCard.resolved.title}: ${gCard.resolved.synopsis}`
-                        : gCard?.resolved?.title
+              return (
+                <button
+                  key={entry.id}
+                  type="button"
+                  title={
+                    gCard?.resolved?.synopsis
+                      ? `${gCard.resolved.title}: ${gCard.resolved.synopsis}`
+                      : gCard?.resolved?.title
+                  }
+                  onClick={() => {
+                    setSelectedPickId(entry.id);
+                    if (isPickEligibleForSecretPower(entry)) {
+                      setSelectedPowerPickId(String(entry.id));
                     }
-                    onClick={() => {
-                      setSelectedPickId(entry.id);
-                      if (isPickEligibleForSecretPower(entry)) {
-                        setSelectedPowerPickId(String(entry.id));
-                      }
-                      setIsDeclineOpen(false);
-                      setIsBoomerangOpen(false);
-                      setSynopsisExpanded(false);
-                    }}
-                    className={`group relative text-left transition-transform duration-200 cursor-pointer hover:-translate-y-1 focus:outline-none ${
-                      isDeclined
-                        ? 'rounded-2xl border border-dashed border-zinc-600/80 p-0.5 bg-zinc-950 opacity-75 hover:opacity-100'
-                        : isBoomerang
-                          ? 'rounded-2xl border border-dashed border-sky-400/55 p-0.5 bg-sky-950/35 opacity-85 hover:opacity-100'
-                          : `secret-rarity-shell ${gSuit.shellClass}`
-                    } ${isSelected ? 'ring-2 ring-amber-300 ring-offset-2 ring-offset-zinc-950 scale-[1.03]' : ''}`}
+                    setIsDeclineOpen(false);
+                    setIsBoomerangOpen(false);
+                    setSynopsisExpanded(false);
+                  }}
+                  className={`group relative text-left transition-transform duration-200 cursor-pointer hover:-translate-y-1 focus:outline-none ${
+                    isDeclined
+                      ? 'rounded-2xl border border-dashed border-zinc-600/80 p-0.5 bg-zinc-950 opacity-75 hover:opacity-100'
+                      : isBoomerang
+                        ? 'rounded-2xl border border-dashed border-sky-400/55 p-0.5 bg-sky-950/35 opacity-85 hover:opacity-100'
+                        : `secret-rarity-shell ${gSuit.shellClass}`
+                  } ${isSelected ? 'ring-2 ring-amber-300 ring-offset-2 ring-offset-zinc-950 scale-[1.03]' : ''}`}
+                >
+                  <div
+                    className={`relative z-10 aspect-[2/3] w-full rounded-[14px] overflow-hidden bg-zinc-950 ${
+                      isCompleted
+                        ? 'ring-2 ring-inset ring-emerald-400/75 shadow-[inset_0_0_22px_rgba(16,185,129,0.35)]'
+                        : isReadyToClaim
+                          ? 'ring-2 ring-inset ring-amber-300/90'
+                          : ''
+                    }`}
                   >
-                    <div
-                      className={`relative z-10 aspect-[2/3] w-full rounded-[14px] overflow-hidden bg-zinc-950 ${
-                        isCompleted
-                          ? 'ring-2 ring-inset ring-emerald-400/75 shadow-[inset_0_0_22px_rgba(16,185,129,0.35)]'
-                          : isReadyToClaim
-                            ? 'ring-2 ring-inset ring-amber-300/90'
-                            : ''
-                      }`}
-                    >
-                      {/* Efeito Criativo de Rasgo Dimensional + Vórtice ao Declinar */}
-                      {isDecliningCardNow ? (
-                        <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/90">
-                          {gCard?.resolved?.posterUrl && (
-                            <>
-                              <img
-                                src={gCard.resolved.posterUrl}
-                                alt=""
-                                className="secret-decline-half-a absolute inset-0 w-full h-full object-cover"
-                              />
-                              <img
-                                src={gCard.resolved.posterUrl}
-                                alt=""
-                                className="secret-decline-half-b absolute inset-0 w-full h-full object-cover"
-                              />
-                            </>
-                          )}
-                          <div className="secret-decline-slash-line absolute w-[150%] h-1 bg-gradient-to-r from-transparent via-rose-400 to-fuchsia-300 shadow-[0_0_18px_#f43f5e]" />
-                          <div className="secret-decline-vortex-portal absolute w-14 h-14 rounded-full border-2 border-dashed border-fuchsia-300 bg-rose-500/25 flex items-center justify-center shadow-[0_0_24px_rgba(232,121,249,0.9)]">
-                            <span className="text-lg">🌀</span>
-                          </div>
-                          {BURST_VECTORS.slice(0, 6).map((vec, pIdx) => (
-                            <span
-                              key={pIdx}
-                              style={{ '--dx': vec.tx, '--dy': vec.ty, '--rot': vec.rot }}
-                              className="secret-decline-shred absolute text-xs font-black text-rose-300"
-                            >
-                              {pIdx % 2 === 0 ? '✦' : '✂'}
-                            </span>
-                          ))}
-                        </div>
-                      ) : isBoomerangingCardNow ? (
-                        <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/90">
-                          {gCard?.resolved?.posterUrl && (
+                    {/* Efeito Criativo de Rasgo Dimensional + Vórtice ao Declinar */}
+                    {isDecliningCardNow ? (
+                      <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/90">
+                        {gCard?.resolved?.posterUrl && (
+                          <>
                             <img
                               src={gCard.resolved.posterUrl}
                               alt=""
-                              className="secret-boomerang-card absolute inset-0 w-full h-full object-cover"
+                              className="secret-decline-half-a absolute inset-0 w-full h-full object-cover"
                             />
-                          )}
-                          <div className="secret-boomerang-ring absolute w-14 h-14 rounded-full border-2 border-dashed border-sky-300 bg-sky-500/25 flex items-center justify-center shadow-[0_0_24px_rgba(56,189,248,0.9)]">
-                            <span className="text-lg">🪃</span>
-                          </div>
-                          {BURST_VECTORS.slice(0, 6).map((vec, pIdx) => (
-                            <span
-                              key={pIdx}
-                              style={{ '--dx': vec.tx, '--dy': vec.ty, '--rot': vec.rot }}
-                              className="secret-boomerang-spark absolute text-xs font-black text-sky-300"
-                            >
-                              {pIdx % 2 === 0 ? '🪃' : '✦'}
-                            </span>
-                          ))}
+                            <img
+                              src={gCard.resolved.posterUrl}
+                              alt=""
+                              className="secret-decline-half-b absolute inset-0 w-full h-full object-cover"
+                            />
+                          </>
+                        )}
+                        <div className="secret-decline-slash-line absolute w-[150%] h-1 bg-gradient-to-r from-transparent via-rose-400 to-fuchsia-300 shadow-[0_0_18px_#f43f5e]" />
+                        <div className="secret-decline-vortex-portal absolute w-14 h-14 rounded-full border-2 border-dashed border-fuchsia-300 bg-rose-500/25 flex items-center justify-center shadow-[0_0_24px_rgba(232,121,249,0.9)]">
+                          <span className="text-lg">🌀</span>
                         </div>
-                      ) : gCard?.resolved?.posterUrl ? (
-                        <img
-                          src={gCard.resolved.posterUrl}
-                          alt={gCard.resolved.title}
-                          className={`w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 ${
-                            isDeclined
-                              ? 'grayscale contrast-125 brightness-50'
-                              : isBoomerang
-                                ? 'brightness-75 saturate-75'
-                                : ''
-                          }`}
-                        />
-                      ) : (
-                        <div className="w-full h-full bg-zinc-900 flex items-center justify-center">
-                          <Film className="w-6 h-6 text-zinc-600" />
+                        {BURST_VECTORS.slice(0, 6).map((vec, pIdx) => (
+                          <span
+                            key={pIdx}
+                            style={{ '--dx': vec.tx, '--dy': vec.ty, '--rot': vec.rot }}
+                            className="secret-decline-shred absolute text-xs font-black text-rose-300"
+                          >
+                            {pIdx % 2 === 0 ? '✦' : '✂'}
+                          </span>
+                        ))}
+                      </div>
+                    ) : isBoomerangingCardNow ? (
+                      <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/90">
+                        {gCard?.resolved?.posterUrl && (
+                          <img
+                            src={gCard.resolved.posterUrl}
+                            alt=""
+                            className="secret-boomerang-card absolute inset-0 w-full h-full object-cover"
+                          />
+                        )}
+                        <div className="secret-boomerang-ring absolute w-14 h-14 rounded-full border-2 border-dashed border-sky-300 bg-sky-500/25 flex items-center justify-center shadow-[0_0_24px_rgba(56,189,248,0.9)]">
+                          <span className="text-lg">🪃</span>
                         </div>
-                      )}
-
-                      {/* Efeito Interno Específico por Raridade (não polui pôster!) */}
-                      {!isDismissed && !isDecliningCardNow && !isBoomerangingCardNow && (
-                        <>
-                          {gDiff === 'common' && (
-                            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 overflow-hidden">
-                              <span style={{ '--mx': '6px', animationDelay: '0s' }} className="secret-mote-rise absolute bottom-1 left-[20%] w-1 h-1 rounded-full bg-emerald-300/80" />
-                              <span style={{ '--mx': '-5px', animationDelay: '1.1s' }} className="secret-mote-rise absolute bottom-2 left-[72%] w-1 h-1 rounded-full bg-emerald-200/75" />
-                            </div>
-                          )}
-                          {(gDiff === 'medium' || gDiff === 'exotic') && (
-                            <div className="secret-aura-sweep pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-white/25 to-transparent" />
-                          )}
-                          {gDiff === 'very_hard' && (
-                            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 overflow-hidden">
-                              <span style={{ '--mx': '8px', animationDelay: '0.2s' }} className="secret-mote-rise absolute bottom-1 left-[28%] w-1.5 h-1.5 rounded-full bg-amber-300 shadow-[0_0_6px_#f59e0b]" />
-                              <span style={{ '--mx': '-7px', animationDelay: '0.9s' }} className="secret-mote-rise absolute bottom-1 left-[68%] w-1 h-1 rounded-full bg-orange-400 shadow-[0_0_6px_#f97316]" />
-                            </div>
-                          )}
-                          {gDiff === 'exotic' && (
-                            <span className="pointer-events-none absolute bottom-12 right-1.5 text-[10px] text-amber-200 animate-pulse drop-shadow-[0_0_6px_#f43f5e]">
-                              ✦
-                            </span>
-                          )}
-                        </>
-                      )}
-
-                      {/* Vinheta compacta */}
-                      <div
-                        className={`pointer-events-none absolute inset-0 bg-gradient-to-t ${
-                          isCompleted
-                            ? 'from-emerald-950/95 via-black/35 to-black/60'
-                            : 'from-black via-black/30 to-black/65'
+                        {BURST_VECTORS.slice(0, 6).map((vec, pIdx) => (
+                          <span
+                            key={pIdx}
+                            style={{ '--dx': vec.tx, '--dy': vec.ty, '--rot': vec.rot }}
+                            className="secret-boomerang-spark absolute text-xs font-black text-sky-300"
+                          >
+                            {pIdx % 2 === 0 ? '🪃' : '✦'}
+                          </span>
+                        ))}
+                      </div>
+                    ) : gCard?.resolved?.posterUrl ? (
+                      <img
+                        src={gCard.resolved.posterUrl}
+                        alt={gCard.resolved.title}
+                        className={`w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 ${
+                          isDeclined
+                            ? 'grayscale contrast-125 brightness-50'
+                            : isBoomerang
+                              ? 'brightness-75 saturate-75'
+                              : ''
                         }`}
                       />
-
-                      {/* Topo compacto */}
-                      <div className="absolute top-1.5 left-1.5 right-1.5 flex items-center justify-between gap-1">
-                        <span className={`px-1.5 py-0.5 rounded-full text-[8.5px] font-black border backdrop-blur-md leading-none ${gSuit.badge}`}>
-                          {gSuit.suit} {gDiff === 'very_hard' ? 'M.Dif' : gCard?.difficultyLabel || gDiff}
-                        </span>
-                        <span
-                          className={`leading-none px-1.5 py-0.5 rounded-full backdrop-blur-md tracking-wide uppercase ${
-                            isCompleted
-                              ? 'text-[8px] bg-emerald-400 text-slate-950 font-black border border-emerald-100 shadow-[0_0_10px_rgba(16,185,129,0.75)]'
-                              : isReadyToClaim
-                                ? 'text-[8px] bg-amber-400 text-slate-950 font-black border border-amber-100 animate-pulse'
-                                : isActive
-                                  ? 'text-[8px] bg-amber-500/25 text-amber-200 font-black border border-amber-400/60'
-                                  : 'text-[9px] bg-black/75 border border-white/15'
-                          }`}
-                        >
-                          {isCompleted
-                            ? gCard?.portalHarvested
-                              ? '🌀 PORTAL'
-                              : '✓ CONCLUÍDO'
-                            : isReadyToClaim
-                              ? '✨ COLHER'
-                              : isActive
-                                ? `${gCard?.boomerangLocked ? '⛓️ ' : ''}${gCard?.twoFaceDoubled ? '🪙 ' : gCard?.halfXpCursed ? '💔 ' : ''}🔥 FILA`
-                                : isBoomerang
-                                  ? '🪃'
-                                  : '✂️'}
-                        </span>
+                    ) : (
+                      <div className="w-full h-full bg-zinc-900 flex items-center justify-center">
+                        <Film className="w-6 h-6 text-zinc-600" />
                       </div>
+                    )}
 
-                      {/* Negativo cinematográfico sutil caso já declinada */}
-                      {isDeclined && !isDecliningCardNow && (
-                        <div className="pointer-events-none absolute inset-y-0 left-0 w-1.5 border-r border-dashed border-zinc-500/60 bg-black/60" />
-                      )}
-
-                      {/* Rodapé compacto */}
-                      {(() => {
-                        const entryRw = getSecretRewardMeta(entry);
-                        return (
-                      <div className="absolute bottom-0 inset-x-0 p-2 flex flex-col gap-0.5">
-                        <div className="text-[11px] font-black text-white leading-tight line-clamp-2 drop-shadow">
-                          {gCard?.resolved?.title}
-                        </div>
-                        {isCompleted ? (
-                          <div className="bg-emerald-500/25 border border-emerald-400/60 rounded-lg px-1.5 py-0.5 mt-0.5 flex items-center justify-between text-[9px] font-mono">
-                            <span className="font-bold text-emerald-100">🏆 Visto</span>
-                            <span className="font-black text-emerald-200">
-                              ✓ {entryRw.short}
-                            </span>
-                          </div>
-                        ) : (
-                          <div className="flex items-center justify-between text-[9px] font-mono">
-                            <span className="text-zinc-300">{gCard?.resolved?.releaseYear || '?'}</span>
-                            <span
-                              className={`font-black ${
-                                isReadyToClaim
-                                  ? 'text-amber-300 animate-pulse'
-                                  : isActive
-                                    ? entryRw.isGold
-                                      ? 'text-yellow-300'
-                                      : 'text-amber-300'
-                                    : isBoomerang
-                                      ? 'text-sky-300'
-                                      : 'text-zinc-400'
-                              }`}
-                            >
-                              {isReadyToClaim
-                                ? `${entryRw.isGold ? '🪙' : '✨'} ${entryRw.short}`
-                                : isActive
-                                  ? `⏳ ${entryRw.short}`
-                                  : isBoomerang
-                                    ? 'No Baralho'
-                                    : 'Vórtice'}
-                            </span>
+                    {/* Efeito Interno Específico por Raridade (não polui pôster!) */}
+                    {!isDismissed && !isDecliningCardNow && !isBoomerangingCardNow && (
+                      <>
+                        {gDiff === 'common' && (
+                          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 overflow-hidden">
+                            <span style={{ '--mx': '6px', animationDelay: '0s' }} className="secret-mote-rise absolute bottom-1 left-[20%] w-1 h-1 rounded-full bg-emerald-300/80" />
+                            <span style={{ '--mx': '-5px', animationDelay: '1.1s' }} className="secret-mote-rise absolute bottom-2 left-[72%] w-1 h-1 rounded-full bg-emerald-200/75" />
                           </div>
                         )}
-                      </div>
-                        );
-                      })()}
+                        {(gDiff === 'medium' || gDiff === 'exotic') && (
+                          <div className="secret-aura-sweep pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-white/25 to-transparent" />
+                        )}
+                        {gDiff === 'very_hard' && (
+                          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 overflow-hidden">
+                            <span style={{ '--mx': '8px', animationDelay: '0.2s' }} className="secret-mote-rise absolute bottom-1 left-[28%] w-1.5 h-1.5 rounded-full bg-amber-300 shadow-[0_0_6px_#f59e0b]" />
+                            <span style={{ '--mx': '-7px', animationDelay: '0.9s' }} className="secret-mote-rise absolute bottom-1 left-[68%] w-1 h-1 rounded-full bg-orange-400 shadow-[0_0_6px_#f97316]" />
+                          </div>
+                        )}
+                        {gDiff === 'exotic' && (
+                          <span className="pointer-events-none absolute bottom-12 right-1.5 text-[10px] text-amber-200 animate-pulse drop-shadow-[0_0_6px_#f43f5e]">
+                            ✦
+                          </span>
+                        )}
+                      </>
+                    )}
+
+                    {/* Vinheta compacta */}
+                    <div
+                      className={`pointer-events-none absolute inset-0 bg-gradient-to-t ${
+                        isCompleted
+                          ? 'from-emerald-950/95 via-black/35 to-black/60'
+                          : 'from-black via-black/30 to-black/65'
+                      }`}
+                    />
+
+                    {/* Topo compacto */}
+                    <div className="absolute top-1.5 left-1.5 right-1.5 flex items-center justify-between gap-1">
+                      <span className={`px-1.5 py-0.5 rounded-full text-[8.5px] font-black border backdrop-blur-md leading-none ${gSuit.badge}`}>
+                        {gSuit.suit} {gDiff === 'very_hard' ? 'M.Dif' : gCard?.difficultyLabel || gDiff}
+                      </span>
+                      <span
+                        className={`leading-none px-1.5 py-0.5 rounded-full backdrop-blur-md tracking-wide uppercase ${
+                          isCompleted
+                            ? 'text-[8px] bg-emerald-400 text-slate-950 font-black border border-emerald-100 shadow-[0_0_10px_rgba(16,185,129,0.75)]'
+                            : isReadyToClaim
+                              ? 'text-[8px] bg-amber-400 text-slate-950 font-black border border-amber-100 animate-pulse'
+                              : isActive
+                                ? 'text-[8px] bg-amber-500/25 text-amber-200 font-black border border-amber-400/60'
+                                : 'text-[9px] bg-black/75 border border-white/15'
+                        }`}
+                      >
+                        {isCompleted
+                          ? gCard?.portalHarvested
+                            ? '🌀 PORTAL'
+                            : '✓ CONCLUÍDO'
+                          : isReadyToClaim
+                            ? '✨ COLHER'
+                            : isActive
+                              ? `${gCard?.boomerangLocked ? '⛓️ ' : ''}${gCard?.twoFaceDoubled ? '🪙 ' : gCard?.halfXpCursed ? '💔 ' : ''}🔥 FILA`
+                              : isBoomerang
+                                ? '🪃'
+                                : '✂️'}
+                      </span>
                     </div>
-                  </button>
+
+                    {/* Negativo cinematográfico sutil caso já declinada */}
+                    {isDeclined && !isDecliningCardNow && (
+                      <div className="pointer-events-none absolute inset-y-0 left-0 w-1.5 border-r border-dashed border-zinc-500/60 bg-black/60" />
+                    )}
+
+                    {/* Rodapé compacto */}
+                    {(() => {
+                      const entryRw = getSecretRewardMeta(entry);
+                      return (
+                        <div className="absolute bottom-0 inset-x-0 p-2 flex flex-col gap-0.5">
+                          <div className="text-[11px] font-black text-white leading-tight line-clamp-2 drop-shadow">
+                            {gCard?.resolved?.title}
+                          </div>
+                          {isCompleted ? (
+                            <div className="bg-emerald-500/25 border border-emerald-400/60 rounded-lg px-1.5 py-0.5 mt-0.5 flex items-center justify-between text-[9px] font-mono">
+                              <span className="font-bold text-emerald-100">🏆 Visto</span>
+                              <span className="font-black text-emerald-200">
+                                ✓ {entryRw.short}
+                              </span>
+                            </div>
+                          ) : (
+                            <div className="flex items-center justify-between text-[9px] font-mono">
+                              <span className="text-zinc-300">{gCard?.resolved?.releaseYear || '?'}</span>
+                              <span
+                                className={`font-black ${
+                                  isReadyToClaim
+                                    ? 'text-amber-300 animate-pulse'
+                                    : isActive
+                                      ? entryRw.isGold
+                                        ? 'text-yellow-300'
+                                        : 'text-amber-300'
+                                      : isBoomerang
+                                        ? 'text-sky-300'
+                                        : 'text-zinc-400'
+                                }`}
+                              >
+                                {isReadyToClaim
+                                  ? `${entryRw.isGold ? '🪙' : '✨'} ${entryRw.short}`
+                                  : isActive
+                                    ? `⏳ ${entryRw.short}`
+                                    : isBoomerang
+                                      ? 'No Baralho'
+                                      : 'Vórtice'}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
+                  </div>
+                </button>
+              );
+            };
+
+            if (miniCatalogFilter !== 'all') {
+              if (filteredMiniCatalog.length === 0) {
+                return (
+                  <div className="rounded-2xl border border-dashed border-amber-400/25 bg-black/35 px-4 py-6 text-center flex flex-col items-center gap-1.5">
+                    <span className="text-xl">🎭</span>
+                    <p className="text-xs sm:text-sm font-black text-amber-200">
+                      {miniCatalogFilter === 'active' || !hasQueuedOrPendingSecretMovies
+                        ? 'Você viu todos os filmes que o Arlequim sorteou — parabéns!'
+                        : 'Nenhuma carta nesta categoria no momento.'}
+                    </p>
+                    <p className="text-[11px] sm:text-xs text-zinc-400 max-w-lg">
+                      {miniCatalogFilter === 'active' || !hasQueuedOrPendingSecretMovies
+                        ? 'Espero que tenha gostado… ou não. Será que o Arlequim se importa?'
+                        : 'Escolha outro filtro acima ou puxe novas cartas na mesa quando tiver fichas disponíveis.'}
+                    </p>
+                  </div>
                 );
-              })}
-            </div>
-          )}
+              }
+              return (
+                <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 gap-3">
+                  {filteredMiniCatalog.map(renderMiniCatalogCard)}
+                </div>
+              );
+            }
+
+            const archiveShelves = [
+              {
+                key: 'completed',
+                entries: completedQueuePicks,
+                icon: '🏆',
+                title: 'Galeria de Honra — Missões Concluídas',
+                subtitle: 'Filmes já assistidos, catalogados e com a recompensa da Sessão colhida.',
+                badgeText: `${completedQueuePicks.length} concluído${completedQueuePicks.length === 1 ? '' : 's'}`,
+                containerCls:
+                  'border-emerald-400/35 bg-gradient-to-br from-emerald-950/30 via-zinc-950/90 to-teal-950/20',
+                titleCls: 'text-emerald-200',
+                badgeCls: 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200',
+              },
+              {
+                key: 'boomerang',
+                entries: boomerangQueuePicks,
+                icon: '🪃',
+                title: 'Órbita do Bumerangue — De Volta ao Baralho',
+                subtitle: 'Saíram da fila sem queimar o filme e podem retornar em futuros sorteios.',
+                badgeText: `${boomerangQueuePicks.length} no baralho`,
+                containerCls:
+                  'border-sky-400/35 bg-gradient-to-br from-sky-950/30 via-zinc-950/90 to-indigo-950/25',
+                titleCls: 'text-sky-200',
+                badgeCls: 'bg-sky-500/20 border-sky-400/50 text-sky-200',
+              },
+              {
+                key: 'declined',
+                entries: declinedQueuePicks,
+                icon: '🌀',
+                title: 'Arquivo do Vórtice — Declinadas',
+                subtitle: 'Cartas descartadas da fila que alimentaram o Vórtice rumo a novas fichas.',
+                badgeText: `${declinedQueuePicks.length} declinada${declinedQueuePicks.length === 1 ? '' : 's'}`,
+                containerCls:
+                  'border-rose-500/30 bg-gradient-to-br from-rose-950/25 via-zinc-950/95 to-fuchsia-950/20',
+                titleCls: 'text-rose-200',
+                badgeCls: 'bg-rose-500/20 border-rose-400/45 text-rose-200',
+              },
+            ].filter((shelf) => shelf.entries.length > 0);
+
+            return (
+              <div className="flex flex-col gap-5">
+                {/* 1. ALTAR DA COLHEITA (se houver concluídas aguardando resgate) */}
+                {readyToClaimPicks.length > 0 && (
+                  <div className="rounded-2xl border border-amber-300/65 bg-gradient-to-br from-amber-950/50 via-zinc-950/90 to-yellow-950/25 p-4 flex flex-col gap-3 shadow-[0_0_24px_rgba(251,191,36,0.14)]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-400/25 pb-2.5">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-base">✨</span>
+                        <div>
+                          <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider text-amber-200">
+                            Altar da Colheita — Prontas para Resgatar
+                          </h3>
+                          <p className="text-[11px] text-amber-100/75">
+                            Já catalogadas! Clique na carta ou colha no banner acima para liberar vaga na fila.
+                          </p>
+                        </div>
+                      </div>
+                      <span className="text-[10px] font-mono font-black px-2.5 py-0.5 rounded-full border bg-amber-400/25 border-amber-300/70 text-amber-100 animate-pulse">
+                        {readyToClaimPicks.length} pronta{readyToClaimPicks.length === 1 ? '' : 's'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 gap-3">
+                      {readyToClaimPicks.map(renderMiniCatalogCard)}
+                    </div>
+                  </div>
+                )}
+
+                {/* 2. PALCO ATIVO — FILMES EM FILA */}
+                <div className="rounded-2xl border border-amber-400/40 bg-gradient-to-br from-amber-950/30 via-zinc-950/90 to-orange-950/20 p-4 flex flex-col gap-3 shadow-[0_12px_35px_rgba(245,158,11,0.08)]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-400/20 pb-2.5">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-base">🔥</span>
+                      <div>
+                        <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider text-amber-200">
+                          Palco Ativo — Em Fila para Assistir
+                        </h3>
+                        <p className="text-[11px] text-zinc-400">
+                          Missões sorteadas em andamento que ocupam as vagas da sua mesa.
+                        </p>
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-mono font-black px-2.5 py-0.5 rounded-full border bg-amber-500/20 border-amber-400/55 text-amber-200">
+                      {activeQueuePicks.length}/{activeWatchLimit} na fila
+                    </span>
+                  </div>
+
+                  {activeQueuePicks.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-amber-400/25 bg-black/35 px-4 py-5 text-center flex flex-col items-center gap-1">
+                      <span className="text-xl">🎭</span>
+                      <p className="text-xs sm:text-sm font-black text-amber-200">
+                        Você viu todos os filmes que o Arlequim sorteou — parabéns!
+                      </p>
+                      <p className="text-[11px] text-zinc-400 max-w-lg">
+                        Espero que tenha gostado… ou não. Será que o Arlequim se importa?
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 gap-3">
+                      {activeQueuePicks.map(renderMiniCatalogCard)}
+                    </div>
+                  )}
+                </div>
+
+                {/* DIVISOR CREATIVO ENTRE A FILA ATIVA E OS ARQUIVOS DA SESSÃO */}
+                {archiveShelves.length > 0 && (
+                  <div className="flex items-center gap-3 px-1 pt-1">
+                    <div className="h-px flex-1 bg-gradient-to-r from-transparent via-zinc-700/80 to-zinc-700/40" />
+                    <span className="text-[10px] font-mono font-black uppercase tracking-[0.2em] text-zinc-400 px-3 py-1 rounded-full border border-zinc-800 bg-zinc-950/90">
+                      🃏 Arquivos do Arlequim (Fora da Fila)
+                    </span>
+                    <div className="h-px flex-1 bg-gradient-to-l from-transparent via-zinc-700/80 to-zinc-700/40" />
+                  </div>
+                )}
+
+                {/* 3, 4 e 5. ALAS SEPARADAS: BUMERANGUE / CONCLUÍDAS / DECLINADAS */}
+                {archiveShelves.map((shelf) => {
+                  const isCollapsed = Boolean(collapsedSecretShelves[shelf.key]);
+                  return (
+                    <div
+                      key={shelf.key}
+                      className={`rounded-2xl border p-4 flex flex-col gap-3 transition-all ${shelf.containerCls}`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-base shrink-0">{shelf.icon}</span>
+                          <div className="min-w-0">
+                            <h3 className={`text-xs sm:text-sm font-black uppercase tracking-wider ${shelf.titleCls}`}>
+                              {shelf.title}
+                            </h3>
+                            <p className="text-[11px] text-zinc-400">{shelf.subtitle}</p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className={`text-[10px] font-mono font-black px-2.5 py-0.5 rounded-full border ${shelf.badgeCls}`}>
+                            {shelf.badgeText}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleSecretShelf(shelf.key)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-black/45 hover:bg-black/70 border border-white/10 text-[10px] font-bold text-zinc-300 hover:text-white cursor-pointer transition-colors"
+                          >
+                            {isCollapsed ? (
+                              <>
+                                <ChevronDown className="w-3.5 h-3.5" />
+                                <span>Mostrar</span>
+                              </>
+                            ) : (
+                              <>
+                                <ChevronUp className="w-3.5 h-3.5" />
+                                <span>Recolher</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+
+                      {!isCollapsed && (
+                        <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 gap-3 pt-2 border-t border-white/10">
+                          {shelf.entries.map(renderMiniCatalogCard)}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
         </section>
       )}
 

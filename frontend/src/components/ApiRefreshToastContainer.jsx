@@ -119,7 +119,8 @@ export default function ApiRefreshToastContainer() {
     const handler = (e) => {
       if (!e?.detail) return;
       const id = `api_ref_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-      const timeoutMs = e.detail.isBatch || e.detail.isDublagemBatch ? 28000 : 7200;
+      const timeoutMs =
+        e.detail.isBatch || e.detail.isDublagemBatch || e.detail.isCapsuleBatch ? 28000 : 7200;
       setToasts((prev) => [{ id, data: e.detail, timeoutMs }, ...prev.slice(0, 1)]);
       setTimeout(() => dismiss(id), timeoutMs);
     };
@@ -333,6 +334,117 @@ export default function ApiRefreshToastContainer() {
               <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-zinc-900">
                 <div
                   className="h-full bg-cyan-400"
+                  style={{ animation: `apiToastBar ${timeoutMs}ms linear forwards` }}
+                />
+              </div>
+            </div>
+          );
+        }
+
+        // Modo Relatório em Lote das Datas de Cápsulas do Futuro (TMDB)
+        if (data.isCapsuleBatch) {
+          const updatedCapsules = data.updatedCapsules || [];
+          const hasUpdates = updatedCapsules.length > 0;
+          const fmtDate = (d) => (d && /^\d{4}-\d{2}-\d{2}/.test(d) ? d.slice(0, 10).split('-').reverse().join('/') : 'Sem data');
+          const eraName = (e) =>
+            e === 'past' ? 'Passado' : e === 'present' ? 'Presente' : 'Futuro';
+
+          return (
+            <div
+              key={id}
+              style={{ animation: 'apiToastSlideIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards' }}
+              className="pointer-events-auto relative overflow-hidden rounded-2xl bg-zinc-950/98 border border-fuchsia-500/45 p-4 shadow-[0_22px_60px_rgba(0,0,0,0.9)] backdrop-blur-2xl"
+            >
+              <div className="flex items-start justify-between gap-2.5 border-b border-zinc-800/80 pb-2.5">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <div className="w-7 h-7 rounded-xl bg-fuchsia-500/15 border border-fuchsia-500/40 flex items-center justify-center shrink-0">
+                    {hasUpdates ? (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                    ) : (
+                      <RefreshCw className="w-4 h-4 text-fuchsia-300" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-black text-fuchsia-300 tracking-tight">
+                      📅 Datas da Cápsula Sincronizadas!
+                    </p>
+                    <p className="text-[11px] font-semibold text-zinc-300 mt-0.5">
+                      {data.processed} verificadas •{' '}
+                      <span className="text-emerald-400 font-bold">{data.updatedCount} atualizadas</span> •{' '}
+                      <span className="text-zinc-400">{data.unchangedCount} sem alteração</span>
+                      {data.errorCount > 0 && (
+                        <span className="text-rose-400"> • {data.errorCount} erro(s)</span>
+                      )}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => dismiss(id)}
+                  className="text-zinc-500 hover:text-zinc-200 p-1 rounded-lg hover:bg-zinc-800/60 transition-colors cursor-pointer shrink-0"
+                  title="Fechar relatório"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {hasUpdates ? (
+                <div className="mt-2.5 max-h-72 overflow-y-auto pr-1 flex flex-col gap-2 scrollbar-thin scrollbar-thumb-zinc-700">
+                  {updatedCapsules.map((item) => (
+                    <div
+                      key={item.capsuleId}
+                      className="bg-zinc-900/75 border border-zinc-800/80 rounded-xl p-2.5 flex flex-col gap-1 text-[11px] font-mono"
+                    >
+                      <p className="font-black text-amber-300 truncate">🔮 {item.title}</p>
+                      {item.changes?.releaseDate?.changed && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-zinc-400">• Lançamento:</span>
+                          <span className="text-emerald-300 font-bold">
+                            {fmtDate(item.changes.releaseDate.before)} <span className="text-amber-400">➔</span>{' '}
+                            {fmtDate(item.changes.releaseDate.after)}
+                          </span>
+                        </div>
+                      )}
+                      {item.changes?.era?.changed && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-zinc-400">• Ala do Cofre:</span>
+                          <span className="text-fuchsia-300 font-bold">
+                            {eraName(item.changes.era.before)} <span className="text-amber-400">➔</span>{' '}
+                            {eraName(item.changes.era.after)}
+                          </span>
+                        </div>
+                      )}
+                      {item.changes?.releaseYear?.changed && !item.changes?.releaseDate?.changed && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-zinc-400">• Ano:</span>
+                          <span className="text-emerald-300 font-bold">
+                            {item.changes.releaseYear.before || 'N/A'} <span className="text-amber-400">➔</span>{' '}
+                            {item.changes.releaseYear.after}
+                          </span>
+                        </div>
+                      )}
+                      {item.changes?.posterAdded && (
+                        <span className="text-[10px] font-bold text-cyan-300">
+                          📸 Pôster oficial encontrado no TMDB
+                        </span>
+                      )}
+                      {item.changes?.tmdbLinked && (
+                        <span className="text-[10px] font-bold text-cyan-300">
+                          🔗 Filme vinculado ao TMDB (#{item.tmdbId})
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-2.5 text-[11px] text-zinc-400 leading-relaxed">
+                  Todas as cápsulas lacradas já estão sincronizadas com as datas de lançamento mais recentes do TMDB.
+                </p>
+              )}
+
+              <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-zinc-900">
+                <div
+                  className="h-full bg-fuchsia-400"
                   style={{ animation: `apiToastBar ${timeoutMs}ms linear forwards` }}
                 />
               </div>

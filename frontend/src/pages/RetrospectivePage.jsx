@@ -31,6 +31,8 @@ import RetroAct4AwardsStage from '../components/retrospective/RetroAct4AwardsSta
 import RetroAct5ConstellationStage from '../components/retrospective/RetroAct5ConstellationStage';
 import RetroAct6ShareStage from '../components/retrospective/RetroAct6ShareStage';
 import RetroVaultLock from '../components/retrospective/RetroVaultLock';
+const FutureCapsuleTab = React.lazy(() => import('../components/retrospective/FutureCapsuleTab'));
+const TimeMachinePage = React.lazy(() => import('../components/TimeMachinePage'));
 
 const ACT_TABS = [
   {
@@ -80,7 +82,38 @@ function checkYearLocked(yearValue, nowDate) {
   return false;
 }
 
-export default function RetrospectivePage({ movies = [] }) {
+export default function RetrospectivePage({
+  movies = [],
+  initialSubTab = 'retro',
+  onSubTabChange = null,
+  futureCapsuleReadyCount = 0,
+  onFutureCapsuleReadyCountChange = null,
+  onOpenAddMovieFromCapsule = null,
+  navbarSearchQuery = '',
+  onOpenAddMovieForYear = null,
+}) {
+  const [pageMode, setPageMode] = useState(
+    initialSubTab === 'future' || initialSubTab === 'time_machine' ? initialSubTab : 'retro'
+  );
+
+  useEffect(() => {
+    if (
+      initialSubTab === 'future' ||
+      initialSubTab === 'retro' ||
+      initialSubTab === 'time_machine'
+    ) {
+      setPageMode(initialSubTab);
+    }
+  }, [initialSubTab]);
+
+  const handleSelectPageMode = useCallback(
+    (nextMode) => {
+      setPageMode(nextMode);
+      onSubTabChange?.(nextMode);
+    },
+    [onSubTabChange]
+  );
+
   const [nowTick, setNowTick] = useState(() => Date.now());
   const nowDate = useMemo(() => new Date(nowTick), [nowTick]);
   const currentCalendarYear = String(nowDate.getFullYear());
@@ -330,6 +363,87 @@ export default function RetrospectivePage({ movies = [] }) {
 
   return (
     <div className="flex flex-col gap-5 pb-12">
+      {/* Navegador Superior da Aba Passado & Futuro */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-zinc-950/90 p-2 shadow-xl">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <button
+            type="button"
+            onClick={() => handleSelectPageMode('time_machine')}
+            className={`px-4 py-2 rounded-xl border text-xs font-black uppercase tracking-wider transition cursor-pointer inline-flex items-center gap-2 ${
+              pageMode === 'time_machine'
+                ? 'border-cyan-400/75 bg-gradient-to-r from-cyan-500/25 via-sky-500/20 to-indigo-500/20 text-cyan-100 shadow-lg shadow-cyan-500/15'
+                : 'border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            <span>⏳ Máquina do Tempo</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleSelectPageMode('retro')}
+            className={`px-4 py-2 rounded-xl border text-xs font-black uppercase tracking-wider transition cursor-pointer inline-flex items-center gap-2 ${
+              pageMode === 'retro'
+                ? 'border-amber-400/70 bg-gradient-to-r from-amber-500/25 via-rose-500/20 to-purple-500/20 text-amber-100 shadow-lg shadow-amber-500/10'
+                : 'border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            <span>🎞️ Retrospectiva Anual</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleSelectPageMode('future')}
+            className={`px-4 py-2 rounded-xl border text-xs font-black uppercase tracking-wider transition cursor-pointer inline-flex items-center gap-2 ${
+              pageMode === 'future'
+                ? 'border-fuchsia-400/75 bg-gradient-to-r from-fuchsia-500/25 via-purple-500/20 to-cyan-500/20 text-fuchsia-100 shadow-lg shadow-fuchsia-500/15'
+                : futureCapsuleReadyCount > 0
+                  ? 'border-fuchsia-400/55 bg-fuchsia-500/12 text-fuchsia-200 hover:bg-fuchsia-500/20'
+                  : 'border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            <span>🔮 Cápsula do Futuro</span>
+            {futureCapsuleReadyCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-fuchsia-400 text-slate-950 text-[9.5px] font-black animate-pulse">
+                🔮 {futureCapsuleReadyCount}
+              </span>
+            )}
+          </button>
+        </div>
+
+        <span className="text-[10.5px] font-mono text-zinc-500 px-2 hidden sm:inline">
+          Passado &amp; Futuro • Décadas, Cofre de 31/12 &amp; Profecias
+        </span>
+      </div>
+
+      {pageMode === 'time_machine' ? (
+        <React.Suspense
+          fallback={
+            <div className="rounded-3xl border border-cyan-500/30 bg-zinc-950/90 p-12 text-center text-xs font-mono text-zinc-400">
+              ⏳ Carregando Máquina do Tempo...
+            </div>
+          }
+        >
+          <TimeMachinePage
+            movies={movies}
+            navbarSearchQuery={navbarSearchQuery}
+            onOpenAddMovieForYear={onOpenAddMovieForYear}
+          />
+        </React.Suspense>
+      ) : pageMode === 'future' ? (
+        <React.Suspense
+          fallback={
+            <div className="rounded-3xl border border-fuchsia-500/30 bg-zinc-950/90 p-12 text-center text-xs font-mono text-zinc-400">
+              ⏳ Carregando Cápsula do Futuro...
+            </div>
+          }
+        >
+          <FutureCapsuleTab
+            onReadyCountChange={(cnt) => onFutureCapsuleReadyCountChange?.(cnt)}
+            onOpenAddMovieFromCapsule={onOpenAddMovieFromCapsule}
+          />
+        </React.Suspense>
+      ) : (
+        <>
       {/* Cabeçalho da Retrospectiva & Seletor de Temporada */}
       <section className="relative overflow-hidden rounded-3xl border border-purple-500/35 bg-gradient-to-br from-zinc-950 via-[#100816] to-amber-950/20 p-4 sm:p-6 shadow-2xl">
         <div className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full bg-amber-500/10 blur-3xl" />
@@ -698,6 +812,8 @@ export default function RetrospectivePage({ movies = [] }) {
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
+        </>
+      )}
         </>
       )}
 

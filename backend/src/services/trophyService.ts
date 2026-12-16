@@ -119,12 +119,10 @@ export function getTrophyLadderKey(t: ProgressedTrophy): string {
 
 export function filterProgressedTrophies(progressedList: ProgressedTrophy[]): ProgressedTrophy[] {
   if (!Array.isArray(progressedList) || progressedList.length <= 1) return progressedList || [];
-  return [...progressedList]
-    .sort((a, b) => {
-      if (b.delta !== a.delta) return b.delta - a.delta;
-      return b.progress_percentage - a.progress_percentage;
-    })
-    .slice(0, 6);
+  return [...progressedList].sort((a, b) => {
+    if (b.delta !== a.delta) return b.delta - a.delta;
+    return b.progress_percentage - a.progress_percentage;
+  });
 }
 
 /**

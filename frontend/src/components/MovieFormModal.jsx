@@ -905,6 +905,11 @@ export default function MovieFormModal({
         window.dispatchEvent(
           new CustomEvent('cine-observatory-sync', { detail: resData.observatoryMatched || {} })
         );
+        if (resData.futureCapsuleMatched) {
+          window.dispatchEvent(
+            new CustomEvent('cine-future-capsules-sync', { detail: resData.futureCapsuleMatched })
+          );
+        }
       }
 
       if (!ghostRun) {
