@@ -274,7 +274,7 @@ export default function WalkOfFameDossierModal({
     ? star.groupMembers
     : [];
   const activeMember =
-    (star.kind === 'group' || Boolean(verseOverride)) && selectedMemberName
+    (groupMembers.length > 0 || Boolean(verseOverride)) && selectedMemberName
       ? groupMembers.find((m) => m.name === selectedMemberName) || null
       : null;
 

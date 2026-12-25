@@ -24,8 +24,8 @@ type UniverseCodexResponse = Awaited<ReturnType<typeof evaluateAndBuildUniverseC
 export const SKY_CANVAS_WIDTH = 2500;
 export const SKY_CANVAS_HEIGHT = 1540;
 export const MAX_CONSTELLATIONS_PER_GALAXY = 10;
-export const MAX_ASTRAL_CHARTS_BANK = 8;
-export const ASTRAL_CHARTS_PER_CYCLE = 1;
+export const MAX_FREE_STARS_BANK = 4;
+export const FREE_STARS_PER_CYCLE = 1;
 export const MAX_CONSTELLATION_PRISMS_BANK = 2;
 export const CONSTELLATION_PRISMS_PER_MONTH = 1;
 export const MAX_STAR_SWAP_TOKENS_BANK = 4;
@@ -411,9 +411,9 @@ export interface SkyConstellationRecord {
 export interface ObservatoryAstralWallet {
   cycleKey: string;
   nextResetLabel: string;
-  astralChartsRemaining: number;
-  maxBankCap: number;
-  allowancePerCycle: number;
+  freeStarsRemaining: number;
+  maxFreeStarsBank: number;
+  freeStarsPerCycle: number;
   prismMonthKey: string;
   prismNextResetLabel: string;
   constellationPrismsRemaining: number;
@@ -452,7 +452,7 @@ export interface ObservatoryXpSummary {
   starsHarvestedCount: number;
   completedConstellationsCount: number;
   portalsOpenedCount: number;
-  astralChartsRemaining: number;
+  freeStarsRemaining: number;
   harvestedStarsMap: Record<string, { title: string; xp: number; gold: number; galaxyNumber: number }>;
   constellationBonusesMap: Record<string, { title: string; xp: number; gold: number }>;
   portalsMap: Record<string, { title: string; xp: number; gold: number }>;
@@ -479,7 +479,7 @@ export const EMPTY_OBSERVATORY_XP_SUMMARY: ObservatoryXpSummary = {
   starsHarvestedCount: 0,
   completedConstellationsCount: 0,
   portalsOpenedCount: 0,
-  astralChartsRemaining: 0,
+  freeStarsRemaining: 0,
   harvestedStarsMap: {},
   constellationBonusesMap: {},
   portalsMap: {},
@@ -1040,7 +1040,8 @@ export async function ensureObservatoryTables(): Promise<void> {
     );
 
     ALTER TABLE observatory_galaxies
-      ADD COLUMN IF NOT EXISTS portal_claimed BOOLEAN NOT NULL DEFAULT FALSE;
+      ADD COLUMN IF NOT EXISTS portal_claimed BOOLEAN NOT NULL DEFAULT FALSE,
+      ADD COLUMN IF NOT EXISTS bonus_unlock_stars INTEGER NOT NULL DEFAULT 0;
 
     CREATE TABLE IF NOT EXISTS observatory_sky_constellations (
       id SERIAL PRIMARY KEY,
@@ -1091,7 +1092,9 @@ export async function ensureObservatoryTables(): Promise<void> {
     ALTER TABLE observatory_astral_wallet
       ADD COLUMN IF NOT EXISTS prism_month_key VARCHAR(20) NULL,
       ADD COLUMN IF NOT EXISTS constellation_prisms_remaining INTEGER NOT NULL DEFAULT 1,
-      ADD COLUMN IF NOT EXISTS star_swap_tokens_remaining INTEGER NOT NULL DEFAULT 1;
+      ADD COLUMN IF NOT EXISTS star_swap_tokens_remaining INTEGER NOT NULL DEFAULT 1,
+      ADD COLUMN IF NOT EXISTS free_stars_remaining INTEGER NOT NULL DEFAULT 1,
+      ADD COLUMN IF NOT EXISTS free_stars_cycle_key VARCHAR(32) NULL;
 
     CREATE TABLE IF NOT EXISTS observatory_reward_events (
       id SERIAL PRIMARY KEY,
@@ -1137,17 +1140,17 @@ async function ensureObservatoryAstralWallet(): Promise<ObservatoryAstralWallet>
 
     const ins = await query(
       `INSERT INTO observatory_astral_wallet (
-         id, cycle_key, astral_charts_remaining, cycle_chips_granted,
+         id, cycle_key, free_stars_cycle_key, free_stars_remaining, cycle_chips_granted,
          prism_month_key, constellation_prisms_remaining, star_swap_tokens_remaining,
          legacy_codex_migrated, legacy_codex_xp, legacy_codex_checkpoints_xp,
          legacy_codex_sagas_xp, legacy_codex_megasagas_xp, legacy_codex_breakdown_json
        )
-       VALUES (1, $1, $2, 1, $3, $4, $5, TRUE, $6, $7, $8, $9, $10::jsonb)
+       VALUES (1, $1, $1, $2, 1, $3, $4, $5, TRUE, $6, $7, $8, $9, $10::jsonb)
        ON CONFLICT (id) DO NOTHING
        RETURNING *`,
       [
         cycleInfo.cycleKey,
-        ASTRAL_CHARTS_PER_CYCLE,
+        FREE_STARS_PER_CYCLE,
         monthInfo.monthKey,
         CONSTELLATION_PRISMS_PER_MONTH,
         STAR_SWAP_TOKENS_PER_CYCLE,
@@ -1187,34 +1190,42 @@ async function ensureObservatoryAstralWallet(): Promise<ObservatoryAstralWallet>
       row = migUpd.rows[0];
     }
 
-    // Recarga quinzenal (dias 1 e 15): +1 Carta Astral e +1 Centelha Estelar
-    if (String(row.cycle_key) !== cycleInfo.cycleKey) {
-      const nextCharts = computeCycleBankedBalance({
-        previousCycleKey: row.cycle_key,
-        currentCycleIndex: cycleInfo.cycleIndex,
-        currentCycleKey: cycleInfo.cycleKey,
-        currentBalance: Number(row.astral_charts_remaining ?? 0),
-        allowancePerCycle: ASTRAL_CHARTS_PER_CYCLE,
-        maxBankCap: MAX_ASTRAL_CHARTS_BANK,
-      });
-      const nextStarSwaps = computeCycleBankedBalance({
-        previousCycleKey: row.cycle_key,
-        currentCycleIndex: cycleInfo.cycleIndex,
-        currentCycleKey: cycleInfo.cycleKey,
-        currentBalance: Number(row.star_swap_tokens_remaining ?? 0),
-        allowancePerCycle: STAR_SWAP_TOKENS_PER_CYCLE,
-        maxBankCap: MAX_STAR_SWAP_TOKENS_BANK,
-      });
+    // Recarga quinzenal (dias 1 e 15): +1 Estrela Gratuita e +1 Centelha Estelar
+    const prevFreeCycleKey = row.free_stars_cycle_key ? String(row.free_stars_cycle_key) : null;
+    if (!prevFreeCycleKey || prevFreeCycleKey !== cycleInfo.cycleKey || String(row.cycle_key) !== cycleInfo.cycleKey) {
+      const nextFreeStars = prevFreeCycleKey
+        ? computeCycleBankedBalance({
+            previousCycleKey: prevFreeCycleKey,
+            currentCycleIndex: cycleInfo.cycleIndex,
+            currentCycleKey: cycleInfo.cycleKey,
+            currentBalance: Number(row.free_stars_remaining ?? 0),
+            allowancePerCycle: FREE_STARS_PER_CYCLE,
+            maxBankCap: MAX_FREE_STARS_BANK,
+          })
+        : FREE_STARS_PER_CYCLE;
+      const nextStarSwaps =
+        String(row.cycle_key) !== cycleInfo.cycleKey
+          ? computeCycleBankedBalance({
+              previousCycleKey: row.cycle_key,
+              currentCycleIndex: cycleInfo.cycleIndex,
+              currentCycleKey: cycleInfo.cycleKey,
+              currentBalance: Number(row.star_swap_tokens_remaining ?? 0),
+              allowancePerCycle: STAR_SWAP_TOKENS_PER_CYCLE,
+              maxBankCap: MAX_STAR_SWAP_TOKENS_BANK,
+            })
+          : Number(row.star_swap_tokens_remaining ?? 0);
+      const cycleChangedIncrement = String(row.cycle_key) !== cycleInfo.cycleKey ? 1 : 0;
       const upd = await query(
         `UPDATE observatory_astral_wallet
-         SET cycle_key = $1,
-             astral_charts_remaining = $2,
+         SET cycle_key = $1::varchar,
+             free_stars_cycle_key = $1::varchar,
+             free_stars_remaining = $2,
              star_swap_tokens_remaining = $3,
-             cycle_chips_granted = COALESCE(cycle_chips_granted, 0) + 1,
+             cycle_chips_granted = COALESCE(cycle_chips_granted, 0) + $4,
              updated_at = CURRENT_TIMESTAMP
          WHERE id = 1
          RETURNING *`,
-        [cycleInfo.cycleKey, nextCharts, nextStarSwaps]
+        [cycleInfo.cycleKey, nextFreeStars, nextStarSwaps, cycleChangedIncrement]
       );
       row = upd.rows[0];
     }
@@ -1248,9 +1259,9 @@ async function ensureObservatoryAstralWallet(): Promise<ObservatoryAstralWallet>
   return {
     cycleKey: String(row.cycle_key || cycleInfo.cycleKey),
     nextResetLabel: cycleInfo.nextResetLabel,
-    astralChartsRemaining: Math.max(0, Number(row.astral_charts_remaining || 0)),
-    maxBankCap: MAX_ASTRAL_CHARTS_BANK,
-    allowancePerCycle: ASTRAL_CHARTS_PER_CYCLE,
+    freeStarsRemaining: Math.max(0, Number(row.free_stars_remaining ?? FREE_STARS_PER_CYCLE)),
+    maxFreeStarsBank: MAX_FREE_STARS_BANK,
+    freeStarsPerCycle: FREE_STARS_PER_CYCLE,
     prismMonthKey: String(row.prism_month_key || monthInfo.monthKey),
     prismNextResetLabel: monthInfo.nextResetLabel,
     constellationPrismsRemaining: Math.max(0, Number(row.constellation_prisms_remaining ?? 1)),
@@ -1269,26 +1280,8 @@ async function ensureObservatoryAstralWallet(): Promise<ObservatoryAstralWallet>
   };
 }
 
-export async function grantObservatoryAstralChartOnMovieSave(amount = 1): Promise<ObservatoryAstralWallet> {
-  const wallet = await ensureObservatoryAstralWallet();
-  const safeAdd = Math.max(1, Math.min(5, Math.floor(Number(amount) || 1)));
-  const nextRemaining =
-    wallet.astralChartsRemaining >= MAX_ASTRAL_CHARTS_BANK
-      ? wallet.astralChartsRemaining
-      : Math.min(MAX_ASTRAL_CHARTS_BANK, wallet.astralChartsRemaining + safeAdd);
-  await query(
-    `UPDATE observatory_astral_wallet
-     SET astral_charts_remaining = $1,
-         earned_from_movies_total = COALESCE(earned_from_movies_total, 0) + $2,
-         updated_at = CURRENT_TIMESTAMP
-     WHERE id = 1`,
-    [nextRemaining, safeAdd]
-  );
-  return ensureObservatoryAstralWallet();
-}
-
 export async function labAddObservatoryToken(
-  tokenType: 'chart' | 'prism' | 'star_swap' = 'chart',
+  tokenType: 'free_star' | 'chart' | 'prism' | 'star_swap' = 'free_star',
   amount = 1
 ): Promise<ObservatoryAstralWallet> {
   await ensureObservatoryAstralWallet();
@@ -1298,7 +1291,7 @@ export async function labAddObservatoryToken(
       ? 'constellation_prisms_remaining'
       : tokenType === 'star_swap'
         ? 'star_swap_tokens_remaining'
-        : 'astral_charts_remaining';
+        : 'free_stars_remaining';
   await query(
     `UPDATE observatory_astral_wallet
      SET ${column} = COALESCE(${column}, 0) + $1,
@@ -1309,8 +1302,56 @@ export async function labAddObservatoryToken(
   return ensureObservatoryAstralWallet();
 }
 
-export async function labAddAstralChart(amount = 1): Promise<ObservatoryAstralWallet> {
-  return labAddObservatoryToken('chart', amount);
+export async function insertFreeStarIntoGalaxy(galaxyNumber?: number | null): Promise<{
+  galaxyNumber: number;
+  freeStarsRemaining: number;
+  bonusUnlockStars: number;
+}> {
+  const status = await getObservatoryStatus(galaxyNumber);
+  const gNum = status.activeGalaxyNumber;
+  const prog = status.progression;
+  const wallet = status.astralWallet;
+
+  if (prog.isGalaxyFull) {
+    throw new Error(
+      `A Galáxia ${gNum} já completou todas as ${MAX_CONSTELLATIONS_PER_GALAXY} constelações!`
+    );
+  }
+  if (prog.canGenerateNext) {
+    throw new Error(
+      `A constelação #${prog.constellationsCount + 1} já tem todas as estrelas coletadas e está pronta para gerar!`
+    );
+  }
+  if (wallet.freeStarsRemaining < 1) {
+    throw new Error(
+      `Você está sem 🌟 Estrela Gratuita no momento (0/${wallet.maxFreeStarsBank}). Próxima recarga nos dias 1 e 15: ${wallet.nextResetLabel}.`
+    );
+  }
+
+  await ensureGalaxyRow(gNum);
+  const [walletUpd, galUpd] = await Promise.all([
+    query(
+      `UPDATE observatory_astral_wallet
+       SET free_stars_remaining = GREATEST(0, COALESCE(free_stars_remaining, 0) - 1),
+           spent_total = COALESCE(spent_total, 0) + 1,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = 1
+       RETURNING free_stars_remaining`
+    ),
+    query(
+      `UPDATE observatory_galaxies
+       SET bonus_unlock_stars = COALESCE(bonus_unlock_stars, 0) + 1
+       WHERE galaxy_number = $1
+       RETURNING bonus_unlock_stars`,
+      [gNum]
+    ),
+  ]);
+
+  return {
+    galaxyNumber: gNum,
+    freeStarsRemaining: Math.max(0, Number(walletUpd.rows?.[0]?.free_stars_remaining ?? 0)),
+    bonusUnlockStars: Math.max(0, Number(galUpd.rows?.[0]?.bonus_unlock_stars ?? 0)),
+  };
 }
 
 async function ensureGalaxyRow(galaxyNumber: number): Promise<void> {
@@ -1636,7 +1677,8 @@ export async function syncObservatoryAgainstCatalog(): Promise<{
 function buildGalaxyProgressionSummary(
   galaxyNumber: number,
   galaxyConstellations: SkyConstellationRecord[],
-  highestGalaxyNumber: number
+  highestGalaxyNumber: number,
+  bonusUnlockStars = 0
 ) {
   const world = resolveGalaxyTheme(galaxyNumber);
   const count = galaxyConstellations.length;
@@ -1649,6 +1691,8 @@ function buildGalaxyProgressionSummary(
 
   const totalPendingMovies = galaxyConstellations.reduce((sum, c) => sum + c.movieStarsCount, 0);
   const litPendingMovies = galaxyConstellations.reduce((sum, c) => sum + c.litStarsCount, 0);
+  const safeBonusUnlockStars = Math.max(0, Math.floor(Number(bonusUnlockStars || 0)));
+  const effectiveUnlockStars = litPendingMovies + safeBonusUnlockStars;
   const galaxyMoviesPct =
     totalPendingMovies > 0 ? Math.round((litPendingMovies / totalPendingMovies) * 100) : 0;
 
@@ -1657,10 +1701,23 @@ function buildGalaxyProgressionSummary(
   const requiredCumulativeForNext = isGalaxyFull
     ? null
     : getCumulativeRequiredForSlot(nextSlotIndex, galaxyNumber);
+  const prevCumulativeForNext =
+    !isGalaxyFull && nextSlotIndex > 0
+      ? getCumulativeRequiredForSlot(nextSlotIndex - 1, galaxyNumber)
+      : 0;
   const incrementForNext = isGalaxyFull ? 0 : world.stepIncrements[nextSlotIndex];
   const moviesRemainingForNext =
-    requiredCumulativeForNext === null ? 0 : Math.max(0, requiredCumulativeForNext - litPendingMovies);
+    requiredCumulativeForNext === null
+      ? 0
+      : Math.max(0, requiredCumulativeForNext - effectiveUnlockStars);
   const canGenerateNext = !isGalaxyFull && moviesRemainingForNext === 0;
+  const stepStarsTotal = incrementForNext;
+  const stepStarsCollected = isGalaxyFull
+    ? 0
+    : stepStarsTotal <= 0
+      ? 0
+      : Math.max(0, Math.min(stepStarsTotal, effectiveUnlockStars - prevCumulativeForNext));
+  const stepStarsRemaining = Math.max(0, stepStarsTotal - stepStarsCollected);
 
   const portalTargetIlluminated = world.portalTargetIlluminated;
   const portalMoviesPctTarget = world.portalMoviesPctTarget;
@@ -1673,20 +1730,40 @@ function buildGalaxyProgressionSummary(
 
   const ladder = world.stepIncrements.map((stepInc, idx) => {
     const cumReq = getCumulativeRequiredForSlot(idx, galaxyNumber);
+    const prevCumReq = idx > 0 ? getCumulativeRequiredForSlot(idx - 1, galaxyNumber) : 0;
     const range = getPendingRangeForSlot(idx, galaxyNumber);
     const conInSlot = galaxyConstellations[idx] || null;
+    const remainingMovies = Math.max(0, cumReq - effectiveUnlockStars);
+    const progressPct =
+      cumReq <= 0 ? 100 : Math.min(100, Math.round((effectiveUnlockStars / cumReq) * 100));
+    const slotStepCollected =
+      stepInc <= 0 ? 0 : Math.max(0, Math.min(stepInc, effectiveUnlockStars - prevCumReq));
+    const slotStepRemaining = Math.max(0, stepInc - slotStepCollected);
     return {
       slotNumber: idx + 1,
       incrementRequired: stepInc,
+      prevCumulativeRequired: prevCumReq,
       cumulativeRequired: cumReq,
       minMovies: range.min,
       maxMovies: range.max,
+      remainingMovies,
+      progressPct,
+      stepStarsTotal: stepInc,
+      stepStarsCollected: slotStepCollected,
+      stepStarsRemaining: slotStepRemaining,
       isCreated: Boolean(conInSlot),
       isIlluminated: conInSlot?.status === 'illuminated',
-      isUnlockedNow: !conInSlot && idx === count && litPendingMovies >= cumReq,
+      isUnlockedNow: !conInSlot && idx === count && effectiveUnlockStars >= cumReq,
       isCurrentTarget: !conInSlot && idx === count,
+      constellationId: conInSlot?.id ?? null,
       constellationName: conInSlot?.name || null,
       constellationSymbol: conInSlot?.symbol || null,
+      universeTitle: conInSlot?.universeTitle || null,
+      accentColor: conInSlot?.accentColor || null,
+      litStarsCount: conInSlot ? conInSlot.litStarsCount : 0,
+      movieStarsCount: conInSlot ? conInSlot.movieStarsCount : 0,
+      readyStarsCount: conInSlot ? conInSlot.readyStarsCount : 0,
+      constellationProgressPct: conInSlot ? conInSlot.progressPct : 0,
     };
   });
 
@@ -1705,12 +1782,17 @@ function buildGalaxyProgressionSummary(
     portalMoviesPctTarget,
     totalPendingMovies,
     litPendingMovies,
+    bonusUnlockStars: safeBonusUnlockStars,
+    effectiveUnlockStars,
     galaxyMoviesPct,
     isGalaxyFull,
     canGenerateNext,
     incrementForNext,
     requiredCumulativeForNext,
     moviesRemainingForNext,
+    stepStarsTotal,
+    stepStarsCollected,
+    stepStarsRemaining,
     nextPendingRange,
     portalReadyByConstellations,
     portalReadyByMovies,
@@ -1815,7 +1897,7 @@ export async function getQuickObservatoryXpSummary(): Promise<ObservatoryXpSumma
       starsHarvestedCount,
       completedConstellationsCount,
       portalsOpenedCount,
-      astralChartsRemaining: wallet.astralChartsRemaining,
+      freeStarsRemaining: wallet.freeStarsRemaining,
       harvestedStarsMap,
       constellationBonusesMap,
       portalsMap,
@@ -1862,12 +1944,31 @@ export async function getObservatoryStatus(requestedGalaxyNumber?: number | null
       ? requestedGalaxyNumber
       : highestGalaxyNumber;
 
+  const bonusStarsByGalaxy = new Map<number, number>();
+  for (const gRow of galaxiesRes.rows || []) {
+    bonusStarsByGalaxy.set(
+      Number(gRow.galaxy_number || 1),
+      Math.max(0, Number(gRow.bonus_unlock_stars || 0))
+    );
+  }
+
   const galaxyConstellations = allConstellations.filter((c) => c.galaxyNumber === activeGalaxyNumber);
   const progression = buildGalaxyProgressionSummary(
     activeGalaxyNumber,
     galaxyConstellations,
-    highestGalaxyNumber
+    highestGalaxyNumber,
+    bonusStarsByGalaxy.get(activeGalaxyNumber) || 0
   );
+  const frontierConstellations = allConstellations.filter((c) => c.galaxyNumber === highestGalaxyNumber);
+  const frontierProgression =
+    activeGalaxyNumber === highestGalaxyNumber
+      ? progression
+      : buildGalaxyProgressionSummary(
+          highestGalaxyNumber,
+          frontierConstellations,
+          highestGalaxyNumber,
+          bonusStarsByGalaxy.get(highestGalaxyNumber) || 0
+        );
 
   // Lista rápida de todos os filmes pendentes nesta Galáxia (com prévia real de XP/Ouro + prontas para colher)
   const missingMoviesInGalaxy = galaxyConstellations.flatMap((con) =>
@@ -1935,35 +2036,112 @@ export async function getObservatoryStatus(requestedGalaxyNumber?: number | null
     const gNum = idx + 1;
     const world = resolveGalaxyTheme(gNum);
     const items = allConstellations.filter((c) => c.galaxyNumber === gNum);
-    const prog = buildGalaxyProgressionSummary(gNum, items, highestGalaxyNumber);
+    const prog = buildGalaxyProgressionSummary(
+      gNum,
+      items,
+      highestGalaxyNumber,
+      bonusStarsByGalaxy.get(gNum) || 0
+    );
     const unlocked = gNum <= highestGalaxyNumber;
     const isFrontierNext = gNum === highestGalaxyNumber + 1;
 
     let unlockHint = 'Mundo explorável';
     let canOpenFromMap = false;
+    let unlockProgress: {
+      isFrontierNext: boolean;
+      prerequisiteGalaxyNumber: number;
+      constellationsCurrent: number;
+      constellationsTarget: number;
+      constellationsMissing: number;
+      constellationsPct: number;
+      illuminatedCurrent: number;
+      illuminatedTarget: number;
+      illuminatedMissing: number;
+      illuminatedPct: number;
+      moviesPctCurrent: number;
+      moviesPctTarget: number;
+      moviesRelPct: number;
+      masteryPct: number;
+      overallPct: number;
+    } | null = null;
+
     if (!unlocked) {
+      const prevTheme = resolveGalaxyTheme(Math.max(1, gNum - 1));
       if (isFrontierNext) {
         const prevItems = allConstellations.filter((c) => c.galaxyNumber === highestGalaxyNumber);
-        const prevProg = buildGalaxyProgressionSummary(highestGalaxyNumber, prevItems, highestGalaxyNumber);
+        const prevProg = buildGalaxyProgressionSummary(
+          highestGalaxyNumber,
+          prevItems,
+          highestGalaxyNumber,
+          bonusStarsByGalaxy.get(highestGalaxyNumber) || 0
+        );
+        const cCur = prevProg.constellationsCount;
+        const cTarget = MAX_CONSTELLATIONS_PER_GALAXY;
+        const cMiss = Math.max(0, cTarget - cCur);
+        const cPct = Math.min(100, Math.round((cCur / Math.max(1, cTarget)) * 100));
+
+        const iCur = prevProg.effectiveIlluminatedCount;
+        const iTarget = prevProg.portalTargetIlluminated;
+        const iMiss = Math.max(0, iTarget - iCur);
+        const iPct = Math.min(100, Math.round((iCur / Math.max(1, iTarget)) * 100));
+
+        const mCur = prevProg.galaxyMoviesPct;
+        const mTarget = prevProg.portalMoviesPctTarget;
+        const mRelPct = Math.min(100, Math.round((mCur / Math.max(1, mTarget)) * 100));
+        const masteryPct = Math.max(iPct, mRelPct);
+
         if (prevProg.canOpenNextGalaxy) {
           canOpenFromMap = true;
           unlockHint = `Portal pronto na Galáxia ${highestGalaxyNumber}! Clique para desbloquear agora.`;
         } else {
           const parts: string[] = [];
-          const missingCons = Math.max(0, MAX_CONSTELLATIONS_PER_GALAXY - prevProg.constellationsCount);
-          if (missingCons > 0) {
-            parts.push(`criar +${missingCons} constelação(ões) na Galáxia ${highestGalaxyNumber}`);
+          if (cMiss > 0) {
+            parts.push(`criar +${cMiss} constelação(ões) na Galáxia ${highestGalaxyNumber}`);
           }
           if (!prevProg.portalReadyByConstellations && !prevProg.portalReadyByMovies) {
-            const missIllum = Math.max(0, prevProg.portalTargetIlluminated - prevProg.effectiveIlluminatedCount);
             parts.push(
-              `iluminar +${missIllum} constelação(ões) 100% (ou atingir ${prevProg.portalMoviesPctTarget}% dos filmes — atual ${prevProg.galaxyMoviesPct}%)`
+              `iluminar +${iMiss} constelação(ões) 100% (ou atingir ${mTarget}% dos filmes — atual ${mCur}%)`
             );
           }
           unlockHint = `Para liberar: ${parts.join(' e ')}.`;
         }
+
+        unlockProgress = {
+          isFrontierNext: true,
+          prerequisiteGalaxyNumber: highestGalaxyNumber,
+          constellationsCurrent: cCur,
+          constellationsTarget: cTarget,
+          constellationsMissing: cMiss,
+          constellationsPct: cPct,
+          illuminatedCurrent: iCur,
+          illuminatedTarget: iTarget,
+          illuminatedMissing: iMiss,
+          illuminatedPct: iPct,
+          moviesPctCurrent: mCur,
+          moviesPctTarget: mTarget,
+          moviesRelPct: mRelPct,
+          masteryPct,
+          overallPct: canOpenFromMap ? 100 : Math.min(99, Math.round((cPct + masteryPct) / 2)),
+        };
       } else {
         unlockHint = `Desbloqueie primeiro a Galáxia ${gNum - 1}.`;
+        unlockProgress = {
+          isFrontierNext: false,
+          prerequisiteGalaxyNumber: Math.max(1, gNum - 1),
+          constellationsCurrent: 0,
+          constellationsTarget: MAX_CONSTELLATIONS_PER_GALAXY,
+          constellationsMissing: MAX_CONSTELLATIONS_PER_GALAXY,
+          constellationsPct: 0,
+          illuminatedCurrent: 0,
+          illuminatedTarget: prevTheme.portalTargetIlluminated,
+          illuminatedMissing: prevTheme.portalTargetIlluminated,
+          illuminatedPct: 0,
+          moviesPctCurrent: 0,
+          moviesPctTarget: prevTheme.portalMoviesPctTarget,
+          moviesRelPct: 0,
+          masteryPct: 0,
+          overallPct: 0,
+        };
       }
     }
 
@@ -2027,6 +2205,7 @@ export async function getObservatoryStatus(requestedGalaxyNumber?: number | null
       isCompleted: unlocked && prog.isGalaxyFull && (prog.portalReadyByConstellations || prog.portalReadyByMovies),
       canOpenFromMap,
       unlockHint,
+      unlockProgress,
       constellationsCount: prog.constellationsCount,
       maxConstellations: MAX_CONSTELLATIONS_PER_GALAXY,
       illuminatedCount: prog.illuminatedCount,
@@ -2179,7 +2358,16 @@ export async function getObservatoryStatus(requestedGalaxyNumber?: number | null
     missingMoviesInGalaxy,
     readyToHarvestStars,
     readyInActiveGalaxy,
-    readyToClaimCount: readyToHarvestStars.length,
+    readyActionsBreakdown: {
+      harvestStars: readyToHarvestStars.length,
+      canGenerateConstellation:
+        frontierProgression.canGenerateNext || progression.canGenerateNext ? 1 : 0,
+      canOpenGalaxy: frontierProgression.canOpenNextGalaxy || progression.canOpenNextGalaxy ? 1 : 0,
+    },
+    readyToClaimCount:
+      readyToHarvestStars.length +
+      (frontierProgression.canGenerateNext || progression.canGenerateNext ? 1 : 0) +
+      (frontierProgression.canOpenNextGalaxy || progression.canOpenNextGalaxy ? 1 : 0),
     astralWallet,
     xpSummary: obsXpSummary,
     recentRewardEvents: (recentEvRes.rows || []).map((r: any) => ({
@@ -2599,7 +2787,6 @@ export async function generateSkyConstellation(params: {
   const status = await getObservatoryStatus(params.galaxyNumber);
   const gNum = status.activeGalaxyNumber;
   const prog = status.progression;
-  const wallet = status.astralWallet;
 
   if (prog.isGalaxyFull) {
     throw new Error(
@@ -2609,13 +2796,7 @@ export async function generateSkyConstellation(params: {
 
   if (!params.bypassLock && !prog.canGenerateNext) {
     throw new Error(
-      `Assista a mais ${prog.moviesRemainingForNext} filme(s) das constelações desta Galáxia para liberar o próximo sorteio (ou use o Laboratório).`
-    );
-  }
-
-  if (!params.bypassLock && wallet.astralChartsRemaining < 1) {
-    throw new Error(
-      `Você está sem 🔭 Carta Astral (0/${wallet.maxBankCap}). Assista a 1 filme no catálogo ou aguarde a recarga quinzenal (${wallet.nextResetLabel})!`
+      `Colete mais ${prog.moviesRemainingForNext} estrela(s) nesta Galáxia (assistindo filmes ou usando 🌟 Estrela Gratuita dos dias 1 e 15) para gerar a próxima constelação.`
     );
   }
 
@@ -2730,16 +2911,6 @@ export async function generateSkyConstellation(params: {
       JSON.stringify(template.edges),
     ]
   );
-
-  if (!params.bypassLock) {
-    await query(
-      `UPDATE observatory_astral_wallet
-       SET astral_charts_remaining = GREATEST(0, COALESCE(astral_charts_remaining, 0) - 1),
-           spent_total = COALESCE(spent_total, 0) + 1,
-           updated_at = CURRENT_TIMESTAMP
-       WHERE id = 1`
-    );
-  }
 
   return mapConstellationRow(ins.rows[0]);
 }
@@ -3637,5 +3808,9 @@ export async function clearObservatorySky(params: { galaxyNumber?: number | null
     await query(`DELETE FROM observatory_sky_constellations WHERE galaxy_number = $1`, [
       params.galaxyNumber,
     ]);
+    await query(
+      `UPDATE observatory_galaxies SET bonus_unlock_stars = 0 WHERE galaxy_number = $1`,
+      [params.galaxyNumber]
+    );
   }
 }

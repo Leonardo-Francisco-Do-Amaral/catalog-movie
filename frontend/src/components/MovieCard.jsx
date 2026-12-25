@@ -1293,18 +1293,70 @@ export default function MovieCard({ movie, onEdit, onDelete, gridCols = 5 }) {
         <div className="animate-shine z-20 pointer-events-none" />
       )}
 
-      {/* Medalha do Oscar (Selo de Conquista) no Pôster */}
-      {(isOscarWinner || isOscarNominee) && (
-        <div className={`absolute ${isCompact10 ? 'top-1.5 left-1.5' : isCompact7 ? 'top-2 left-2' : 'top-2.5 left-2.5'} z-20 group-hover:opacity-0 transition-opacity duration-300 pointer-events-none select-none`}>
-          <div className={`${isCompact10 ? 'w-5 h-5' : isCompact7 ? 'w-6 h-6' : 'w-8 h-8'} rounded-full flex items-center justify-center border shadow-lg ${
-            isOscarWinner 
-              ? 'bg-gradient-to-b from-amber-300 via-amber-500 to-amber-600 border-amber-400 shadow-[0_0_10px_rgba(251,191,36,0.35)]' 
-              : 'bg-gradient-to-b from-zinc-400 to-zinc-655 border-zinc-400'
-          }`}>
-            <span className={`${isCompact10 ? 'text-[9px]' : isCompact7 ? 'text-[10px]' : 'text-[12px]'} drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]`}>
-              {isOscarWinner ? '🏆' : '🎬'}
-            </span>
-          </div>
+      {/* Selos do Canto Superior Esquerdo: Oscar + Mini CD Girando se estiver na Estante Física */}
+      {(isOscarWinner || isOscarNominee || movie.in_physical_shelf) && (
+        <div
+          className={`absolute ${isCompact10 ? 'top-1.5 left-1.5 gap-1' : isCompact7 ? 'top-2 left-2 gap-1' : 'top-2.5 left-2.5 gap-1.5'} z-20 flex items-center group-hover:opacity-0 transition-opacity duration-300 pointer-events-none select-none`}
+        >
+          {(isOscarWinner || isOscarNominee) && (
+            <div
+              className={`${isCompact10 ? 'w-5 h-5' : isCompact7 ? 'w-6 h-6' : 'w-8 h-8'} rounded-full flex items-center justify-center border shadow-lg ${
+                isOscarWinner
+                  ? 'bg-gradient-to-b from-amber-300 via-amber-500 to-amber-600 border-amber-400 shadow-[0_0_10px_rgba(251,191,36,0.35)]'
+                  : 'bg-gradient-to-b from-zinc-400 to-zinc-655 border-zinc-400'
+              }`}
+            >
+              <span
+                className={`${isCompact10 ? 'text-[9px]' : isCompact7 ? 'text-[10px]' : 'text-[12px]'} drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]`}
+              >
+                {isOscarWinner ? '🏆' : '🎬'}
+              </span>
+            </div>
+          )}
+
+          {movie.in_physical_shelf && (() => {
+            const formats = Array.isArray(movie.physical_shelf_formats)
+              ? movie.physical_shelf_formats
+              : [];
+            const hasBlu = formats.includes('bluray_original');
+            const hasAlt = formats.includes('bluray_alternativo');
+            const ringCls = hasBlu
+              ? 'border-sky-300/90 shadow-[0_0_12px_rgba(56,189,248,0.65)]'
+              : hasAlt
+                ? 'border-violet-300/90 shadow-[0_0_12px_rgba(167,139,250,0.65)]'
+                : 'border-amber-300/90 shadow-[0_0_12px_rgba(251,191,36,0.6)]';
+            const discBg = hasBlu
+              ? 'conic-gradient(from 0deg, #0ea5e9, #e0f2fe 22%, #1d4ed8 46%, #7dd3fc 70%, #0ea5e9)'
+              : hasAlt
+                ? 'conic-gradient(from 0deg, #8b5cf6, #f5d0fe 22%, #6d28d9 46%, #c4b5fd 70%, #8b5cf6)'
+                : 'conic-gradient(from 0deg, #f59e0b, #fef3c7 22%, #b45309 46%, #fde68a 70%, #f59e0b)';
+            const labelList = formats
+              .map((f) =>
+                f === 'bluray_original'
+                  ? 'Blu-ray Original'
+                  : f === 'bluray_alternativo'
+                    ? 'Blu-ray Alternativo'
+                    : f === 'dvd_original'
+                      ? 'DVD Original'
+                      : f
+              )
+              .join(' + ');
+            const sizeCls = isCompact10 ? 'w-5 h-5' : isCompact7 ? 'w-6 h-6' : 'w-7 h-7';
+            const holeCls = isCompact10 ? 'w-1.5 h-1.5' : isCompact7 ? 'w-2 h-2' : 'w-2.5 h-2.5';
+
+            return (
+              <div
+                title={`Na Estante Física${labelList ? `: ${labelList}` : ''}`}
+                className={`pointer-events-auto relative ${sizeCls} rounded-full border ${ringCls} flex items-center justify-center animate-[spin_3.6s_linear_infinite]`}
+                style={{ background: discBg }}
+              >
+                <div className="absolute inset-[1px] rounded-full border border-white/35 opacity-60 pointer-events-none" />
+                <div
+                  className={`${holeCls} rounded-full bg-zinc-950 border border-white/70 shadow-inner`}
+                />
+              </div>
+            );
+          })()}
         </div>
       )}
 

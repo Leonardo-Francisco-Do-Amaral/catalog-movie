@@ -427,7 +427,7 @@ export default function GuildaDestinoPage({
                     )}
                   </div>
                   <p className="text-xs text-zinc-400 mt-0.5">
-                    5 Mundos • 14 Constelações com Poderes Únicos • Cartas Astrais, Prisma &amp; Centelha em Ordem Canônica.
+                    5 Mundos • 14 Constelações com Poderes Únicos • Estrelas Gratuitas, Prisma &amp; Centelha em Ordem Canônica.
                   </p>
                 </div>
               </div>

@@ -9,25 +9,31 @@ import {
   Dices,
   Film,
   FlaskConical,
+  Link2,
   Lock,
   Plus,
   RefreshCw,
   RotateCcw,
+  Search,
   Sparkles,
   Swords,
+  Table2,
   Trash2,
+  Tv,
   X,
 } from 'lucide-react';
 import { API_BASE_URL, resolveBackendAssetUrl } from '../../utils/apiConfig';
 import { triggerApiRefreshToast } from '../ApiRefreshToastContainer';
 import {
   PERSONAL_CAPSULE_TAGS_META,
+  compareCapsulesByReleaseAsc,
   formatCapsuleFutureCountdown,
   formatCapsuleReleaseDatePt,
   resolveCapsuleVaultEraClient,
   resolveSyncPhaseClient,
 } from '../../utils/retrospectiveHelpers';
 import FutureCapsuleFormModal from './FutureCapsuleFormModal';
+import FutureCapsuleBatchModal from './FutureCapsuleBatchModal';
 import FutureCapsuleDuelModal from './FutureCapsuleDuelModal';
 import FutureCapsuleSummaryModal from './FutureCapsuleSummaryModal';
 import SealedVaultLockVisual from './SealedVaultLockVisual';
@@ -54,10 +60,12 @@ const STAR_TIER_FILTERS = [
 
 const ARCHIVE_SORT_OPTIONS = [
   { id: 'accuracy_desc', label: 'Maior % e Estrela (Padrão)' },
+  { id: 'release_asc', label: '📅 Ordem de Estreia (Mais Antiga → Nova)' },
+  { id: 'release_desc', label: '📅 Estreia Mais Recente (Nova → Antiga)' },
   { id: 'accuracy_asc', label: 'Menor %' },
   { id: 'name_asc', label: 'Nome (A → Z)' },
   { id: 'name_desc', label: 'Nome (Z → A)' },
-  { id: 'recent', label: 'Mais Recentes' },
+  { id: 'recent', label: 'Revelação Mais Recente' },
   { id: 'real_note_desc', label: 'Maior Nota Real' },
   { id: 'past_note_desc', label: 'Maior Nota do Passado' },
 ];
@@ -70,6 +78,7 @@ function dispatchCapsuleSync(detail = {}) {
 
 export default function FutureCapsuleTab({
   onReadyCountChange = () => {},
+  onAlertCountChange = () => {},
   onOpenAddMovieFromCapsule = null,
 }) {
   const [dashboard, setDashboard] = useState(null);
@@ -82,6 +91,12 @@ export default function FutureCapsuleTab({
 
   // Modais
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const [isBatchOpen, setIsBatchOpen] = useState(false);
+  const [linkingCapsule, setLinkingCapsule] = useState(null);
+  const [linkQuery, setLinkQuery] = useState('');
+  const [linkResults, setLinkResults] = useState([]);
+  const [linkSearching, setLinkSearching] = useState(false);
+  const [linkSaving, setLinkSaving] = useState(false);
   const [duelModalState, setDuelModalState] = useState({
     open: false,
     capsule: null,
@@ -109,6 +124,13 @@ export default function FutureCapsuleTab({
   const [labOpen, setLabOpen] = useState(true);
   const [labBusy, setLabBusy] = useState(false);
 
+  const readyCountCbRef = useRef(onReadyCountChange);
+  const alertCountCbRef = useRef(onAlertCountChange);
+  useEffect(() => {
+    readyCountCbRef.current = onReadyCountChange;
+    alertCountCbRef.current = onAlertCountChange;
+  }, [onReadyCountChange, onAlertCountChange]);
+
   const toggleLabTools = useCallback((forcedNext) => {
     setShowLabTools((prev) => {
       const next = typeof forcedNext === 'boolean' ? forcedNext : !prev;
@@ -117,10 +139,51 @@ export default function FutureCapsuleTab({
       } catch {
         // ignore storage error
       }
-      if (next) setLabOpen(true);
       return next;
     });
   }, []);
+
+  useEffect(() => {
+    if (showLabTools) {
+      setLabOpen(true);
+    }
+    dispatchCapsuleSync({ source: 'capsule-tab', showLab: showLabTools });
+  }, [showLabTools]);
+
+  useEffect(() => {
+    if (!linkingCapsule) {
+      setLinkQuery('');
+      setLinkResults([]);
+      return;
+    }
+    const qInitial = String(linkingCapsule.originalTitle || linkingCapsule.title || '').trim();
+    setLinkQuery(qInitial);
+  }, [linkingCapsule]);
+
+  useEffect(() => {
+    if (!linkingCapsule) return;
+    const qClean = linkQuery.trim();
+    if (qClean.length < 2) {
+      setLinkResults([]);
+      return;
+    }
+    const tid = setTimeout(async () => {
+      setLinkSearching(true);
+      try {
+        const res = await axios.get(
+          `${API_BASE_URL}/future-capsules/search-tmdb?query=${encodeURIComponent(qClean)}`
+        );
+        if (res.data?.success) {
+          setLinkResults(res.data.results || []);
+        }
+      } catch {
+        // ignore transient errors
+      } finally {
+        setLinkSearching(false);
+      }
+    }, 350);
+    return () => clearTimeout(tid);
+  }, [linkingCapsule, linkQuery]);
 
   useEffect(() => {
     const onKeyDown = (e) => {
@@ -164,7 +227,8 @@ export default function FutureCapsuleTab({
         });
         if (res.data?.success && res.data?.data) {
           setDashboard(res.data.data);
-          onReadyCountChange(Number(res.data.data.readyCount || 0));
+          readyCountCbRef.current?.(Number(res.data.data.readyCount || 0));
+          alertCountCbRef.current?.(Number(res.data.data.releaseAlertCount || 0));
         }
       } catch (err) {
         setErrorMsg(err.response?.data?.error || err.message || 'Erro ao carregar Cápsula do Futuro.');
@@ -172,12 +236,15 @@ export default function FutureCapsuleTab({
         if (!silent) setLoading(false);
       }
     },
-    [onReadyCountChange, showLabTools]
+    [showLabTools]
   );
 
   useEffect(() => {
     loadDashboard(false);
-    const onSync = () => loadDashboard(true);
+    const onSync = (e) => {
+      if (e?.detail?.source === 'capsule-tab') return;
+      loadDashboard(true);
+    };
     window.addEventListener('cine-future-capsules-sync', onSync);
     return () => window.removeEventListener('cine-future-capsules-sync', onSync);
   }, [loadDashboard]);
@@ -186,18 +253,36 @@ export default function FutureCapsuleTab({
     (nextDash) => {
       if (!nextDash) return;
       setDashboard(nextDash);
-      onReadyCountChange(Number(nextDash.readyCount || 0));
-      dispatchCapsuleSync({ readyCount: nextDash.readyCount });
+      readyCountCbRef.current?.(Number(nextDash.readyCount || 0));
+      alertCountCbRef.current?.(Number(nextDash.releaseAlertCount || 0));
+      dispatchCapsuleSync({
+        source: 'capsule-tab',
+        readyCount: nextDash.readyCount,
+        releaseAlertCount: Number(nextDash.releaseAlertCount || 0),
+      });
     },
-    [onReadyCountChange]
+    []
   );
 
   const sealed = useMemo(
-    () => (dashboard?.sealed || []).filter((c) => showLabTools || !c.isLab),
+    () =>
+      (dashboard?.sealed || [])
+        .filter((c) => showLabTools || !c.isLab)
+        .sort(compareCapsulesByReleaseAsc),
+    [dashboard, showLabTools]
+  );
+  const releaseAlerts = useMemo(
+    () =>
+      (dashboard?.releaseAlerts || [])
+        .filter((c) => c.isRealReleaseAlert || (showLabTools && c.hasActiveReleaseAlert))
+        .sort(compareCapsulesByReleaseAsc),
     [dashboard, showLabTools]
   );
   const readyToReveal = useMemo(
-    () => (dashboard?.readyToReveal || []).filter((c) => showLabTools || !c.isLab),
+    () =>
+      (dashboard?.readyToReveal || [])
+        .filter((c) => showLabTools || !c.isLab)
+        .sort(compareCapsulesByReleaseAsc),
     [dashboard, showLabTools]
   );
   const revealed = useMemo(
@@ -218,27 +303,9 @@ export default function FutureCapsuleTab({
       else futureList.push(cap);
     }
 
-    const toDateKeyDesc = (c) => {
-      if (c.releaseDate && /^\d{4}-\d{2}-\d{2}/.test(String(c.releaseDate))) {
-        return String(c.releaseDate).slice(0, 10);
-      }
-      if (c.releaseYear) return `${String(c.releaseYear).padStart(4, '0')}-00-00`;
-      return '0000-00-00';
-    };
-
-    const toFutureKeyAsc = (c) => {
-      if (c.releaseDate && /^\d{4}-\d{2}-\d{2}/.test(String(c.releaseDate))) {
-        return `0_${String(c.releaseDate).slice(0, 10)}`;
-      }
-      if (c.releaseYear) {
-        return `1_${String(c.releaseYear).padStart(4, '0')}-99-99`;
-      }
-      return '2_9999-99-99';
-    };
-
-    pastList.sort((a, b) => toDateKeyDesc(b).localeCompare(toDateKeyDesc(a)) || b.id - a.id);
-    presentList.sort((a, b) => toDateKeyDesc(b).localeCompare(toDateKeyDesc(a)) || b.id - a.id);
-    futureList.sort((a, b) => toFutureKeyAsc(a).localeCompare(toFutureKeyAsc(b)) || a.id - b.id);
+    pastList.sort(compareCapsulesByReleaseAsc);
+    presentList.sort(compareCapsulesByReleaseAsc);
+    futureList.sort(compareCapsulesByReleaseAsc);
 
     return [
       {
@@ -339,6 +406,12 @@ export default function FutureCapsuleTab({
       const pastA = Number(da.userJudge?.predicted ?? a.predictions?.userRating ?? 0);
       const pastB = Number(db.userJudge?.predicted ?? b.predictions?.userRating ?? 0);
 
+      if (archiveSort === 'release_asc') {
+        return compareCapsulesByReleaseAsc(a, b);
+      }
+      if (archiveSort === 'release_desc') {
+        return compareCapsulesByReleaseAsc(b, a);
+      }
       if (archiveSort === 'accuracy_asc') {
         return accA - accB || String(a.title || '').localeCompare(String(b.title || ''), 'pt-BR');
       }
@@ -533,6 +606,109 @@ export default function FutureCapsuleTab({
     }
   };
 
+  const handleLabSimulateReleaseAlert = async (capsuleId = null, mode = 'premiere') => {
+    setLabBusy(true);
+    try {
+      const res = await axios.post(`${API_BASE_URL}/future-capsules/lab/release-alert/simulate`, {
+        capsuleId: capsuleId ? Number(capsuleId) : null,
+        mode,
+      });
+      if (res.data?.success && res.data?.data) {
+        const { capsule, dashboard: nextDash } = res.data.data;
+        if (nextDash) applyDashboardPayload(nextDash);
+        if (capsule) {
+          triggerApiRefreshToast({
+            isCapsuleReleaseAlert: true,
+            capsule,
+          });
+        }
+      }
+    } catch (err) {
+      alert(err.response?.data?.error || 'Erro ao simular aviso de estreia no Lab.');
+    } finally {
+      setLabBusy(false);
+    }
+  };
+
+  const handleLabResetReleaseAlerts = async () => {
+    setLabBusy(true);
+    try {
+      const res = await axios.post(`${API_BASE_URL}/future-capsules/lab/release-alert/reset`);
+      if (res.data?.success && res.data?.data?.dashboard) {
+        applyDashboardPayload(res.data.data.dashboard);
+      }
+    } catch (err) {
+      alert(err.response?.data?.error || 'Erro ao resetar avisos de estreia.');
+    } finally {
+      setLabBusy(false);
+    }
+  };
+
+  const handleReleaseAlertAction = async (
+    capsuleId,
+    action,
+    days = 7,
+    alertKind = 'premiere'
+  ) => {
+    try {
+      const res = await axios.post(`${API_BASE_URL}/future-capsules/${capsuleId}/release-alert`, {
+        action,
+        days,
+        alertKind,
+        includeLab: showLabTools,
+      });
+      if (res.data?.success && res.data?.data?.dashboard) {
+        applyDashboardPayload(res.data.data.dashboard);
+      }
+    } catch (err) {
+      alert(err.response?.data?.error || 'Erro ao atualizar notificação da cápsula.');
+    }
+  };
+
+  const handleToggleNotifyOnDigital = async (capsule) => {
+    if (!capsule?.id) return;
+    try {
+      const res = await axios.patch(
+        `${API_BASE_URL}/future-capsules/${capsule.id}/notify-digital`,
+        {
+          enabled: !capsule.notifyOnDigital,
+          includeLab: showLabTools,
+        }
+      );
+      if (res.data?.success && res.data?.data?.dashboard) {
+        applyDashboardPayload(res.data.data.dashboard);
+      }
+    } catch (err) {
+      alert(err.response?.data?.error || 'Erro ao alternar alerta de streaming/digital.');
+    }
+  };
+
+  const handleConfirmLinkTmdb = async (tmdbItem) => {
+    if (!linkingCapsule || !tmdbItem?.tmdbId) return;
+    setLinkSaving(true);
+    try {
+      const res = await axios.patch(
+        `${API_BASE_URL}/future-capsules/${linkingCapsule.id}/link-tmdb`,
+        {
+          tmdbId: tmdbItem.tmdbId,
+          originalTitle: tmdbItem.originalTitle,
+          releaseYear: tmdbItem.releaseYear,
+          releaseDate: tmdbItem.releaseDate,
+          posterUrl: tmdbItem.posterUrl,
+          includeLab: showLabTools,
+        }
+      );
+      if (res.data?.success && res.data?.data?.dashboard) {
+        applyDashboardPayload(res.data.data.dashboard);
+        setLinkingCapsule(null);
+      }
+    } catch (err) {
+      alert(err.response?.data?.error || 'Erro ao vincular filme no TMDB.');
+    } finally {
+      setLinkSaving(false);
+    }
+  };
+
   const handleSpinRoulette = () => {
     if (sealed.length === 0) return;
     const picked = sealed[Math.floor(Math.random() * sealed.length)];
@@ -609,6 +785,16 @@ export default function FutureCapsuleTab({
               >
                 <Plus className="w-4 h-4 stroke-[2.5]" />
                 <span>Selar Novo Filme</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsBatchOpen(true)}
+                title="Preencha vários filmes em planilha rápida na tela ou cole em bloco sem baixar Excel"
+                className="px-3.5 py-2.5 rounded-xl border border-amber-400/50 bg-amber-500/15 hover:bg-amber-500/25 text-amber-100 text-xs font-black uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Table2 className="w-4 h-4" />
+                <span>Selar em Lote</span>
               </button>
 
               <button
@@ -851,6 +1037,16 @@ export default function FutureCapsuleTab({
                         </span>
                       </div>
                     )}
+                    {item.changes?.availability?.changed && (
+                      <div className="flex items-center justify-between gap-2 font-mono text-[10.5px]">
+                        <span className="text-zinc-400">Canal:</span>
+                        <span className="text-emerald-300 font-bold truncate">
+                          {item.changes.availability.before || 'N/A'}{' '}
+                          <span className="text-amber-400">➔</span>{' '}
+                          {item.changes.availability.after}
+                        </span>
+                      </div>
+                    )}
                     {item.changes?.posterAdded && (
                       <span className="text-[10px] font-bold text-cyan-300">📸 Pôster oficial carregado</span>
                     )}
@@ -887,7 +1083,7 @@ export default function FutureCapsuleTab({
               )}
             </div>
 
-            {Number(dashboard?.labCount || 0) > 0 && (
+            {(Number(dashboard?.labCount || 0) > 0 || releaseAlerts.length > 0) && (
               <button
                 type="button"
                 disabled={labBusy}
@@ -898,6 +1094,66 @@ export default function FutureCapsuleTab({
                 <span>Limpar Itens Lab</span>
               </button>
             )}
+          </div>
+
+          {/* Simulador de Notificação #1: Estreia Liberada! */}
+          <div className="rounded-2xl border border-emerald-400/35 bg-emerald-950/20 p-3 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-col gap-0.5">
+              <span className="text-[11px] font-black uppercase tracking-wider text-emerald-300">
+                🎟️ Teste de Notificação #1 — &quot;Estreia Liberada! O Futuro Chegou&quot;
+              </span>
+              <span className="text-[10.5px] text-zinc-400">
+                Teste o aviso criativo em tela, no Toast flutuante, no Radar do Saguão e os botões de 7d Soneca / Dispensar.
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={labBusy}
+                onClick={() => handleLabSimulateReleaseAlert(null, 'premiere')}
+                className="px-3 py-1.5 rounded-xl border border-emerald-400/55 bg-emerald-500/20 hover:bg-emerald-500/30 text-[11px] font-black text-emerald-100 cursor-pointer"
+              >
+                🎟️ Criar Estreia Hoje (Lab)
+              </button>
+              <button
+                type="button"
+                disabled={labBusy}
+                onClick={() => handleLabSimulateReleaseAlert(null, 'digital_arrival')}
+                className="px-3 py-1.5 rounded-xl border border-sky-400/55 bg-sky-500/20 hover:bg-sky-500/30 text-[11px] font-black text-sky-100 cursor-pointer"
+              >
+                📺 Simular Chegada no Streaming (Lab)
+              </button>
+              {sealed.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    disabled={labBusy || !labTargetId}
+                    onClick={() => handleLabSimulateReleaseAlert(labTargetId, 'premiere')}
+                    title="Ativa uma prévia da notificação na cápsula selecionada abaixo sem alterar a data real dela"
+                    className="px-3 py-1.5 rounded-xl border border-cyan-400/45 bg-cyan-500/15 hover:bg-cyan-500/25 text-[11px] font-bold text-cyan-100 cursor-pointer"
+                  >
+                    🔔 Aviso Estreia na Selecionada
+                  </button>
+                  <button
+                    type="button"
+                    disabled={labBusy || !labTargetId}
+                    onClick={() => handleLabSimulateReleaseAlert(labTargetId, 'digital_arrival')}
+                    title="Ativa uma prévia de chegada no Streaming/Digital na cápsula selecionada abaixo"
+                    className="px-3 py-1.5 rounded-xl border border-purple-400/45 bg-purple-500/15 hover:bg-purple-500/25 text-[11px] font-bold text-purple-100 cursor-pointer"
+                  >
+                    📺 Aviso Streaming na Selecionada
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                disabled={labBusy}
+                onClick={handleLabResetReleaseAlerts}
+                className="px-2.5 py-1.5 rounded-xl border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 text-[11px] font-bold text-zinc-300 cursor-pointer"
+              >
+                🔄 Resetar Dispensadas/Sonecas
+              </button>
+            </div>
           </div>
 
           {/* Geradores & Simulador Lab */}
@@ -1157,6 +1413,127 @@ export default function FutureCapsuleTab({
         </div>
       )}
 
+      {/* NOTIFICAÇÃO #1: ESTREIA LIBERADA — O FUTURO CHEGOU */}
+      {releaseAlerts.length > 0 && (
+        <section className="rounded-3xl border-2 border-emerald-400/60 bg-gradient-to-r from-emerald-950/50 via-[#081915] to-amber-950/35 p-4 sm:p-5 flex flex-col gap-3.5 shadow-[0_0_38px_rgba(16,185,129,0.22)]">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
+              <h3 className="text-sm sm:text-base font-black uppercase tracking-wider text-emerald-100">
+                🎟️ Estreia &amp; Streaming! O Futuro Chegou ({releaseAlerts.length})
+              </h3>
+              {releaseAlerts.some((c) => !c.isRealReleaseAlert) && (
+                <span className="px-2 py-0.5 rounded-full border border-cyan-400/50 bg-cyan-500/20 text-[9.5px] font-black text-cyan-200">
+                  🧪 INCLUI TESTE LAB
+                </span>
+              )}
+            </div>
+            <span className="text-[11px] text-emerald-200/80">
+              Filmes que você selou no cofre e já chegaram nos cinemas ou streaming (zero spoiler da sua aposta!)
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {releaseAlerts.map((cap) => {
+              const pUrl = resolveBackendAssetUrl(cap.posterUrl);
+              const relInfo = formatCapsuleReleaseDatePt(cap.releaseDate, cap.releaseYear);
+              const alertKind = cap.activeAlertKind || 'premiere';
+              const isDigitalAlert = alertKind === 'digital_arrival';
+              const isLabAlert =
+                cap.isLab ||
+                ((cap.labSimulatedAlert || cap.labSimulatedDigitalAlert) && !cap.isRealReleaseAlert);
+              const availLabel =
+                cap.availabilityAlertLabel || '🎉 Já está disponível para assistir!';
+              const canOfferStreamingWatch =
+                !isDigitalAlert && cap.releaseChannel === 'cinema' && !cap.notifyOnDigital;
+              return (
+                <div
+                  key={cap.id}
+                  className={`rounded-2xl border bg-black/70 p-3 flex items-stretch gap-3 shadow-lg ${
+                    isDigitalAlert ? 'border-sky-400/55' : 'border-emerald-400/45'
+                  }`}
+                >
+                  <SealedVaultLockVisual
+                    posterUrl={pUrl}
+                    title={cap.title}
+                    size="sm"
+                    sealState="sealed"
+                    hideBottomLabel
+                  />
+                  <div className="min-w-0 flex-1 flex flex-col justify-between gap-1.5">
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[13px] font-black text-white truncate">{cap.title}</span>
+                        {isLabAlert && (
+                          <span className="px-1 py-0.2 rounded bg-cyan-500/20 border border-cyan-400/40 text-[8.5px] font-black text-cyan-200 shrink-0">
+                            LAB
+                          </span>
+                        )}
+                      </div>
+                      <p
+                        title={
+                          Array.isArray(cap.watchProvidersBr) && cap.watchProvidersBr.length > 0
+                            ? `Plataformas BR: ${cap.watchProvidersBr.join(', ')}`
+                            : availLabel
+                        }
+                        className={`text-[11px] font-black mt-0.5 leading-snug ${
+                          isDigitalAlert ? 'text-sky-300' : 'text-emerald-300'
+                        }`}
+                      >
+                        {availLabel}
+                      </p>
+                      <p className="text-[10px] text-zinc-400 font-mono mt-0.5">
+                        📅 {relInfo.label} • Selado há {cap.daysInVault}d
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-white/10">
+                      {onOpenAddMovieFromCapsule && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenAddMovieFromCapsule(cap)}
+                          className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[10px] font-black uppercase tracking-wider cursor-pointer"
+                        >
+                          🎬 Já Assisti
+                        </button>
+                      )}
+                      {canOfferStreamingWatch && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleReleaseAlertAction(cap.id, 'watch_digital', 7, alertKind)
+                          }
+                          title="Dispensar aviso do cinema e me avisar quando chegar em Streaming / Digital"
+                          className="px-2 py-1 rounded-lg border border-sky-400/45 bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 text-[10px] font-bold cursor-pointer"
+                        >
+                          📺 Avisar no Streaming
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleReleaseAlertAction(cap.id, 'snooze', 7, alertKind)}
+                        title="Ocultar aviso por 7 dias (Soneca)"
+                        className="px-2 py-1 rounded-lg border border-cyan-400/40 bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 text-[10px] font-bold cursor-pointer"
+                      >
+                        ⏰ 7d Soneca
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleReleaseAlertAction(cap.id, 'dismiss', 7, alertKind)}
+                        title="Dispensar notificação definitivamente"
+                        className="px-2 py-1 rounded-lg border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-[10px] font-bold cursor-pointer"
+                      >
+                        ✓ Dispensar
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* FAIXA PULSANTE: PRONTAS PARA ROMPER O SELO */}
       {readyToReveal.length > 0 && (
         <section className="rounded-3xl border-2 border-fuchsia-400/60 bg-gradient-to-r from-fuchsia-950/45 via-[#180a26] to-amber-950/30 p-4 sm:p-5 flex flex-col gap-3.5 shadow-[0_0_40px_rgba(217,70,239,0.2)]">
@@ -1391,6 +1768,22 @@ export default function FutureCapsuleTab({
                                   <span className={`truncate text-[9.5px] ${sec.subCls}`}>
                                     {countdownText} • {cap.daysInVault}d cofre
                                   </span>
+                                  {sec.id !== 'past' && cap.channelBadge && (
+                                    <span
+                                      title={
+                                        Array.isArray(cap.watchProvidersBr) && cap.watchProvidersBr.length > 0
+                                          ? `Disponível BR: ${cap.watchProvidersBr.join(', ')}`
+                                          : cap.channelBadge
+                                      }
+                                      className={`truncate text-[9.5px] font-bold ${
+                                        cap.channelBadge.startsWith('📺')
+                                          ? 'text-sky-300'
+                                          : 'text-amber-300'
+                                      }`}
+                                    >
+                                      {cap.channelBadge}
+                                    </span>
+                                  )}
                                 </div>
                               </div>
 
@@ -1409,6 +1802,38 @@ export default function FutureCapsuleTab({
                                 )}
 
                                 <div className="flex items-center gap-1 shrink-0">
+                                  {sec.id !== 'past' &&
+                                    (cap.notifyOnDigital ||
+                                      (cap.releaseChannel !== 'streaming' &&
+                                        (!Array.isArray(cap.watchProvidersBr) ||
+                                          cap.watchProvidersBr.length === 0))) && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleToggleNotifyOnDigital(cap)}
+                                        title={
+                                          cap.notifyOnDigital
+                                            ? 'Aviso de chegada no Streaming/Digital ATIVO — clique para desativar'
+                                            : 'Avisar quando sair do cinema e chegar em Streaming / Digital'
+                                        }
+                                        className={`p-1 rounded-lg border cursor-pointer transition ${
+                                          cap.notifyOnDigital
+                                            ? 'border-sky-400/70 bg-sky-500/25 text-sky-200 shadow-[0_0_8px_rgba(56,189,248,0.3)]'
+                                            : 'border-zinc-800 text-zinc-400 hover:text-sky-300 hover:border-sky-500/40'
+                                        }`}
+                                      >
+                                        <Tv className="w-3 h-3" />
+                                      </button>
+                                    )}
+                                  {!cap.tmdbId && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setLinkingCapsule(cap)}
+                                      title="Vincular ficha no TMDB (Anti-Spoiler) caso tenha saído data/nome oficial"
+                                      className="p-1 rounded-lg border border-purple-400/40 bg-purple-500/15 text-purple-200 hover:bg-purple-500/30 cursor-pointer"
+                                    >
+                                      <Link2 className="w-3 h-3" />
+                                    </button>
+                                  )}
                                   {showLabTools && (
                                     <button
                                       type="button"
@@ -1784,6 +2209,17 @@ export default function FutureCapsuleTab({
         }}
       />
 
+      {/* Modal de Cadastro em Lote (Planilha Rápida + Conferência TMDB) */}
+      <FutureCapsuleBatchModal
+        isOpen={isBatchOpen}
+        allowLab={showLabTools}
+        onClose={() => setIsBatchOpen(false)}
+        onSaved={(data) => {
+          if (data?.dashboard) applyDashboardPayload(data.dashboard);
+          else loadDashboard(true);
+        }}
+      />
+
       {/* Modal de Duelo de Proximidade */}
       <FutureCapsuleDuelModal
         isOpen={duelModalState.open}
@@ -1843,6 +2279,94 @@ export default function FutureCapsuleTab({
         }}
         onClose={() => setSummaryCapsule(null)}
       />
+
+      {/* Mini Modal Anti-Spoiler para Vincular TMDB em Cápsulas Sem Ficha (ex: Michael 2 / Sketchbook) */}
+      {linkingCapsule && (
+        <div className="fixed inset-0 z-[80] bg-black/85 backdrop-blur-md flex items-center justify-center p-3">
+          <div className="w-full max-w-xl rounded-3xl border border-purple-500/40 bg-gradient-to-b from-[#140920] via-zinc-950 to-zinc-950 p-5 flex flex-col gap-3.5 shadow-2xl">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h4 className="text-sm sm:text-base font-black text-white truncate">
+                  🔗 Vincular ao TMDB: {linkingCapsule.title}
+                </h4>
+                <p className="text-[11px] text-zinc-400">
+                  Busca anti-spoiler (sem sinopse ou notas) para atualizar pôster e data oficial de lançamento.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLinkingCapsule(null)}
+                className="p-1.5 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="relative">
+              <Search className="w-4 h-4 text-purple-300 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={linkQuery}
+                onChange={(e) => setLinkQuery(e.target.value)}
+                placeholder="Digite o novo título oficial (ex: X-Men, Michael...)"
+                className="w-full bg-zinc-950 border border-zinc-800 focus:border-purple-400 rounded-xl pl-9 pr-3 py-2 text-xs text-white outline-none"
+              />
+            </div>
+
+            <div className="max-h-72 overflow-y-auto flex flex-col gap-2 pr-1">
+              {linkSearching ? (
+                <div className="py-6 text-center text-xs text-zinc-400 inline-flex items-center justify-center gap-2">
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin text-purple-300" />
+                  <span>Buscando fichas no TMDB...</span>
+                </div>
+              ) : linkResults.length === 0 ? (
+                <div className="py-6 text-center text-xs text-zinc-500">
+                  Nenhum resultado encontrado para esta busca ainda.
+                </div>
+              ) : (
+                linkResults.map((item) => {
+                  const pThumb = resolveBackendAssetUrl(item.posterUrl);
+                  return (
+                    <button
+                      key={item.tmdbId}
+                      type="button"
+                      disabled={linkSaving}
+                      onClick={() => handleConfirmLinkTmdb(item)}
+                      className="text-left rounded-xl border border-white/10 hover:border-purple-400/60 bg-zinc-900/70 hover:bg-purple-950/30 p-2.5 flex items-center gap-3 cursor-pointer transition"
+                    >
+                      {pThumb ? (
+                        <img
+                          src={pThumb}
+                          alt={item.title}
+                          className="w-10 h-15 rounded-lg object-cover border border-white/10 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-10 h-15 rounded-lg bg-zinc-950 border border-zinc-800 flex items-center justify-center text-zinc-600 shrink-0">
+                          <Film className="w-4 h-4" />
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-black text-white truncate">{item.title}</div>
+                        {item.originalTitle && (
+                          <div className="text-[10.5px] text-zinc-400 truncate">
+                            {item.originalTitle}
+                          </div>
+                        )}
+                        <div className="text-[10px] font-mono text-purple-300 mt-0.5">
+                          {item.releaseDate || item.releaseYear || 'Sem data'}
+                        </div>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-lg bg-purple-500/20 border border-purple-400/45 text-[10px] font-black text-purple-100 shrink-0">
+                        Vincular
+                      </span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

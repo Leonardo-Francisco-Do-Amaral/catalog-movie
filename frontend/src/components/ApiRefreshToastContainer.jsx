@@ -120,7 +120,11 @@ export default function ApiRefreshToastContainer() {
       if (!e?.detail) return;
       const id = `api_ref_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       const timeoutMs =
-        e.detail.isBatch || e.detail.isDublagemBatch || e.detail.isCapsuleBatch ? 28000 : 7200;
+        e.detail.isBatch || e.detail.isDublagemBatch || e.detail.isCapsuleBatch
+          ? 28000
+          : e.detail.isCapsuleReleaseAlert
+            ? 9500
+            : 7200;
       setToasts((prev) => [{ id, data: e.detail, timeoutMs }, ...prev.slice(0, 1)]);
       setTimeout(() => dismiss(id), timeoutMs);
     };
@@ -341,6 +345,126 @@ export default function ApiRefreshToastContainer() {
           );
         }
 
+        // Modo Aviso Criativo de Estreia da Cápsula do Futuro (Real ao abrir o site ou Teste no Lab)
+        if (data.isCapsuleReleaseAlert) {
+          const alertsList =
+            Array.isArray(data.alerts) && data.alerts.length > 0
+              ? data.alerts
+              : data.capsule
+                ? [data.capsule]
+                : [];
+          const primaryCap = alertsList[0] || {};
+          const isLabOnly = alertsList.every(
+            (c) => c.isLab || (c.labSimulatedAlert && !c.isRealReleaseAlert)
+          );
+          const fmtD = (c) =>
+            c?.releaseDate && /^\d{4}-\d{2}-\d{2}/.test(String(c.releaseDate))
+              ? String(c.releaseDate).slice(0, 10).split('-').reverse().join('/')
+              : c?.releaseYear || 'Disponível agora';
+          const hasDigitalAlert = alertsList.some((c) => c.activeAlertKind === 'digital_arrival');
+          const primaryAvailText =
+            primaryCap.availabilityAlertLabel || `Disponível (${fmtD(primaryCap)})!`;
+
+          return (
+            <div
+              key={id}
+              style={{ animation: 'apiToastSlideIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards' }}
+              className={`pointer-events-auto relative overflow-hidden rounded-2xl bg-zinc-950/98 border-2 p-4 shadow-[0_22px_60px_rgba(0,0,0,0.92)] backdrop-blur-2xl ${
+                hasDigitalAlert ? 'border-sky-400/65' : 'border-emerald-400/60'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2.5">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <div
+                    className={`w-8 h-8 rounded-xl border flex items-center justify-center text-base shrink-0 ${
+                      hasDigitalAlert
+                        ? 'bg-sky-500/20 border-sky-400/50'
+                        : 'bg-emerald-500/20 border-emerald-400/50'
+                    }`}
+                  >
+                    {hasDigitalAlert ? '📺' : '🎟️'}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <p
+                        className={`text-[11px] font-black uppercase tracking-wider ${
+                          hasDigitalAlert ? 'text-sky-300' : 'text-emerald-300'
+                        }`}
+                      >
+                        {hasDigitalAlert
+                          ? 'Saiu do Cinema! Chegou no Streaming'
+                          : 'Estreia Liberada! O Futuro Chegou'}
+                      </p>
+                      {isLabOnly && (
+                        <span className="px-1.5 py-0.2 rounded bg-cyan-500/20 border border-cyan-400/40 text-[9px] font-black text-cyan-200">
+                          LAB TESTE
+                        </span>
+                      )}
+                    </div>
+
+                    {alertsList.length <= 1 ? (
+                      <>
+                        <p className="text-xs font-black text-white truncate mt-0.5">
+                          {primaryCap.title}
+                        </p>
+                        <p
+                          className={`text-[11px] font-bold mt-1 leading-snug ${
+                            hasDigitalAlert ? 'text-sky-300' : 'text-emerald-300'
+                          }`}
+                        >
+                          {primaryAvailText}
+                        </p>
+                        <p className="text-[10.5px] text-zinc-400 mt-0.5 leading-snug">
+                          {fmtD(primaryCap)} • Selado no escuro há{' '}
+                          <strong className="text-amber-300">
+                            {primaryCap.daysInVault || 0}d
+                          </strong>
+                        </p>
+                      </>
+                    ) : (
+                      <div className="mt-1 flex flex-col gap-1">
+                        <p className="text-[11px] text-zinc-300 leading-snug">
+                          <strong className="text-emerald-300">{alertsList.length} filmes</strong>{' '}
+                          que você selou no cofre já estão disponíveis:
+                        </p>
+                        <div className="flex flex-wrap gap-1 mt-0.5">
+                          {alertsList.slice(0, 4).map((c) => (
+                            <span
+                              key={c.id}
+                              className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 text-[10px] font-bold text-emerald-100 truncate max-w-[230px]"
+                            >
+                              {c.title} • {c.availabilityAlertLabel || fmtD(c)}
+                            </span>
+                          ))}
+                          {alertsList.length > 4 && (
+                            <span className="text-[10px] text-zinc-400 font-mono">
+                              +{alertsList.length - 4} mais
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => dismiss(id)}
+                  className="text-zinc-500 hover:text-zinc-200 p-1 rounded-lg hover:bg-zinc-800/60 transition-colors cursor-pointer shrink-0"
+                  title="Fechar aviso"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-zinc-900">
+                <div
+                  className="h-full bg-gradient-to-r from-emerald-400 to-amber-400"
+                  style={{ animation: `apiToastBar ${timeoutMs}ms linear forwards` }}
+                />
+              </div>
+            </div>
+          );
+        }
+
         // Modo Relatório em Lote das Datas de Cápsulas do Futuro (TMDB)
         if (data.isCapsuleBatch) {
           const updatedCapsules = data.updatedCapsules || [];
@@ -420,6 +544,15 @@ export default function ApiRefreshToastContainer() {
                           <span className="text-emerald-300 font-bold">
                             {item.changes.releaseYear.before || 'N/A'} <span className="text-amber-400">➔</span>{' '}
                             {item.changes.releaseYear.after}
+                          </span>
+                        </div>
+                      )}
+                      {item.changes?.availability?.changed && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-zinc-400">• Canal:</span>
+                          <span className="text-sky-300 font-bold truncate">
+                            {item.changes.availability.before || 'N/A'} <span className="text-amber-400">➔</span>{' '}
+                            {item.changes.availability.after}
                           </span>
                         </div>
                       )}

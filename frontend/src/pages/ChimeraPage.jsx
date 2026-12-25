@@ -22,7 +22,12 @@ import {
   Dices,
   Lock,
   CalendarClock,
+  Pin,
+  Unlock,
+  Star,
+  CheckCircle2,
 } from 'lucide-react';
+import ChimeraTargetPickerModal from '../components/ChimeraTargetPickerModal';
 import { API_BASE_URL } from '../utils/apiConfig';
 import { triggerXPGainToast, dispatchXpStatusUpdate } from '../utils/xpSystem';
 import { dispatchHarlequinWorldEvent, dispatchHarlequinProfileSync } from '../utils/harlequinEvents';
@@ -258,6 +263,9 @@ export default function ChimeraPage({
   const [awakenClaimResult, setAwakenClaimResult] = useState(null);
   const [expandedTagsByChimera, setExpandedTagsByChimera] = useState({});
   const [expandedCountriesByChimera, setExpandedCountriesByChimera] = useState({});
+  const [oracleBusyByChimera, setOracleBusyByChimera] = useState({});
+  const [pinBusyChimeraId, setPinBusyChimeraId] = useState(null);
+  const [pickerContract, setPickerContract] = useState(null);
 
   const timersRef = useRef([]);
 
@@ -551,6 +559,79 @@ export default function ChimeraPage({
       setErrorMsg(err.response?.data?.error || 'Erro ao descartar Quimera.');
     } finally {
       setActionBusy(false);
+    }
+  };
+
+  const handleRefreshChimeraSuggestions = async (chimeraId, mode = 'balanced') => {
+    if (!chimeraId || oracleBusyByChimera[chimeraId]) return;
+    setOracleBusyByChimera((prev) => ({ ...prev, [chimeraId]: mode }));
+    setErrorMsg('');
+    try {
+      const res = await axios.post(`${API_BASE_URL}/chimeras/refresh-suggestions`, {
+        chimeraId,
+        mode,
+      });
+      if (res.data?.data) {
+        applyServerStatus(res.data.data);
+      }
+      window.dispatchEvent(new CustomEvent('cine-chimera-sync'));
+      const modeLabel =
+        mode === 'taste'
+          ? 'Melhor p/ Seu Gosto'
+          : mode === 'synergy'
+            ? 'Máximo Combo (Álbum + Missões)'
+            : mode === 'hidden_gem'
+              ? 'Joias Escondidas'
+              : 'Equilibrado';
+      setInfoBanner(`🧠 Oráculo atualizou apenas os filmes da Quimera #${chimeraId} (${modeLabel}) sem alterar os pilares!`);
+    } catch (err) {
+      setErrorMsg(err.response?.data?.error || 'Erro ao recalcular sugestões da Quimera.');
+    } finally {
+      setOracleBusyByChimera((prev) => {
+        const next = { ...prev };
+        delete next[chimeraId];
+        return next;
+      });
+    }
+  };
+
+  const handlePinChimeraTarget = async (chimeraId, target) => {
+    if (!chimeraId || !target?.title) return;
+    setPinBusyChimeraId(chimeraId);
+    setErrorMsg('');
+    try {
+      const res = await axios.post(`${API_BASE_URL}/chimeras/pin-target`, {
+        chimeraId,
+        target,
+      });
+      if (res.data?.data) {
+        applyServerStatus(res.data.data);
+      }
+      window.dispatchEvent(new CustomEvent('cine-chimera-sync'));
+      setInfoBanner(`📌 "${target.title}" travado como alvo da Quimera #${chimeraId} e enviado para a aba Principal!`);
+    } catch (err) {
+      setErrorMsg(err.response?.data?.error || 'Erro ao travar filme como alvo da Quimera.');
+      throw err;
+    } finally {
+      setPinBusyChimeraId(null);
+    }
+  };
+
+  const handleUnpinChimeraTarget = async (chimeraId) => {
+    if (!chimeraId || pinBusyChimeraId === chimeraId) return;
+    setPinBusyChimeraId(chimeraId);
+    setErrorMsg('');
+    try {
+      const res = await axios.post(`${API_BASE_URL}/chimeras/unpin-target`, { chimeraId });
+      if (res.data?.data) {
+        applyServerStatus(res.data.data);
+      }
+      window.dispatchEvent(new CustomEvent('cine-chimera-sync'));
+      setInfoBanner(`🔓 Alvo da Quimera #${chimeraId} destravado.`);
+    } catch (err) {
+      setErrorMsg(err.response?.data?.error || 'Erro ao destravar filme alvo.');
+    } finally {
+      setPinBusyChimeraId(null);
     }
   };
 
@@ -2741,68 +2822,353 @@ export default function ChimeraPage({
                     );
                   })()}
 
-                  {/* Sugestões Reais do TMDB (3-5 filmes não assistidos) */}
-                  <div className="pt-2 border-t border-zinc-800/80 flex flex-col gap-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-black uppercase tracking-wider text-zinc-300 flex items-center gap-2">
-                        <Sparkles className="w-4 h-4 text-amber-400" />
-                        Pistas do Radar TMDB ({(r.tmdbSuggestions || []).length} filmes inéditos na faixa & bloco)
-                      </span>
-                      <span className="text-[11px] text-zinc-400">
-                        Você também pode catalogar <strong className="text-zinc-200">qualquer outro filme</strong>{' '}
-                        que combine com os 4 pilares acima.
-                      </span>
+                  {/* Oráculo Inteligente & Alvo Travado (apenas os filmes da Quimera) */}
+                  <div className="pt-3 border-t border-zinc-800/80 flex flex-col gap-3.5">
+                    {/* Alvo Travado em Destaque */}
+                    {r.pinnedTarget && (() => {
+                      const pt = r.pinnedTarget;
+                      const comp = pt.compatibility || {};
+                      const pinBusy = pinBusyChimeraId === contract.id;
+                      const isManualPin = pt.source === 'manual_title' && !pt.posterUrl;
+                      return (
+                        <div className="rounded-2xl border border-emerald-400/55 bg-gradient-to-br from-emerald-950/45 via-zinc-950 to-amber-950/20 p-3.5 sm:p-4 shadow-[0_0_28px_rgba(16,185,129,0.14)] flex flex-col sm:flex-row gap-3.5">
+                          <div className="w-20 sm:w-24 aspect-[2/3] rounded-xl overflow-hidden bg-zinc-900 border-2 border-emerald-400/60 shadow-lg shrink-0 relative">
+                            {pt.posterUrl ? (
+                              <img
+                                src={pt.posterUrl}
+                                alt={pt.title}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <div className="w-full h-full bg-gradient-to-br from-emerald-950 via-zinc-900 to-amber-950/60 flex flex-col items-center justify-center p-2 text-center gap-1">
+                                <Pin className="w-5 h-5 text-emerald-300" />
+                                <span className="text-[9px] font-black uppercase tracking-wider text-amber-200 leading-tight">
+                                  {isManualPin ? 'Título Próprio' : 'Alvo Selado'}
+                                </span>
+                              </div>
+                            )}
+                            <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-emerald-400 text-slate-950 text-[8.5px] font-black uppercase tracking-wider shadow">
+                              📌 Travado
+                            </span>
+                          </div>
+
+                          <div className="min-w-0 flex-1 flex flex-col justify-between gap-2">
+                            <div className="flex flex-col gap-1.5">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/55 text-emerald-200 text-[10px] font-black uppercase tracking-wider">
+                                    <Pin className="w-3 h-3" />
+                                    <span>Alvo Travado na Quimera ↔ Principal</span>
+                                  </span>
+                                  {pt.albumCount > 0 && (
+                                    <span
+                                      title={(pt.albumNames || []).join(', ')}
+                                      className="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/55 text-amber-200 text-[10px] font-black inline-flex items-center gap-0.5"
+                                    >
+                                      <Star className="w-2.5 h-2.5 fill-amber-300 text-amber-300" />
+                                      <span>{pt.albumCount} {pt.albumCount === 1 ? 'Álbum' : 'Álbuns'}</span>
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div>
+                                <h4 className="text-base sm:text-lg font-black text-white leading-tight">
+                                  {pt.title}
+                                  {pt.releaseYear ? (
+                                    <span className="text-zinc-400 font-mono text-sm font-bold ml-2">
+                                      ({pt.releaseYear})
+                                    </span>
+                                  ) : null}
+                                </h4>
+                                <div className="text-[11px] text-zinc-400 mt-0.5">
+                                  {[
+                                    pt.runtime ? `${pt.runtime} min` : null,
+                                    pt.countries?.length ? pt.countries.slice(0, 2).join(', ') : null,
+                                    pt.directors?.length ? `Dir. ${pt.directors[0]}` : null,
+                                    pt.genres?.length ? pt.genres.slice(0, 2).join(' • ') : null,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' • ')}
+                                </div>
+                              </div>
+
+                              {pt.note && (
+                                <div className="rounded-xl border border-amber-400/35 bg-amber-950/25 px-3 py-1.5 text-xs text-amber-100 italic">
+                                  💭 &ldquo;{pt.note}&rdquo;
+                                </div>
+                              )}
+
+                              {comp && Object.keys(comp).length > 0 && (
+                                <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                                  <span
+                                    className={`px-2 py-0.5 rounded-md border font-bold inline-flex items-center gap-1 ${
+                                      comp.yearOk
+                                        ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200'
+                                        : 'bg-rose-500/15 border-rose-400/45 text-rose-200'
+                                    }`}
+                                  >
+                                    <CheckCircle2 className="w-3 h-3" />
+                                    <span>Ano</span>
+                                  </span>
+                                  <span
+                                    className={`px-2 py-0.5 rounded-md border font-bold inline-flex items-center gap-1 ${
+                                      comp.countryOk
+                                        ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200'
+                                        : 'bg-rose-500/15 border-rose-400/45 text-rose-200'
+                                    }`}
+                                  >
+                                    <CheckCircle2 className="w-3 h-3" />
+                                    <span>País</span>
+                                  </span>
+                                  <span
+                                    className={`px-2 py-0.5 rounded-md border font-bold inline-flex items-center gap-1 ${
+                                      comp.genreOk
+                                        ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200'
+                                        : 'bg-rose-500/15 border-rose-400/45 text-rose-200'
+                                    }`}
+                                  >
+                                    <CheckCircle2 className="w-3 h-3" />
+                                    <span>
+                                      {comp.genreOk && comp.matchedGenres?.length > 0
+                                        ? `Gênero (${comp.matchedGenres[0]})`
+                                        : 'Gênero (mín. 1)'}
+                                    </span>
+                                  </span>
+                                  {(pt.synergyBadges || []).slice(0, 3).map((sb, idx) => (
+                                    <span
+                                      key={`${sb}_${idx}`}
+                                      className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-400/35 text-amber-200 font-bold"
+                                    >
+                                      {sb}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+
+                              {comp?.warnings?.length > 0 && (
+                                <div className="text-[10.5px] text-amber-300">
+                                  ⚠️ {comp.warnings.join(' • ')}
+                                </div>
+                              )}
+                              {pt.oraclePitch && (
+                                <div className="text-[11px] text-zinc-300">
+                                  {pt.oraclePitch}
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2 pt-1">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onOpenAddMovieForChimera({
+                                    tmdbId: pt.tmdbId,
+                                    title: pt.title,
+                                    originalTitle: pt.originalTitle,
+                                    releaseYear: pt.releaseYear,
+                                  })
+                                }
+                                className="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-[11px] font-black uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer shadow"
+                              >
+                                <Sparkles className="w-3.5 h-3.5" />
+                                <span>Já Assisti — Concluir</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setPickerContract(contract)}
+                                className="px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/15 text-zinc-200 text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <Search className="w-3.5 h-3.5" />
+                                <span>Trocar Alvo</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={pinBusy}
+                                onClick={() => handleUnpinChimeraTarget(contract.id)}
+                                className="px-3 py-2 rounded-xl bg-zinc-900 hover:bg-rose-950/60 border border-white/10 hover:border-rose-400/45 text-zinc-300 hover:text-rose-200 text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                              >
+                                <Unlock className="w-3.5 h-3.5" />
+                                <span>{pinBusy ? 'Saindo...' : 'Destravar'}</span>
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
+
+                    {/* Cabeçalho + Barra de Inteligência do Oráculo */}
+                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+                      <div className="flex flex-col gap-0.5">
+                        <span className="text-xs font-black uppercase tracking-wider text-zinc-200 flex items-center gap-2">
+                          <Sparkles className="w-4 h-4 text-amber-400" />
+                          Oráculo de Pistas ({(r.tmdbSuggestions || []).length} filmes inéditos na faixa &amp; bloco)
+                        </span>
+                        <span className="text-[11px] text-zinc-400">
+                          Recalcule só os filmes pelo seu gosto/sinergia (seus pilares ativos não mudam) ou trave um filme para a Principal.
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {[
+                          { id: 'balanced', label: '✨ Equilibrado' },
+                          { id: 'taste', label: '🧠 Meu Gosto' },
+                          { id: 'synergy', label: '⚡ Combo/Álbum' },
+                          { id: 'hidden_gem', label: '💎 Joias' },
+                        ].map((m) => {
+                          const isBusyThis = oracleBusyByChimera[contract.id] === m.id;
+                          const anyBusy = Boolean(oracleBusyByChimera[contract.id]);
+                          const activeMode = (r.oracleMode || 'balanced') === m.id;
+                          return (
+                            <button
+                              key={m.id}
+                              type="button"
+                              disabled={anyBusy}
+                              onClick={() => handleRefreshChimeraSuggestions(contract.id, m.id)}
+                              className={`px-2.5 py-1.5 rounded-xl border text-[10.5px] font-black transition cursor-pointer inline-flex items-center gap-1 disabled:opacity-50 ${
+                                activeMode
+                                  ? 'bg-amber-400/20 border-amber-300/65 text-amber-100'
+                                  : 'bg-zinc-900/90 hover:bg-zinc-800 border-zinc-700/80 text-zinc-300'
+                              }`}
+                            >
+                              {isBusyThis && <RefreshCw className="w-3 h-3 animate-spin" />}
+                              <span>{m.label}</span>
+                            </button>
+                          );
+                        })}
+
+                        <button
+                          type="button"
+                          onClick={() => setPickerContract(contract)}
+                          className="px-3 py-1.5 rounded-xl border border-emerald-400/50 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200 text-[10.5px] font-black uppercase tracking-wider inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Search className="w-3.5 h-3.5" />
+                          <span>Travar Filme Próprio</span>
+                        </button>
+                      </div>
                     </div>
 
                     {Array.isArray(r.tmdbSuggestions) && r.tmdbSuggestions.length > 0 ? (
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
-                        {r.tmdbSuggestions.map((sug) => (
-                          <button
-                            key={sug.tmdbId}
-                            type="button"
-                            onClick={() =>
-                              onOpenAddMovieForChimera({
-                                tmdbId: sug.tmdbId,
-                                title: sug.title,
-                                originalTitle: sug.originalTitle,
-                                releaseYear: sug.releaseYear,
-                              })
-                            }
-                            className="group text-left rounded-2xl border border-zinc-800 hover:border-amber-400/60 bg-zinc-900/70 hover:bg-zinc-900 p-2.5 flex items-center gap-2.5 transition-all cursor-pointer"
-                          >
-                            <div className="w-11 h-16 rounded-lg overflow-hidden bg-zinc-800 shrink-0">
-                              {sug.posterUrl ? (
-                                <img
-                                  src={sug.posterUrl}
-                                  alt={sug.title}
-                                  className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                                />
-                              ) : (
-                                <div className="w-full h-full flex items-center justify-center text-zinc-500">
-                                  <Film className="w-4 h-4" />
+                        {r.tmdbSuggestions.map((sug) => {
+                          const isPinnedThis =
+                            r.pinnedTarget?.tmdbId != null &&
+                            Number(r.pinnedTarget.tmdbId) === Number(sug.tmdbId);
+                          const albumTooltip =
+                            Array.isArray(sug.albumNames) && sug.albumNames.length > 0
+                              ? `Álbuns: ${sug.albumNames.join(', ')}`
+                              : undefined;
+                          return (
+                            <div
+                              key={sug.tmdbId}
+                              title={sug.oraclePitch || sug.title}
+                              className={`group rounded-2xl border p-2.5 flex flex-col justify-between gap-2.5 transition-all ${
+                                isPinnedThis
+                                  ? 'border-emerald-400/70 bg-emerald-950/25 shadow-[0_0_20px_rgba(16,185,129,0.18)]'
+                                  : 'border-zinc-800 hover:border-amber-400/50 bg-zinc-900/75'
+                              }`}
+                            >
+                              <div className="flex items-start gap-2.5">
+                                <div className="w-12 h-[4.5rem] rounded-lg overflow-hidden bg-zinc-800 shrink-0 relative border border-white/10">
+                                  {sug.posterUrl ? (
+                                    <img
+                                      src={sug.posterUrl}
+                                      alt={sug.title}
+                                      className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                                    />
+                                  ) : (
+                                    <div className="w-full h-full flex items-center justify-center text-zinc-500">
+                                      <Film className="w-4 h-4" />
+                                    </div>
+                                  )}
+                                  {sug.albumCount > 0 && (
+                                    <span
+                                      title={albumTooltip}
+                                      className="absolute top-1 right-1 px-1 py-0.5 rounded-full bg-zinc-950/90 border border-amber-400/70 text-amber-200 text-[8.5px] font-black inline-flex items-center gap-0.5"
+                                    >
+                                      <Star className="w-2 h-2 fill-amber-300 text-amber-300" />
+                                      <span>{sug.albumCount}</span>
+                                    </span>
+                                  )}
+                                </div>
+
+                                <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+                                  <div className="text-xs font-bold text-zinc-100 line-clamp-2 leading-snug group-hover:text-amber-200">
+                                    {sug.title}
+                                  </div>
+                                  <div className="text-[10px] font-mono text-zinc-400">
+                                    {sug.releaseYear || '?'}
+                                    {sug.runtime ? ` • ${sug.runtime} min` : ''}
+                                  </div>
+                                  {sug.directors?.length > 0 && (
+                                    <div className="text-[9.5px] text-zinc-400 truncate">
+                                      Dir. {sug.directors[0]}
+                                    </div>
+                                  )}
+                                  {Array.isArray(sug.genres) && sug.genres.length > 0 && (
+                                    <div className="text-[9.5px] text-purple-300/90 truncate">
+                                      {sug.genres.slice(0, 2).join(', ')}
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+
+                              {/* Sinais de Sinergia & Bônus (sem notas e sem % DNA) */}
+                              {(sug.synergyBadges || []).some((b) => !b.startsWith('⭐')) && (
+                                <div className="flex flex-wrap gap-1">
+                                  {(sug.synergyBadges || [])
+                                    .filter((b) => !b.startsWith('⭐'))
+                                    .slice(0, 2)
+                                    .map((sb, i) => (
+                                      <span
+                                        key={`${sb}_${i}`}
+                                        className="px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 text-[9px] font-bold truncate max-w-full"
+                                      >
+                                        {sb}
+                                      </span>
+                                    ))}
                                 </div>
                               )}
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <div className="text-xs font-bold text-zinc-100 truncate group-hover:text-amber-300">
-                                {sug.title}
+
+                              {/* Botão Único: Travar / Destravar Alvo */}
+                              <div className="flex items-center pt-0.5">
+                                <button
+                                  type="button"
+                                  disabled={pinBusyChimeraId === contract.id}
+                                  onClick={() =>
+                                    isPinnedThis
+                                      ? handleUnpinChimeraTarget(contract.id)
+                                      : handlePinChimeraTarget(contract.id, {
+                                          tmdbId: sug.tmdbId,
+                                          title: sug.title,
+                                          originalTitle: sug.originalTitle,
+                                          releaseYear: sug.releaseYear,
+                                          posterUrl: sug.posterUrl,
+                                          backdropUrl: sug.backdropUrl || null,
+                                          runtime: sug.runtime || null,
+                                          countries: sug.countries || [],
+                                          genres: sug.genres || [],
+                                          directors: sug.directors || [],
+                                          source: 'suggestion',
+                                        })
+                                  }
+                                  className={`w-full px-2.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider inline-flex items-center justify-center gap-1 cursor-pointer transition disabled:opacity-50 ${
+                                    isPinnedThis
+                                      ? 'bg-emerald-400 text-slate-950'
+                                      : 'bg-zinc-800 hover:bg-emerald-500/20 border border-white/10 hover:border-emerald-400/50 text-zinc-200 hover:text-emerald-200'
+                                  }`}
+                                >
+                                  <Pin className="w-3 h-3" />
+                                  <span>{isPinnedThis ? 'Alvo Travado' : 'Travar Alvo'}</span>
+                                </button>
                               </div>
-                              <div className="text-[10px] font-mono text-zinc-400 mt-0.5">
-                                {sug.releaseYear || '?'} • {sug.voteCount?.toLocaleString('pt-BR') || 0} votos
-                              </div>
-                              {Array.isArray(sug.genres) && sug.genres.length > 0 && (
-                                <div className="text-[10px] text-purple-300/90 truncate mt-0.5">
-                                  {sug.genres.slice(0, 2).join(', ')}
-                                </div>
-                              )}
                             </div>
-                          </button>
-                        ))}
+                          );
+                        })}
                       </div>
                     ) : (
                       <div className="text-xs text-zinc-500 italic">
-                        Use a busca por suas tags pessoais ao catalogar um novo filme — qualquer obra compatível
-                        acenderá esta Quimera em dourado automaticamente!
+                        Clique em <strong>Travar Filme Próprio</strong> ou recalcule os filmes com o Oráculo acima — qualquer obra compatível acenderá esta Quimera automaticamente!
                       </div>
                     )}
                   </div>
@@ -3316,6 +3682,12 @@ export default function ChimeraPage({
       )}
 
       <TarotCardShowcaseModal rune={inspectedTarotRune} onClose={() => setInspectedTarotRune(null)} />
+
+      <ChimeraTargetPickerModal
+        contract={pickerContract}
+        onClose={() => setPickerContract(null)}
+        onPinTarget={handlePinChimeraTarget}
+      />
     </div>
   );
 }

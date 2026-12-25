@@ -106,6 +106,8 @@ export default function TopNavbar({
   chimeraReadyCount = 0,
   guildReadyCount = 0,
   futureCapsuleReadyCount = 0,
+  futureCapsuleAlertCount = 0,
+  physicalShelfPendingCount = 0,
   onLockApp = null
 }) {
   const [openDropdown, setOpenDropdown] = useState(null);
@@ -694,7 +696,8 @@ export default function TopNavbar({
             const pendingCoprodCount = Number(
               liveXpStatus?.sources?.countries?.pendingCoproductionsCount || 0
             );
-            const hasPrincipalAlerts = packCount > 0 || pendingCoprodCount > 0;
+            const physicalPendingCount = Number(physicalShelfPendingCount || 0);
+            const hasPrincipalAlerts = packCount > 0 || pendingCoprodCount > 0 || physicalPendingCount > 0;
             return (
               <button
                 type="button"
@@ -704,8 +707,8 @@ export default function TopNavbar({
                 }}
                 title={
                   hasPrincipalAlerts
-                    ? `Principal • ${packCount} pacotinho(s) & ${pendingCoprodCount} coprodução(ões)`
-                    : 'Principal: Saguão, Troféus, Álbum da Fama, Desafio 195 & Boulevard dos Estúdios'
+                    ? `Principal • ${packCount} pacotinho(s) • ${pendingCoprodCount} coprodução(ões) • ${physicalPendingCount} disco(s) p/ guardar`
+                    : 'Principal: Saguão, Troféus, Álbum da Fama, Desafio 195, Boulevard & Estante Física'
                 }
                 className={`inline-flex items-center px-3.5 py-1.5 text-[10.5px] uppercase font-black tracking-widest rounded-lg transition-all duration-300 cursor-pointer whitespace-nowrap shrink-0 ${
                   activeTab === 'home'
@@ -724,6 +727,11 @@ export default function TopNavbar({
                 {pendingCoprodCount > 0 && (
                   <span className="ml-1 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black animate-pulse shadow">
                     ⚠️ {pendingCoprodCount}
+                  </span>
+                )}
+                {physicalPendingCount > 0 && (
+                  <span className="ml-1 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-sky-400 text-slate-950 text-[9px] font-black animate-pulse shadow">
+                    💿 {physicalPendingCount}
                   </span>
                 )}
               </button>
@@ -800,14 +808,14 @@ export default function TopNavbar({
               setOpenDropdown(null);
             }}
             title={
-              futureCapsuleReadyCount > 0
-                ? `Passado & Futuro • ${futureCapsuleReadyCount} cápsula(s) pronta(s) para revelar!`
+              futureCapsuleReadyCount > 0 || futureCapsuleAlertCount > 0
+                ? `Passado & Futuro • ${futureCapsuleReadyCount} p/ revelar • ${futureCapsuleAlertCount} estreia(s) liberada(s)`
                 : 'Passado & Futuro: Máquina do Tempo, Retrospectiva Anual & Cápsula do Futuro'
             }
             className={`inline-flex items-center px-3.5 py-1.5 text-[10.5px] uppercase font-black tracking-widest rounded-lg transition-all duration-300 cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === 'retrospective'
                 ? 'bg-gradient-to-r from-amber-400 via-rose-500 to-purple-500 text-slate-950 shadow-md shadow-rose-500/25'
-                : futureCapsuleReadyCount > 0
+                : futureCapsuleReadyCount > 0 || futureCapsuleAlertCount > 0
                 ? 'text-fuchsia-200 bg-fuchsia-500/15 ring-1 ring-fuchsia-400/70 hover:bg-fuchsia-500/25 shadow-[0_0_16px_rgba(217,70,239,0.3)]'
                 : 'text-rose-300/90 hover:text-amber-200 hover:bg-rose-500/10'
             }`}
@@ -816,6 +824,11 @@ export default function TopNavbar({
             {futureCapsuleReadyCount > 0 && (
               <span className="ml-1.5 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-fuchsia-400 text-slate-950 text-[9px] font-black animate-pulse shadow">
                 🔮 {futureCapsuleReadyCount}
+              </span>
+            )}
+            {futureCapsuleAlertCount > 0 && (
+              <span className="ml-1 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-emerald-400 text-slate-950 text-[9px] font-black animate-pulse shadow">
+                🎟️ {futureCapsuleAlertCount}
               </span>
             )}
           </button>

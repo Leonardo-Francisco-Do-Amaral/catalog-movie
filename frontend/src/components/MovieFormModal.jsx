@@ -910,6 +910,13 @@ export default function MovieFormModal({
             new CustomEvent('cine-future-capsules-sync', { detail: resData.futureCapsuleMatched })
           );
         }
+        if (resData.physicalShelfMatched) {
+          window.dispatchEvent(
+            new CustomEvent('cine-physical-shelf-sync', {
+              detail: { matched: resData.physicalShelfMatched },
+            })
+          );
+        }
       }
 
       if (!ghostRun) {

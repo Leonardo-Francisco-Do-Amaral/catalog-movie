@@ -2215,4 +2215,35 @@ export const CAPSULE_VAULT_ERA_LABELS = {
   future: 'Horizonte do Futuro',
 };
 
+/**
+ * Ordena cápsulas cronologicamente pela data oficial de estreia (mais antiga -> mais distante),
+ * mantendo filmes só com ano ao final do respectivo ano e títulos sem data ao final da lista.
+ */
+export function compareCapsulesByReleaseAsc(a, b) {
+  const buildKey = (c) => {
+    const cleanDate = cleanCapsuleYmd(c?.releaseDate);
+    if (cleanDate) {
+      return { dateKey: cleanDate, precisionRank: 0 };
+    }
+    const yr =
+      c?.releaseYear != null && Number.isFinite(Number(c.releaseYear))
+        ? Number(c.releaseYear)
+        : null;
+    if (yr && yr > 0) {
+      return { dateKey: `${String(yr).padStart(4, '0')}-99-99`, precisionRank: 1 };
+    }
+    return { dateKey: '9999-99-99', precisionRank: 2 };
+  };
+
+  const ka = buildKey(a);
+  const kb = buildKey(b);
+  return (
+    ka.dateKey.localeCompare(kb.dateKey) ||
+    ka.precisionRank - kb.precisionRank ||
+    String(a?.title || '').localeCompare(String(b?.title || ''), 'pt-BR') ||
+    Number(a?.id || 0) - Number(b?.id || 0)
+  );
+}
+
+
 

@@ -9326,27 +9326,6 @@ export const WALK_OF_FAME_CURATED_MOVIES: Record<string, WalkCuratedMovieReq[]> 
     { "name": "Alice no País das Maravilhas (2010)", "patterns": ["alice no pais das maravilhas", "alice no país das maravilhas", "alice in wonderland"], "year": 2010, "exclude": ["1951", "atraves do espelho", "através do espelho"], "character": "Jaguadarte / Bandersnatch (voz)" }
   ],
 
-  "cf_jim_cummings": [
-    { "name": "O Rei Leão (1994)", "patterns": ["o rei leao", "o rei leão", "the lion king"], "year": 1994, "exclude": ["rei leao 2", "rei leão 2", "rei leao 3", "2019", "mufasa"], "character": "Ed / Scar (voz)" },
-    { "name": "A Princesa e o Sapo (2009)", "patterns": ["a princesa e o sapo", "the princess and the frog"], "year": 2009, "character": "Ray (voz)" },
-    { "name": "O Ursinho Pooh (2011)", "patterns": ["o ursinho pooh", "winnie the pooh"], "year": 2011, "character": "Ursinho Pooh / Tigrão (voz)" },
-    { "name": "Tigrão: O Filme (2000)", "patterns": ["tigrao: o filme", "tigrão: o filme", "the tigger movie"], "year": 2000, "character": "Tigrão / Ursinho Pooh (voz)" },
-    { "name": "Shrek (2001)", "patterns": ["shrek"], "year": 2001, "exclude": ["shrek 2", "shrek terceiro", "shrek para sempre", "the third", "forever after"], "character": "Capitão dos Guardas (voz)" },
-    { "name": "Hércules (1997)", "patterns": ["hercules", "hércules"], "year": 1997, "exclude": ["2014"], "character": "Nesso / Tebano (voz)" },
-    { "name": "Anastasia (1997)", "patterns": ["anastasia"], "year": 1997, "character": "Rasputin — Voz Cantada" },
-    { "name": "O Caminho para El Dorado (2000)", "patterns": ["o caminho para el dorado", "the road to el dorado"], "year": 2000, "character": "Hernán Cortés (voz)" },
-    { "name": "Pateta: O Filme (1995)", "patterns": ["pateta: o filme", "a goofy movie"], "year": 1995, "character": "Bafo / Pete (voz)" },
-    { "name": "Pocahontas (1995)", "patterns": ["pocahontas"], "year": 1995, "character": "Chefe Powhatan / Kekata — Canções" },
-    { "name": "O Corcunda de Notre Dame (1996)", "patterns": ["o corcunda de notre dame", "the hunchback of notre dame"], "year": 1996, "character": "Guardas e Ciganos (voz)" },
-    { "name": "Detona Ralph (2012)", "patterns": ["detona ralph", "wreck-it ralph"], "year": 2012, "character": "Vozes Adicionais" },
-    { "name": "Sinbad: A Lenda dos Sete Mares (2003)", "patterns": ["sinbad: a lenda dos sete mares", "legend of the seven seas"], "year": 2003, "character": "Luca (voz)" },
-    { "name": "Atlantis: O Reino Perdido (2001)", "patterns": ["atlantis: o reino perdido", "atlantis: the lost empire"], "year": 2001, "character": "Vozes Adicionais" },
-    { "name": "O Rei Leão II: O Reino de Simba (1998)", "patterns": ["o rei leao ii", "o rei leão ii", "simba's pride"], "year": 1998, "character": "Scar (voz)" },
-    { "name": "Aladdin - O Retorno de Jafar (1994)", "patterns": ["o retorno de jafar", "the return of jafar"], "year": 1994, "character": "Razoul (voz)" },
-    { "name": "Bee Movie: A História de uma Abelha (2007)", "patterns": ["bee movie"], "year": 2007, "character": "Narrador (voz)" },
-    { "name": "Tico e Teco: Defensores da Lei (2022)", "patterns": ["tico e teco: defensores da lei", "chip 'n dale: rescue rangers"], "year": 2022, "character": "Ursinho Pooh / Tigrão / Bafo / Darkwing Duck (voz)" }
-  ],
-
   "cf_kevin_conroy": [
     { "name": "Batman: Ataque ao Arkham (2014)", "patterns": ["ataque ao arkham", "assault on arkham"], "year": 2014, "character": "Batman / Bruce Wayne (voz)" },
     { "name": "Batman: A Máscara do Fantasma (1993)", "patterns": ["a mascara do fantasma", "a máscara do fantasma", "mask of the phantasm"], "year": 1993, "character": "Batman / Bruce Wayne (voz)" },

@@ -17,7 +17,6 @@ import {
   Lock,
   Crown,
   RotateCcw,
-  Zap,
   BookOpen,
   History,
 } from 'lucide-react';
@@ -678,6 +677,849 @@ function ConstellationPowerBanner({
           Inspecionar Constelação →
         </button>
       )}
+    </div>
+  );
+}
+
+function CelestialStarGlyph({ state = 'empty', size = 'md' }) {
+  const dim =
+    size === 'sm' ? 'w-3.5 h-3.5' : size === 'lg' ? 'w-7 h-7' : 'w-5 h-5';
+  const isLit = state === 'lit';
+  const isPreview = state === 'free_preview';
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={`${dim} shrink-0 ${
+        isLit
+          ? 'drop-shadow-[0_0_8px_rgba(250,204,21,0.8)]'
+          : isPreview
+            ? 'drop-shadow-[0_0_6px_rgba(56,189,248,0.65)]'
+            : ''
+      }`}
+    >
+      <polygon
+        points="12 2.4 14.95 8.38 21.55 9.34 16.77 14 17.9 20.57 12 17.46 6.1 20.57 7.23 14 2.45 9.34 9.05 8.38"
+        fill={
+          isLit
+            ? '#fde047'
+            : isPreview
+              ? 'rgba(56,189,248,0.28)'
+              : 'rgba(24,24,27,0.85)'
+        }
+        stroke={isLit ? '#f59e0b' : isPreview ? '#67e8f9' : '#52525b'}
+        strokeWidth={isLit ? 1.5 : 1.7}
+        strokeLinejoin="round"
+        strokeDasharray={isPreview ? '3 2' : undefined}
+      />
+    </svg>
+  );
+}
+
+function GalaxyDrawCockpit({
+  activeGalaxyNumber,
+  progression,
+  astralWallet,
+  universeOptionsCount,
+  busyAction,
+  onGenerate,
+  onUseFreeStar,
+  onSelectNextGalaxy,
+  onOpenNextGalaxy,
+}) {
+  const freeStarsRemaining = Math.max(0, Number(astralWallet?.freeStarsRemaining ?? 0));
+  const maxFreeStarsBank = Math.max(1, Number(astralWallet?.maxFreeStarsBank ?? 4));
+  const isGalaxyFull = Boolean(progression?.isGalaxyFull);
+  const canStepUnlock = Boolean(progression?.canGenerateNext);
+  const hasFreeStar = freeStarsRemaining >= 1;
+  const canDrawNormal = !isGalaxyFull && canStepUnlock && universeOptionsCount > 0 && !busyAction;
+  const canUseFreeStar = !isGalaxyFull && !canStepUnlock && hasFreeStar && !busyAction;
+
+  const constellationsCount = Number(progression?.constellationsCount || 0);
+  const maxConstellations = Number(progression?.maxConstellations || 10);
+  const nextSlotNum = Math.min(maxConstellations, constellationsCount + 1);
+  const reqCum = Number(progression?.requiredCumulativeForNext || 0);
+  const litMovies = Number(progression?.litPendingMovies || 0);
+  const bonusStars = Number(progression?.bonusUnlockStars || 0);
+  const effectiveStars = Number(progression?.effectiveUnlockStars ?? litMovies);
+  const remStars = Number(progression?.moviesRemainingForNext || 0);
+  const stepTotal = Number(progression?.stepStarsTotal ?? progression?.incrementForNext ?? 0);
+  const stepCollected = Number(progression?.stepStarsCollected ?? 0);
+
+  let overallStatusPill = {
+    label: 'Liberada para Gerar!',
+    cls: 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200 shadow-[0_0_16px_rgba(16,185,129,0.22)]',
+    showBadgeOne: true,
+  };
+  let buttonLabel = `✨ Gerar Constelação (#${nextSlotNum}/${maxConstellations})`;
+
+  if (busyAction === 'generate') {
+    buttonLabel = 'Explodindo no Céu...';
+  } else if (isGalaxyFull) {
+    overallStatusPill = {
+      label: `✦ Céu Completo (${maxConstellations}/${maxConstellations})`,
+      cls: 'bg-cyan-500/20 border-cyan-400/50 text-cyan-200',
+      showBadgeOne: false,
+    };
+    buttonLabel = `✦ Galáxia Completa (${maxConstellations}/${maxConstellations})`;
+  } else if (!canStepUnlock) {
+    overallStatusPill = {
+      label:
+        remStars === 1
+          ? '🔒 Falta coletar 1 estrela'
+          : `🔒 Faltam coletar ${remStars} estrelas`,
+      cls: 'bg-amber-500/15 border-amber-400/50 text-amber-200',
+      showBadgeOne: false,
+    };
+    buttonLabel =
+      remStars === 1 ? '🔒 Colete +1 ★ na Galáxia' : `🔒 Colete +${remStars} ★ na Galáxia`;
+  }
+
+  return (
+    <div id="observatory-draw-hub" className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+      {/* Central por Estrelas Coletáveis (zero Carta Astral, zero barra) */}
+      <div className="lg:col-span-8 relative overflow-hidden rounded-2xl border border-cyan-500/35 bg-gradient-to-br from-[#040d21]/95 via-zinc-950/95 to-indigo-950/65 p-4 sm:p-5 flex flex-col justify-between gap-4 shadow-[0_0_28px_rgba(34,211,238,0.1)]">
+        <div className="flex flex-wrap items-start justify-between gap-2.5">
+          <div className="flex items-start gap-3 min-w-0">
+            <span className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-400/45 flex items-center justify-center shrink-0 shadow-inner">
+              <CelestialStarGlyph state={canStepUnlock || isGalaxyFull ? 'lit' : 'free_preview'} size="md" />
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider text-white">
+                  {isGalaxyFull
+                    ? `Galáxia ${activeGalaxyNumber} • ${maxConstellations}/${maxConstellations} Constelações`
+                    : `Estrelas p/ Liberar Constelação #${nextSlotNum}/${maxConstellations}`}
+                </h3>
+                {!isGalaxyFull && progression?.nextPendingRange && (
+                  <span className="px-2 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-400/40 text-indigo-200 text-[10px] font-black">
+                    {progression.nextPendingRange.min}–{progression.nextPendingRange.max} filmes
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] text-zinc-400 mt-0.5 leading-snug">
+                {isGalaxyFull
+                  ? `Todas as ${maxConstellations} constelações desta Galáxia estão no céu. Complete os selos do Portal ao lado!`
+                  : 'Quanto mais constelações você tem no céu, mais estrelas precisa coletar — colha filmes da Galáxia ou use sua 🌟 Estrela Gratuita (dias 1 e 15).'}
+              </p>
+            </div>
+          </div>
+
+          <span
+            className={`px-2.5 py-1 rounded-full border text-[10.5px] font-black shrink-0 inline-flex items-center gap-1.5 ${overallStatusPill.cls}`}
+          >
+            {overallStatusPill.showBadgeOne && (
+              <span className="w-4 h-4 rounded-full bg-amber-300 text-slate-950 text-[10px] font-black flex items-center justify-center">
+                1
+              </span>
+            )}
+            <span>{overallStatusPill.label}</span>
+          </span>
+        </div>
+
+        {/* Coletor Visual de Estrelas */}
+        {isGalaxyFull ? (
+          <div className="rounded-2xl border border-cyan-400/35 bg-cyan-950/20 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-cyan-100">
+              ✦ Céu completo! Ilumine {progression.portalTargetIlluminated || 5}/10 constelações em 100% ou{' '}
+              {progression.portalMoviesPctTarget || 50}% dos filmes para abrir o Portal.
+            </span>
+            <span className="font-mono font-black text-amber-300">
+              {progression.illuminatedCount}/{maxConstellations} ✦ ({progression.galaxyMoviesPct}%)
+            </span>
+          </div>
+        ) : (
+          <div
+            className={`rounded-2xl border p-3.5 flex flex-col gap-3 transition ${
+              canStepUnlock
+                ? 'border-emerald-400/60 bg-gradient-to-r from-emerald-950/35 via-zinc-900/80 to-cyan-950/30 shadow-[0_0_24px_rgba(16,185,129,0.12)]'
+                : 'border-amber-400/40 bg-zinc-900/75'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-black uppercase tracking-wider text-zinc-100 flex items-center gap-1.5">
+                {canStepUnlock ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0" />
+                ) : (
+                  <Lock className="w-4 h-4 text-amber-300 shrink-0" />
+                )}
+                <span>
+                  {canStepUnlock
+                    ? `Estrelas da Constelação #${nextSlotNum} Completas!`
+                    : `Colete ${stepTotal} Estrela(s) para Liberar #${nextSlotNum}`}
+                </span>
+              </span>
+              <span className="text-[11px] font-mono font-black text-amber-200">
+                Total na Galáxia: ★ {effectiveStars}/{reqCum}
+                {bonusStars > 0 ? ` (${litMovies}🎬 + ${bonusStars}🌟)` : ''}
+              </span>
+            </div>
+
+            {stepTotal === 0 ? (
+              <div className="rounded-xl border border-emerald-400/50 bg-emerald-500/10 px-3.5 py-2.5 flex items-center gap-2.5">
+                <CelestialStarGlyph state="lit" size="md" />
+                <span className="text-xs font-black text-emerald-200">
+                  A 1ª constelação de toda Galáxia já nasce liberada gratuitamente!
+                </span>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                {Array.from({ length: stepTotal }, (_, idx) => {
+                  const isLit = idx < stepCollected;
+                  const isNextFillable = !isLit && idx === stepCollected && canUseFreeStar;
+                  if (isNextFillable) {
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={onUseFreeStar}
+                        title={`Clique para inserir 1 🌟 Estrela Gratuita aqui (${freeStarsRemaining} disponível(is))`}
+                        className="group min-w-[74px] flex-1 max-w-[120px] rounded-xl border border-dashed border-cyan-300/80 bg-gradient-to-b from-cyan-950/60 to-indigo-950/50 px-2.5 py-2 flex flex-col items-center gap-1 cursor-pointer hover:scale-[1.03] hover:border-amber-300 transition shadow-[0_0_14px_rgba(34,211,238,0.18)]"
+                      >
+                        <CelestialStarGlyph state="free_preview" size="lg" />
+                        <span className="text-[9.5px] font-black text-cyan-200 group-hover:text-amber-200 whitespace-nowrap">
+                          +1 🌟 Gratuita
+                        </span>
+                      </button>
+                    );
+                  }
+                  return (
+                    <div
+                      key={idx}
+                      title={
+                        isLit
+                          ? `Estrela ${idx + 1}/${stepTotal} coletada!`
+                          : 'Assista 1 filme das constelações da Galáxia ou use 1 🌟 Estrela Gratuita'
+                      }
+                      className={`min-w-[64px] flex-1 max-w-[120px] rounded-xl border px-2.5 py-2 flex flex-col items-center gap-1 transition ${
+                        isLit
+                          ? 'border-amber-300/75 bg-gradient-to-b from-amber-500/20 to-amber-950/35 shadow-[0_0_14px_rgba(251,191,36,0.2)]'
+                          : 'border-zinc-800 bg-zinc-950/80 opacity-85'
+                      }`}
+                    >
+                      <CelestialStarGlyph state={isLit ? 'lit' : 'empty'} size="lg" />
+                      <span
+                        className={`text-[9.5px] font-black whitespace-nowrap ${
+                          isLit ? 'text-amber-200' : 'text-zinc-500'
+                        }`}
+                      >
+                        {isLit ? 'Coletada' : `Falta #${idx + 1}`}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Área de Ação: Estrela Gratuita (dias 1 e 15) + Botão Gerar Constelação com Notificação 1 */}
+        <div className="flex flex-col gap-2.5 pt-1 border-t border-zinc-800/80">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div
+              title={`Você recebe +1 🌟 Estrela Gratuita nos dias 1 e 15 de cada mês (máx. ${maxFreeStarsBank}). Próxima: ${astralWallet?.nextResetLabel}`}
+              className={`flex-1 rounded-xl border px-3 py-2 flex flex-wrap items-center justify-between gap-2 ${
+                canUseFreeStar
+                  ? 'border-amber-400/50 bg-gradient-to-r from-amber-950/30 to-cyan-950/25'
+                  : 'border-zinc-800 bg-zinc-900/65'
+              }`}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-base shrink-0">🌟</span>
+                <div className="min-w-0">
+                  <div className="text-[11px] font-black text-amber-200 flex items-center gap-1.5 flex-wrap">
+                    <span>Estrela Gratuita (Dias 1 e 15)</span>
+                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-100 text-[10px] font-mono">
+                      {freeStarsRemaining}/{maxFreeStarsBank}
+                    </span>
+                  </div>
+                  <div className="text-[10px] text-zinc-400 truncate">
+                    Próxima gratuita: {astralWallet?.nextResetLabel || 'Dia 1 ou 15'}
+                  </div>
+                </div>
+              </div>
+
+              {canUseFreeStar && (
+                <button
+                  type="button"
+                  onClick={onUseFreeStar}
+                  className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-amber-400 to-yellow-300 hover:brightness-110 text-slate-950 font-black text-[10.5px] uppercase tracking-wider cursor-pointer shadow-md shadow-amber-500/20 shrink-0 transition"
+                >
+                  {busyAction === 'use_free_star' ? 'Coletando...' : '🌟 Coletar +1 Estrela'}
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              disabled={!canDrawNormal}
+              onClick={onGenerate}
+              className={`relative w-full sm:w-auto sm:min-w-[245px] py-3 px-5 rounded-xl font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition shrink-0 ${
+                canDrawNormal
+                  ? 'bg-gradient-to-r from-cyan-400 via-sky-400 to-emerald-400 hover:brightness-110 text-slate-950 cursor-pointer shadow-lg shadow-cyan-500/25'
+                  : 'bg-zinc-900 border border-zinc-800 text-zinc-400 opacity-65 cursor-not-allowed'
+              }`}
+            >
+              {canStepUnlock && !isGalaxyFull && (
+                <span className="absolute -top-2 -right-2 min-w-[22px] h-[22px] px-1 rounded-full bg-amber-300 border-2 border-zinc-950 text-slate-950 text-[11px] font-black flex items-center justify-center shadow-lg animate-bounce">
+                  1
+                </span>
+              )}
+              <Sparkles className="w-4 h-4 shrink-0" />
+              <span>{buttonLabel}</span>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+            <span className="text-zinc-500 font-black uppercase tracking-wider mr-0.5">
+              Ajustes pós-geração:
+            </span>
+            <span
+              title={`Usada dentro de constelações já abertas (0 estrelas colhidas) para re-sortear forma e universo. Recarrega +1 todo dia 1º (${astralWallet?.prismNextResetLabel}).`}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border font-bold ${
+                Number(astralWallet?.constellationPrismsRemaining ?? 0) > 0
+                  ? 'bg-fuchsia-500/15 border-fuchsia-400/45 text-fuchsia-200'
+                  : 'bg-zinc-900 border-zinc-800 text-zinc-400'
+              }`}
+            >
+              <span>🧭 Prisma:</span>
+              <span className="font-mono font-black">
+                {astralWallet?.constellationPrismsRemaining ?? 0}/{astralWallet?.maxPrismsBank ?? 2}
+              </span>
+              <span className="opacity-70">(dia 1º)</span>
+            </span>
+
+            <span
+              title={`Usada para trocar 1 estrela pendente por outro nó disponível do mesmo universo. Recarrega +1 nos dias 1 e 15 (${astralWallet?.nextResetLabel}).`}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border font-bold ${
+                Number(astralWallet?.starSwapTokensRemaining ?? 0) > 0
+                  ? 'bg-violet-500/15 border-violet-400/45 text-violet-200'
+                  : 'bg-zinc-900 border-zinc-800 text-zinc-400'
+              }`}
+            >
+              <span>✨ Centelha:</span>
+              <span className="font-mono font-black">
+                {astralWallet?.starSwapTokensRemaining ?? 0}/{astralWallet?.maxStarSwapsBank ?? 4}
+              </span>
+              <span className="opacity-70">(dias 1/15)</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Portal Intergaláctico com Notificação 1 quando pronto */}
+      <div
+        className={`relative lg:col-span-4 rounded-2xl border p-4 flex flex-col justify-between gap-3 transition ${
+          progression.canOpenNextGalaxy
+            ? 'border-amber-400/75 bg-gradient-to-br from-amber-950/45 via-zinc-950 to-emerald-950/40 shadow-[0_0_25px_rgba(251,191,36,0.2)]'
+            : 'border-zinc-800/90 bg-zinc-950/80'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-black uppercase tracking-wider text-amber-300">
+            🌌 Portal da Galáxia {activeGalaxyNumber + 1}
+          </span>
+          {progression.nextGalaxyExists ? (
+            <button
+              type="button"
+              onClick={onSelectNextGalaxy}
+              className="px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/50 text-cyan-200 text-[10px] font-black cursor-pointer"
+            >
+              Ir p/ G{activeGalaxyNumber + 1} ›
+            </button>
+          ) : progression.canOpenNextGalaxy ? (
+            <button
+              type="button"
+              disabled={Boolean(busyAction)}
+              onClick={onOpenNextGalaxy}
+              className="relative px-3 py-1 rounded-lg bg-gradient-to-r from-amber-400 to-yellow-300 hover:brightness-110 text-zinc-950 text-[10.5px] font-black cursor-pointer shadow-lg shadow-amber-500/30"
+            >
+              <span className="absolute -top-2 -right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 border border-zinc-950 text-white text-[9.5px] font-black flex items-center justify-center animate-bounce">
+                1
+              </span>
+              🚀 Abrir Galáxia {activeGalaxyNumber + 1}
+            </button>
+          ) : (
+            <span className="text-[10px] font-bold text-zinc-500">🔒 Portal Selado</span>
+          )}
+        </div>
+
+        <p className="text-[11px] text-zinc-400 leading-snug">
+          Complete as 10 constelações no céu e ilumine {progression.portalTargetIlluminated || 5}/10 em 100% ou{' '}
+          {progression.portalMoviesPctTarget || 50}% dos filmes para expandir o mapa.
+        </p>
+
+        <div className="grid grid-cols-2 gap-2 text-[10.5px]">
+          <div
+            className={`rounded-xl border px-2.5 py-2 flex flex-col gap-0.5 ${
+              progression.isGalaxyFull
+                ? 'border-emerald-400/50 bg-emerald-500/10 text-emerald-200'
+                : 'border-zinc-800 bg-zinc-900/70 text-zinc-300'
+            }`}
+          >
+            <span className="text-[9.5px] font-black uppercase opacity-75">1. Constelações</span>
+            <span className="font-mono font-black text-xs">
+              {constellationsCount}/{maxConstellations} {progression.isGalaxyFull ? '✓' : ''}
+            </span>
+          </div>
+          <div
+            className={`rounded-xl border px-2.5 py-2 flex flex-col gap-0.5 ${
+              progression.portalReadyByConstellations || progression.portalReadyByMovies
+                ? 'border-amber-400/55 bg-amber-500/15 text-amber-200'
+                : 'border-zinc-800 bg-zinc-900/70 text-zinc-300'
+            }`}
+          >
+            <span className="text-[9.5px] font-black uppercase opacity-75">
+              2. 100% ou {progression.portalMoviesPctTarget || 50}%
+            </span>
+            <span className="font-mono font-black text-xs">
+              {progression.illuminatedCount}/{progression.portalTargetIlluminated || 5} ✦ • {progression.galaxyMoviesPct}%
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function GalaxyConstellationSlotCard({
+  step,
+  constellations,
+  constellationsCount,
+  litPendingMovies,
+  selectedConstellationId,
+  onFocusConstellation,
+  onScrollToDrawHub,
+}) {
+  if (step.isCreated) {
+    const matched =
+      constellations.find((c) => Number(c.id) === Number(step.constellationId)) ||
+      constellations[step.slotNumber - 1] ||
+      null;
+    const isLit = Boolean(step.isIlluminated || matched?.status === 'illuminated');
+    const active = matched && Number(selectedConstellationId) === Number(matched.id);
+    const litCount = Number(matched?.litStarsCount ?? step.litStarsCount ?? 0);
+    const totalCount = Math.max(1, Number(matched?.movieStarsCount ?? step.movieStarsCount ?? 1));
+    const readyCount = Number(matched?.readyStarsCount ?? step.readyStarsCount ?? 0);
+    const pct = Number(
+      matched?.progressPct ?? step.constellationProgressPct ?? Math.round((litCount / totalCount) * 100)
+    );
+    const conName = matched?.name || step.constellationName || `Slot #${step.slotNumber}`;
+    const conSymbol = matched?.symbol || step.constellationSymbol || '✨';
+    const universeTitle = matched?.universeTitle || step.universeTitle || 'Universo';
+
+    return (
+      <button
+        type="button"
+        onClick={() => matched && onFocusConstellation?.(matched)}
+        title={`${conSymbol} ${conName} (${universeTitle}) • ${litCount}/${totalCount} estrelas iluminadas`}
+        className={`rounded-2xl border p-2.5 text-left flex flex-col justify-between gap-1.5 cursor-pointer transition ${
+          active
+            ? isLit
+              ? 'border-amber-300 bg-amber-500/20 shadow-[0_0_18px_rgba(251,191,36,0.22)]'
+              : 'border-cyan-300 bg-cyan-500/20 shadow-[0_0_18px_rgba(34,211,238,0.2)]'
+            : isLit
+              ? 'border-amber-400/50 bg-amber-950/20 hover:border-amber-300'
+              : readyCount > 0
+                ? 'border-emerald-400/60 bg-emerald-950/20 hover:border-emerald-300'
+                : 'border-zinc-800 bg-zinc-900/75 hover:border-cyan-400/50'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-1">
+          <span className="text-[10px] font-mono font-black text-zinc-400">#{step.slotNumber}</span>
+          {isLit ? (
+            <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-zinc-950 text-[9px] font-black">
+              ✦ 100%
+            </span>
+          ) : readyCount > 0 ? (
+            <span className="px-1.5 py-0.5 rounded-full bg-emerald-400/25 border border-emerald-300/60 text-emerald-200 text-[9px] font-black animate-pulse">
+              ✨ {readyCount} pronta!
+            </span>
+          ) : (
+            <span className="text-[10px] font-mono font-bold text-cyan-300">
+              {litCount}/{totalCount}★
+            </span>
+          )}
+        </div>
+
+        <div className="min-w-0">
+          <div className="text-xs font-black text-white truncate">
+            {conSymbol} {conName}
+          </div>
+          <div className="text-[10px] text-zinc-400 truncate">{universeTitle}</div>
+        </div>
+
+        <div className="h-1.5 rounded-full bg-zinc-950 border border-zinc-800/90 overflow-hidden">
+          <div
+            style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
+            className={`h-full rounded-full transition-all duration-500 ${
+              isLit
+                ? 'bg-gradient-to-r from-amber-400 to-yellow-200'
+                : readyCount > 0
+                  ? 'bg-gradient-to-r from-emerald-400 to-cyan-300'
+                  : 'bg-gradient-to-r from-cyan-400 to-indigo-400'
+            }`}
+          />
+        </div>
+      </button>
+    );
+  }
+
+  if (step.isUnlockedNow) {
+    return (
+      <button
+        type="button"
+        onClick={onScrollToDrawHub}
+        title={`Slot #${step.slotNumber} liberado (${step.minMovies}–${step.maxMovies} filmes)! Clique para gerar acima.`}
+        className="relative rounded-2xl border border-emerald-400/75 bg-gradient-to-br from-emerald-950/45 via-zinc-900/90 to-cyan-950/40 p-2.5 text-left flex flex-col justify-between gap-1.5 cursor-pointer shadow-[0_0_20px_rgba(16,185,129,0.2)] hover:brightness-110 transition"
+      >
+        <span className="absolute -top-2 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-amber-300 border-2 border-zinc-950 text-slate-950 text-[10px] font-black flex items-center justify-center shadow animate-bounce">
+          1
+        </span>
+        <div className="flex items-center justify-between gap-1">
+          <span className="text-[10px] font-mono font-black text-emerald-300">#{step.slotNumber}</span>
+          <span className="px-1.5 py-0.5 rounded-full bg-emerald-400 text-zinc-950 text-[9px] font-black">
+            🔓 Liberada!
+          </span>
+        </div>
+
+        <div className="min-w-0">
+          <div className="text-xs font-black text-emerald-100 truncate">Pronta p/ Gerar</div>
+          <div className="text-[10px] text-emerald-200/80 truncate">
+            {step.minMovies}–{step.maxMovies} filmes
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-1 pt-0.5">
+          <div className="flex items-center gap-0.5">
+            {Number(step.stepStarsTotal || step.incrementRequired || 0) === 0 ? (
+              <CelestialStarGlyph state="lit" size="sm" />
+            ) : (
+              Array.from({ length: Number(step.stepStarsTotal || step.incrementRequired) }, (_, sIdx) => (
+                <CelestialStarGlyph key={sIdx} state="lit" size="sm" />
+              ))
+            )}
+          </div>
+          <span className="text-[9.5px] font-black text-emerald-300">Gerar →</span>
+        </div>
+      </button>
+    );
+  }
+
+  // Constelação bloqueada: exibe Estrelas Coletáveis individuais em vez de barra
+  const cumReq = Math.max(0, Number(step.cumulativeRequired || 0));
+  const remaining = Math.max(0, Number(step.remainingMovies ?? Math.max(0, cumReq - litPendingMovies)));
+  const totalStepStars = Math.max(0, Number(step.stepStarsTotal ?? step.incrementRequired ?? 0));
+  const collectedStepStars = Math.max(0, Math.min(totalStepStars, Number(step.stepStarsCollected ?? 0)));
+  const waitingPrevSlot = remaining === 0;
+  const isNextLocked = Boolean(step.isCurrentTarget) && !waitingPrevSlot;
+
+  return (
+    <div
+      title={
+        waitingPrevSlot
+          ? `Constelação #${step.slotNumber} (${step.minMovies}–${step.maxMovies} filmes): estrelas completas! Gere a #${constellationsCount + 1} antes.`
+          : `Constelação #${step.slotNumber} (${step.minMovies}–${step.maxMovies} filmes): ${litPendingMovies} de ${cumReq} estrelas na Galáxia. Falta(m) ${remaining} estrela(s) para liberar!`
+      }
+      className={`rounded-2xl border p-2.5 flex flex-col justify-between gap-1.5 transition ${
+        waitingPrevSlot
+          ? 'border-indigo-400/50 bg-indigo-950/20'
+          : isNextLocked
+            ? 'border-amber-400/55 bg-gradient-to-br from-amber-950/25 via-zinc-900/90 to-zinc-950 shadow-[0_0_16px_rgba(251,191,36,0.1)]'
+            : 'border-zinc-800/90 bg-zinc-950/75 opacity-90'
+      }`}
+    >
+      <div className="flex items-center justify-between gap-1">
+        <span className="text-[10px] font-mono font-black text-zinc-400">#{step.slotNumber}</span>
+        {waitingPrevSlot ? (
+          <span className="px-1.5 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-400/45 text-indigo-200 text-[9px] font-black">
+            ⏳ Após #{constellationsCount + 1}
+          </span>
+        ) : isNextLocked ? (
+          <span className="px-1.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/55 text-amber-200 text-[9px] font-black">
+            🎯 {remaining === 1 ? 'Falta 1★' : `Faltam ${remaining}★`}
+          </span>
+        ) : (
+          <span className="px-1.5 py-0.5 rounded-full bg-zinc-900 border border-zinc-700/80 text-zinc-300 text-[9px] font-black inline-flex items-center gap-1">
+            <Lock className="w-2.5 h-2.5 text-zinc-400" />
+            {remaining === 1 ? '1★' : `${remaining}★`}
+          </span>
+        )}
+      </div>
+
+      <div className="min-w-0">
+        <div
+          className={`text-[11.5px] font-black truncate ${
+            isNextLocked ? 'text-amber-100' : waitingPrevSlot ? 'text-indigo-200' : 'text-zinc-300'
+          }`}
+        >
+          {waitingPrevSlot
+            ? 'Estrelas OK'
+            : isNextLocked
+              ? 'Próxima a Liberar'
+              : 'Constelação Bloqueada'}
+        </div>
+        <div className="text-[9.5px] text-zinc-400 truncate">
+          {step.minMovies}–{step.maxMovies} filmes • {totalStepStars}★ neste degrau
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-1">
+        <div className="flex flex-wrap items-center gap-0.5">
+          {Array.from({ length: totalStepStars }, (_, sIdx) => (
+            <CelestialStarGlyph
+              key={sIdx}
+              state={waitingPrevSlot || sIdx < collectedStepStars ? 'lit' : 'empty'}
+              size="sm"
+            />
+          ))}
+        </div>
+        <div className="flex items-center justify-between text-[9.5px] font-mono font-bold">
+          <span className={isNextLocked ? 'text-amber-200' : 'text-zinc-400'}>
+            ★ {litPendingMovies}/{cumReq}
+          </span>
+          <span className={isNextLocked ? 'text-amber-300' : 'text-zinc-500'}>
+            {collectedStepStars}/{totalStepStars}★
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function LockedWorldTelemetry({ world, highestGalaxyNumber }) {
+  const up = world?.unlockProgress || {};
+  const isFrontier = Boolean(up.isFrontierNext ?? world?.isFrontierNext);
+  const prereqNum = Number(up.prerequisiteGalaxyNumber || Math.max(1, (world?.galaxyNumber || 2) - 1));
+  const cCur = Number(up.constellationsCurrent || 0);
+  const cTarget = Number(up.constellationsTarget || 10);
+  const cMiss = Number(up.constellationsMissing ?? Math.max(0, cTarget - cCur));
+  const cPct = Number(up.constellationsPct || 0);
+  const iCur = Number(up.illuminatedCurrent || 0);
+  const iTarget = Number(up.illuminatedTarget || 5);
+  const iMiss = Number(up.illuminatedMissing ?? Math.max(0, iTarget - iCur));
+  const iPct = Number(up.illuminatedPct || 0);
+  const mCur = Number(up.moviesPctCurrent || 0);
+  const mTarget = Number(up.moviesPctTarget || 50);
+  const mRelPct = Number(up.moviesRelPct || 0);
+  const mMiss = Math.max(0, mTarget - mCur);
+  const overallPct = Number(up.overallPct || 0);
+  const hopsAway = Math.max(1, Number(world?.galaxyNumber || 2) - Number(highestGalaxyNumber || 1));
+
+  return (
+    <div className="flex flex-col gap-3.5">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+        {isFrontier ? (
+          <>
+            {/* Requisito 1: Constelações no Mundo Anterior */}
+            <div className="rounded-2xl border border-cyan-500/35 bg-zinc-900/70 p-4 flex flex-col justify-between gap-2.5">
+              <div className="flex items-center justify-between text-xs gap-2">
+                <span className="font-black text-cyan-200">
+                  1. Constelações na G{prereqNum}
+                </span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-black ${
+                    cMiss === 0
+                      ? 'bg-emerald-400/20 border border-emerald-400/50 text-emerald-200'
+                      : 'bg-zinc-950 border border-zinc-700 text-cyan-200'
+                  }`}
+                >
+                  {cCur}/{cTarget} {cMiss === 0 ? '✓' : `(${cPct}%)`}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-10 gap-1">
+                {Array.from({ length: cTarget }, (_, idx) => {
+                  const filled = idx < cCur;
+                  return (
+                    <div
+                      key={idx}
+                      className={`h-3.5 rounded border transition ${
+                        filled
+                          ? 'bg-cyan-400/80 border-cyan-200 shadow-[0_0_8px_rgba(34,211,238,0.4)]'
+                          : 'bg-zinc-950 border-zinc-800'
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+
+              <div className="text-[10.5px] font-bold">
+                {cMiss === 0 ? (
+                  <span className="text-emerald-300">✓ Todas as 10 constelações sorteadas!</span>
+                ) : (
+                  <span className="text-amber-200">
+                    🔒 Falta criar +{cMiss} constelação(ões) na Galáxia {prereqNum}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Requisito 2: Maestria (100% ou % Filmes) */}
+            <div className="rounded-2xl border border-amber-500/35 bg-zinc-900/70 p-4 flex flex-col justify-between gap-2.5">
+              <div className="flex items-center justify-between text-xs gap-2">
+                <span className="font-black text-amber-200">
+                  2. Maestria na G{prereqNum} (1 deles)
+                </span>
+                <span className="font-mono font-black text-amber-300 text-[10.5px]">
+                  {Math.max(iPct, mRelPct)}%
+                </span>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <div>
+                  <div className="flex items-center justify-between text-[10px] font-bold mb-1">
+                    <span className="text-zinc-300">Constelações 100%</span>
+                    <span className="font-mono text-amber-300">
+                      {iCur}/{iTarget} ✦
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-zinc-950 border border-zinc-800 overflow-hidden">
+                    <div
+                      style={{ width: `${iPct}%` }}
+                      className="h-full rounded-full bg-gradient-to-r from-amber-400 to-yellow-300 transition-all duration-500"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between text-[10px] font-bold mb-1">
+                    <span className="text-zinc-300">Filmes da Galáxia</span>
+                    <span className="font-mono text-cyan-300">
+                      {mCur}%/{mTarget}%
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-zinc-950 border border-zinc-800 overflow-hidden">
+                    <div
+                      style={{ width: `${mRelPct}%` }}
+                      className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-indigo-400 transition-all duration-500"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="text-[10.5px] font-bold text-zinc-300">
+                {iMiss === 0 || mMiss === 0 ? (
+                  <span className="text-emerald-300">✓ Requisito de maestria cumprido!</span>
+                ) : (
+                  <span className="text-amber-200">
+                    🔒 Faltam +{iMiss} ✦ 100% ou +{mMiss}% filmes
+                  </span>
+                )}
+              </div>
+            </div>
+          </>
+        ) : (
+          <>
+            {/* Cadeia Cósmica de Desbloqueio */}
+            <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-4 flex flex-col justify-between gap-2.5">
+              <div className="flex items-center justify-between text-xs gap-2">
+                <span className="font-black text-indigo-200">⛓️ Rota até este Nível</span>
+                <span className="px-2 py-0.5 rounded-full bg-zinc-950 border border-zinc-700 text-[10px] font-mono font-black text-amber-200">
+                  Faltam {hopsAway} portais
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {Array.from({ length: world.galaxyNumber }, (_, idx) => {
+                  const g = idx + 1;
+                  const isOpen = g <= highestGalaxyNumber;
+                  const isNext = g === highestGalaxyNumber + 1;
+                  const isTarget = g === world.galaxyNumber;
+                  return (
+                    <React.Fragment key={g}>
+                      <span
+                        className={`px-2 py-1 rounded-lg border text-[10px] font-black font-mono ${
+                          isOpen
+                            ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200'
+                            : isNext
+                              ? 'border-amber-400/60 bg-amber-500/15 text-amber-200'
+                              : isTarget
+                                ? 'border-indigo-400/65 bg-indigo-500/20 text-white'
+                                : 'border-zinc-800 bg-zinc-950 text-zinc-400'
+                        }`}
+                      >
+                        {isOpen ? '✓' : '🔒'} G{g}
+                      </span>
+                      {g < world.galaxyNumber && (
+                        <span className="text-zinc-600 text-[10px] font-black">→</span>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </div>
+
+              <div className="text-[10.5px] text-zinc-400 font-semibold">
+                Abra o Portal da Galáxia {prereqNum} primeiro para liberar o acesso a {world.title}.
+              </div>
+            </div>
+
+            {/* Metas da Galáxia Anterior */}
+            <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-4 flex flex-col justify-between gap-2.5">
+              <div className="flex items-center justify-between text-xs gap-2">
+                <span className="font-black text-zinc-200">📜 Selos da Galáxia {prereqNum}</span>
+                <span className="text-[10px] font-mono font-bold text-zinc-400">Etapa Prévia</span>
+              </div>
+              <div className="flex flex-col gap-1.5 text-[11px] text-zinc-300">
+                <div className="rounded-lg bg-zinc-950/90 border border-zinc-800 px-2.5 py-1.5 flex items-center justify-between">
+                  <span>Sortear constelações na G{prereqNum}</span>
+                  <span className="font-mono font-black text-cyan-300">0/{cTarget}</span>
+                </div>
+                <div className="rounded-lg bg-zinc-950/90 border border-zinc-800 px-2.5 py-1.5 flex items-center justify-between">
+                  <span>Maestria do Portal na G{prereqNum}</span>
+                  <span className="font-mono font-black text-amber-300">
+                    0/{iTarget} ✦ ou {mTarget}%
+                  </span>
+                </div>
+              </div>
+              <div className="text-[10px] text-zinc-400">
+                Cada Galáxia traz formas mais raras e bônus local acumulado maior.
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* Cofre & Passiva ao Desbloquear */}
+        <div className="rounded-2xl border border-amber-400/35 bg-gradient-to-br from-amber-950/30 via-zinc-900/75 to-zinc-950 p-4 flex flex-col justify-between gap-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-black text-amber-300">🏆 Cofre &amp; Bônus do Nível</span>
+            <span className="px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/40 text-amber-200 text-[9px] font-black uppercase">
+              {Number(world.theme?.passiveXpPct || 0) > 0
+                ? `+${world.theme.passiveXpPct}% XP e 🪙 local`
+                : 'Mundo Base'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div className="rounded-xl bg-zinc-950/85 border border-indigo-400/30 px-2.5 py-1.5 flex items-center justify-between">
+              <span className="text-[10px] font-bold text-indigo-200">✨ XP</span>
+              <span className="text-xs font-black font-mono text-indigo-300">
+                +{world.futureRewards?.xpEstimate || 200}
+              </span>
+            </div>
+            <div className="rounded-xl bg-zinc-950/85 border border-amber-400/35 px-2.5 py-1.5 flex items-center justify-between">
+              <span className="text-[10px] font-bold text-amber-200">🪙 Ouro</span>
+              <span className="text-xs font-black font-mono text-amber-300">
+                +{world.futureRewards?.goldEstimate || 100}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between text-[10px] font-bold">
+              <span className="text-zinc-400">
+                {isFrontier ? 'Progresso total p/ abertura' : `Nível ${world.galaxyNumber} selado`}
+              </span>
+              <span className="font-mono text-cyan-300">{isFrontier ? `${overallPct}%` : '0%'}</span>
+            </div>
+            <div className="h-2 rounded-full bg-zinc-950 border border-zinc-800 overflow-hidden">
+              <div
+                style={{ width: `${isFrontier ? overallPct : 0}%` }}
+                className="h-full rounded-full bg-gradient-to-r from-amber-400 via-cyan-400 to-emerald-400 transition-all duration-500"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
@@ -1369,9 +2211,31 @@ export default function ObservatoryPage({
           );
         }
       }
+      onRefreshGuildCounts?.();
       dispatchObservatorySync();
     } catch (err) {
       setErrorMsg(err?.response?.data?.error || 'Erro ao gerar constelação no céu.');
+    } finally {
+      setBusyAction('');
+    }
+  };
+
+  const handleUseFreeStar = async () => {
+    setErrorMsg('');
+    setLabBanner('');
+    setBusyAction('use_free_star');
+    try {
+      const res = await axios.post(`${API_BASE_URL}/observatory/use-free-star`, {
+        galaxyNumber: statusData?.activeGalaxyNumber || requestedGalaxy,
+      });
+      if (res.data?.data) {
+        applyStatusPayload(res.data.data);
+      }
+      playObservatoryStarIgniteSound(false);
+      onRefreshGuildCounts?.();
+      dispatchObservatorySync();
+    } catch (err) {
+      setErrorMsg(err?.response?.data?.error || 'Erro ao inserir estrela gratuita.');
     } finally {
       setBusyAction('');
     }
@@ -1479,7 +2343,7 @@ export default function ObservatoryPage({
     }
   };
 
-  const handleLabGrantChart = async (tokenType = 'chart') => {
+  const handleLabGrantChart = async (tokenType = 'free_star') => {
     setErrorMsg('');
     setBusyAction(`lab_grant_${tokenType}`);
     try {
@@ -1490,11 +2354,12 @@ export default function ObservatoryPage({
       });
       if (res.data?.data) applyStatusPayload(res.data.data);
       const labelMap = {
-        chart: '🔭 +1 Carta Astral adicionada pelo Laboratório!',
+        free_star: '🌟 +1 Estrela Gratuita adicionada pelo Laboratório!',
         prism: '🧭 +1 Prisma Astral (Mensal) adicionado pelo Laboratório!',
         star_swap: '✨ +1 Centelha Estelar (15 dias) adicionada pelo Laboratório!',
       };
-      setLabBanner(labelMap[tokenType] || labelMap.chart);
+      setLabBanner(labelMap[tokenType] || labelMap.free_star);
+      onRefreshGuildCounts?.();
       dispatchObservatorySync();
     } catch (err) {
       setErrorMsg(err?.response?.data?.error || 'Erro ao conceder ficha no Laboratório.');
@@ -1597,6 +2462,7 @@ export default function ObservatoryPage({
       }
       const isComplete = res.data?.updated?.status === 'illuminated';
       playObservatoryStarIgniteSound(isComplete);
+      onRefreshGuildCounts?.();
       dispatchObservatorySync();
     } catch (err) {
       setErrorMsg(err?.response?.data?.error || 'Erro ao acender estrela de teste.');
@@ -1948,9 +2814,9 @@ export default function ObservatoryPage({
   const astralWallet = statusData?.astralWallet || {
     cycleKey: '',
     nextResetLabel: '',
-    astralChartsRemaining: 1,
-    maxBankCap: 8,
-    allowancePerCycle: 1,
+    freeStarsRemaining: 1,
+    maxFreeStarsBank: 4,
+    freeStarsPerCycle: 1,
     prismMonthKey: '',
     prismNextResetLabel: 'Dia 1º do mês',
     constellationPrismsRemaining: 1,
@@ -2451,284 +3317,18 @@ export default function ObservatoryPage({
             </div>
           </div>
 
-          {/* Barra do Próximo Degrau Aritmético + Portal Intergaláctico */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
-            {/* Degrau Atual */}
-            <div className="lg:col-span-7 rounded-2xl border border-zinc-800/90 bg-zinc-950/75 p-3.5 flex flex-col justify-between gap-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] font-black uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
-                  {progression.isGalaxyFull ? (
-                    <>✦ Limite da Galáxia Alcançado (10/10)</>
-                  ) : progression.canGenerateNext ? (
-                    <>🔓 Degrau #{progression.constellationsCount + 1} Liberado!</>
-                  ) : (
-                    <>
-                      <Lock className="w-3.5 h-3.5 text-amber-400" />
-                      Degrau #{progression.constellationsCount + 1} em Progresso
-                    </>
-                  )}
-                </span>
-                <span className="text-[10.5px] font-mono font-bold text-zinc-300">
-                  {progression.isGalaxyFull
-                    ? `${progression.illuminatedCount}/10 Iluminadas (${progression.galaxyMoviesPct}%)`
-                    : `Meta: ${progression.litPendingMovies}/${progression.requiredCumulativeForNext} filmes (+${progression.incrementForNext} neste degrau)`}
-                </span>
-              </div>
-
-              <p className="text-xs text-zinc-300">
-                {progression.isGalaxyFull
-                  ? `Esta Galáxia já possui todas as 10 constelações. Ilumine ${progression.portalTargetIlluminated}/10 constelações ou assista ${progression.portalMoviesPctTarget || 50}% dos filmes para abrir a próxima Galáxia!`
-                  : progression.canGenerateNext
-                    ? `Você já pode explodir a constelação #${progression.constellationsCount + 1}/10 desta Galáxia (sorteio de ${progression.nextPendingRange?.min} a ${progression.nextPendingRange?.max} filmes pendentes)!`
-                    : `Assista a mais ${progression.moviesRemainingForNext} filme(s) pendente(s) nesta Galáxia para liberar a constelação #${progression.constellationsCount + 1}/10 (${progression.nextPendingRange?.min}–${progression.nextPendingRange?.max} filmes).`}
-              </p>
-
-              {!progression.isGalaxyFull && progression.requiredCumulativeForNext > 0 && (
-                <div className="h-2 rounded-full bg-zinc-900 border border-zinc-800 overflow-hidden">
-                  <div
-                    style={{
-                      width: `${Math.min(
-                        100,
-                        Math.round(
-                          (progression.litPendingMovies / progression.requiredCumulativeForNext) * 100
-                        )
-                      )}%`,
-                    }}
-                    className={`h-full transition-all duration-500 ${
-                      progression.canGenerateNext
-                        ? 'bg-gradient-to-r from-emerald-400 to-cyan-300'
-                        : 'bg-gradient-to-r from-amber-400 to-orange-400'
-                    }`}
-                  />
-                </div>
-              )}
-            </div>
-
-            {/* Selos do Portal Intergaláctico */}
-            <div
-              className={`lg:col-span-5 rounded-2xl border p-3.5 flex flex-col justify-between gap-2 transition ${
-                progression.canOpenNextGalaxy
-                  ? 'border-amber-400/75 bg-gradient-to-r from-amber-950/45 via-zinc-950 to-emerald-950/40 shadow-[0_0_25px_rgba(251,191,36,0.2)]'
-                  : 'border-zinc-800/90 bg-zinc-950/75'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-black uppercase tracking-wider text-amber-300">
-                  🌌 Portal da Galáxia {activeGalaxyNumber + 1}
-                </span>
-                {progression.nextGalaxyExists ? (
-                  <button
-                    type="button"
-                    onClick={() => handleSelectGalaxy(activeGalaxyNumber + 1, { openSky: true })}
-                    className="px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/50 text-cyan-200 text-[10px] font-black cursor-pointer"
-                  >
-                    Ir p/ Galáxia {activeGalaxyNumber + 1} ›
-                  </button>
-                ) : progression.canOpenNextGalaxy ? (
-                  <button
-                    type="button"
-                    disabled={Boolean(busyAction)}
-                    onClick={() => handleOpenNextGalaxy(false)}
-                    className="px-3 py-1 rounded-lg bg-gradient-to-r from-amber-400 to-yellow-300 hover:brightness-110 text-zinc-950 text-[10.5px] font-black cursor-pointer animate-pulse shadow-lg shadow-amber-500/30"
-                  >
-                    🚀 Abrir Galáxia {activeGalaxyNumber + 1}
-                  </button>
-                ) : (
-                  <span className="text-[10px] font-bold text-zinc-500">🔒 Portal Selado</span>
-                )}
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 text-[10.5px]">
-                <div
-                  className={`rounded-xl border px-2.5 py-1.5 flex items-center justify-between ${
-                    progression.isGalaxyFull
-                      ? 'border-emerald-400/50 bg-emerald-500/10 text-emerald-200'
-                      : 'border-zinc-800 bg-zinc-900/70 text-zinc-400'
-                  }`}
-                >
-                  <span className="font-bold">Constelações</span>
-                  <span className="font-mono font-black">
-                    {progression.constellationsCount}/10 {progression.isGalaxyFull ? '✓' : ''}
-                  </span>
-                </div>
-                <div
-                  className={`rounded-xl border px-2.5 py-1.5 flex items-center justify-between ${
-                    progression.portalReadyByConstellations || progression.portalReadyByMovies
-                      ? 'border-amber-400/55 bg-amber-500/15 text-amber-200'
-                      : 'border-zinc-800 bg-zinc-900/70 text-zinc-400'
-                  }`}
-                >
-                  <span className="font-bold">100% ou {progression.portalMoviesPctTarget || 50}%</span>
-                  <span className="font-mono font-black">
-                    {progression.illuminatedCount}/{progression.portalTargetIlluminated} • {progression.galaxyMoviesPct}%
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Controles de Geração no Modo Real (100% Aleatório • Reserva Visual de Cartas Astrais) */}
-          <div className="relative overflow-hidden flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4 bg-gradient-to-r from-[#040c1f]/95 via-zinc-950/95 to-indigo-950/70 border border-cyan-500/30 rounded-2xl p-4 shadow-[0_0_28px_rgba(34,211,238,0.09)]">
-            <div className="flex-1 flex flex-col gap-2.5 min-w-0">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="w-8 h-8 rounded-xl bg-cyan-500/15 border border-cyan-400/45 flex items-center justify-center text-base shadow-inner">
-                    🔭
-                  </span>
-                  <div className="flex flex-col">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-black uppercase tracking-wider text-cyan-200">
-                        Reserva de Cartas Astrais
-                      </span>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-black border ${
-                          astralWallet.astralChartsRemaining > 0
-                            ? 'bg-cyan-400/20 border-cyan-300/60 text-cyan-100 shadow-[0_0_12px_rgba(34,211,238,0.3)]'
-                            : 'bg-zinc-900 border-zinc-700 text-zinc-400'
-                        }`}
-                      >
-                        {astralWallet.astralChartsRemaining}/{astralWallet.maxBankCap}
-                      </span>
-                    </div>
-                    <span className="text-[10.5px] text-zinc-400">
-                      Cada filme assistido carrega +1 carta para sortear novas constelações
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
-                  <span className="px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-400/35 text-emerald-200 inline-flex items-center gap-1">
-                    <Zap className="w-3 h-3 text-emerald-300" /> +1 por filme assistido
-                  </span>
-                  <span className="px-2.5 py-1 rounded-full bg-indigo-500/10 border border-indigo-400/35 text-indigo-200">
-                    📅 Recarga dias 1 e 15 ({astralWallet.nextResetLabel})
-                  </span>
-                </div>
-              </div>
-
-              {/* Barra Criativa de 8 Slots / Cristais de Carga Astral */}
-              {(() => {
-                const cap = Math.max(1, Number(astralWallet.maxBankCap || 8));
-                const rem = Math.max(0, Math.min(cap, Number(astralWallet.astralChartsRemaining || 0)));
-                const fillPct = Math.round((rem / cap) * 100);
-                return (
-                  <div className="rounded-xl bg-zinc-950/90 border border-zinc-800/90 p-2 flex flex-col gap-1.5">
-                    <div
-                      className="grid gap-1.5"
-                      style={{ gridTemplateColumns: `repeat(${cap}, minmax(0, 1fr))` }}
-                    >
-                      {Array.from({ length: cap }, (_, slotIdx) => {
-                        const filled = slotIdx < rem;
-                        const isNextSlot = slotIdx === rem && rem < cap;
-                        return (
-                          <div
-                            key={slotIdx}
-                            title={
-                              filled
-                                ? `Carta Astral ${slotIdx + 1} carregada e pronta!`
-                                : isNextSlot
-                                  ? 'Próximo slot: assista 1 filme para carregar +1 Carta Astral'
-                                  : `Slot ${slotIdx + 1}/${cap}`
-                            }
-                            className={`relative h-7 rounded-lg border flex items-center justify-center text-[10px] font-black transition-all duration-300 overflow-hidden ${
-                              filled
-                                ? 'border-cyan-300/80 bg-gradient-to-b from-cyan-400/45 via-sky-500/30 to-indigo-500/35 text-white shadow-[0_0_14px_rgba(34,211,238,0.4)]'
-                                : isNextSlot
-                                  ? 'border-dashed border-cyan-400/65 bg-cyan-500/10 text-cyan-300/90 animate-pulse'
-                                  : 'border-zinc-800 bg-zinc-900/75 text-zinc-600'
-                            }`}
-                          >
-                            {filled && (
-                              <span className="absolute inset-x-1 top-0.5 h-[2px] rounded-full bg-white/70" />
-                            )}
-                            <span>{filled ? '✦' : isNextSlot ? '+1 🎬' : slotIdx + 1}</span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <div className="flex-1 h-1.5 rounded-full bg-zinc-900 border border-zinc-800 overflow-hidden">
-                        <div
-                          style={{ width: `${fillPct}%` }}
-                          className="h-full rounded-full bg-gradient-to-r from-cyan-400 via-sky-400 to-indigo-400 transition-all duration-500 shadow-[0_0_10px_rgba(34,211,238,0.65)]"
-                        />
-                      </div>
-                      <span className="text-[10px] font-mono font-bold text-zinc-400 shrink-0">
-                        {rem > 0 ? `${fillPct}% pronto` : '0% • 1º filme recarrega'}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })()}
-
-              <p className="text-[11px] text-zinc-400">
-                No modo real, forma e universo são <strong className="text-cyan-300">100% aleatórios</strong> (inclui todas as{' '}
-                <strong className="text-indigo-300">13 Sagas Independentes</strong> sem travar em 1 por galáxia).
-              </p>
-
-              {/* Fichas de Manipulação Astral: Prisma (Mensal) + Centelha (15 dias) */}
-              <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-zinc-800/80 text-[10.5px]">
-                <span
-                  title={`Re-sorteia uma constelação inteira (sem estrelas colhidas). Recarrega +1 todo dia 1º (${astralWallet.prismNextResetLabel}).`}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border font-black ${
-                    Number(astralWallet.constellationPrismsRemaining ?? 0) > 0
-                      ? 'bg-fuchsia-500/15 border-fuchsia-400/50 text-fuchsia-200'
-                      : 'bg-zinc-900 border-zinc-800 text-zinc-400'
-                  }`}
-                >
-                  <span>🧭 Prisma Astral:</span>
-                  <span className="font-mono">
-                    {astralWallet.constellationPrismsRemaining ?? 0}/{astralWallet.maxPrismsBank ?? 2}
-                  </span>
-                  <span className="text-[9.5px] font-bold opacity-80">• 1×/mês (dia 1º) • Re-sorteia Constelação</span>
-                </span>
-
-                <span
-                  title={`Troca 1 estrela pendente por outro nó disponível do mesmo universo. Recarrega +1 nos dias 1 e 15 (${astralWallet.nextResetLabel}).`}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border font-black ${
-                    Number(astralWallet.starSwapTokensRemaining ?? 0) > 0
-                      ? 'bg-violet-500/15 border-violet-400/50 text-violet-200'
-                      : 'bg-zinc-900 border-zinc-800 text-zinc-400'
-                  }`}
-                >
-                  <span>✨ Centelha Estelar:</span>
-                  <span className="font-mono">
-                    {astralWallet.starSwapTokensRemaining ?? 0}/{astralWallet.maxStarSwapsBank ?? 4}
-                  </span>
-                  <span className="text-[9.5px] font-bold opacity-80">• dias 1 e 15 • Troca Nó no Universo</span>
-                </span>
-              </div>
-            </div>
-
-            <div className="flex flex-col justify-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                disabled={
-                  Boolean(busyAction) ||
-                  universeOptions.length === 0 ||
-                  progression.isGalaxyFull ||
-                  !progression.canGenerateNext ||
-                  astralWallet.astralChartsRemaining < 1
-                }
-                onClick={() => handleGenerateConstellation({ bypassLock: false, randomOnly: true })}
-                className="min-w-[245px] py-3 px-5 rounded-xl bg-gradient-to-r from-cyan-400 via-sky-400 to-indigo-400 hover:brightness-110 disabled:opacity-40 text-slate-950 font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-cyan-500/25 transition"
-              >
-                <Sparkles className="w-4 h-4" />
-                {busyAction === 'generate'
-                  ? 'Explodindo no Céu...'
-                  : progression.isGalaxyFull
-                    ? 'Galáxia Completa (10/10)'
-                    : !progression.canGenerateNext
-                      ? `Falta(m) ${progression.moviesRemainingForNext} filme(s) no degrau`
-                      : astralWallet.astralChartsRemaining < 1
-                        ? 'Sem Carta Astral (Assista 1 filme)'
-                        : `Sortear Constelação (${progression.constellationsCount + 1}/10 • 1 🔭)`}
-              </button>
-              <span className="text-[10px] text-center font-bold text-zinc-500">
-                Custo: 1 🔭 Carta Astral por sorteio
-              </span>
-            </div>
-          </div>
+          {/* Central Unificada por Estrelas & Portal Intergaláctico */}
+          <GalaxyDrawCockpit
+            activeGalaxyNumber={activeGalaxyNumber}
+            progression={progression}
+            astralWallet={astralWallet}
+            universeOptionsCount={universeOptions.length}
+            busyAction={busyAction}
+            onGenerate={() => handleGenerateConstellation({ bypassLock: false, randomOnly: true })}
+            onUseFreeStar={handleUseFreeStar}
+            onSelectNextGalaxy={() => handleSelectGalaxy(activeGalaxyNumber + 1, { openSky: true })}
+            onOpenNextGalaxy={() => handleOpenNextGalaxy(false)}
+          />
 
           {/* Barra de Tesouro Sideral + Antigo Universo + Estrelas Prontas para Colher */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
@@ -2922,13 +3522,24 @@ export default function ObservatoryPage({
 
             <div className="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-10 gap-2">
               {(progression.ladder || []).map((step) => {
+                const effStars = Number(
+                  progression.effectiveUnlockStars ?? progression.litPendingMovies ?? 0
+                );
+                const rem = Math.max(
+                  0,
+                  Number(step.remainingMovies ?? Math.max(0, step.cumulativeRequired - effStars))
+                );
+                const sTotal = Math.max(0, Number(step.stepStarsTotal ?? step.incrementRequired ?? 0));
+                const sColl = Math.max(0, Math.min(sTotal, Number(step.stepStarsCollected ?? 0)));
                 const statusBadge = step.isIlluminated
                   ? 'border-amber-400/75 bg-amber-500/15 text-amber-100'
                   : step.isCreated
                     ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100'
                     : step.isUnlockedNow
                       ? 'border-emerald-400/75 bg-emerald-500/15 text-emerald-100 shadow-[0_0_16px_rgba(16,185,129,0.2)]'
-                      : 'border-zinc-800 bg-zinc-900/70 text-zinc-400';
+                      : step.isCurrentTarget
+                        ? 'border-amber-400/45 bg-amber-950/20 text-amber-100'
+                        : 'border-zinc-800 bg-zinc-900/70 text-zinc-400';
                 return (
                   <div
                     key={step.slotNumber}
@@ -2937,7 +3548,7 @@ export default function ObservatoryPage({
                     <div className="flex items-center justify-between gap-1">
                       <span className="text-[10px] font-black font-mono">#{step.slotNumber}</span>
                       <span className="text-[10px] font-black">
-                        {step.incrementRequired === 0 ? 'GRÁTIS' : `+${step.incrementRequired} 🎬`}
+                        {step.incrementRequired === 0 ? 'GRÁTIS' : `${step.incrementRequired}★`}
                       </span>
                     </div>
 
@@ -2946,8 +3557,18 @@ export default function ObservatoryPage({
                         ? `${step.constellationSymbol} ${step.constellationName}`
                         : step.isUnlockedNow
                           ? '🔓 Pronta!'
-                          : `Total: ${step.cumulativeRequired} 🎬`}
+                          : rem === 0
+                            ? `⏳ Após #${progression.constellationsCount + 1}`
+                            : `🔒 Falta ${rem}★ (${effStars}/${step.cumulativeRequired})`}
                     </div>
+
+                    {!step.isCreated && !step.isUnlockedNow && (
+                      <div className="flex flex-wrap items-center gap-0.5">
+                        {Array.from({ length: sTotal }, (_, i) => (
+                          <CelestialStarGlyph key={i} state={i < sColl ? 'lit' : 'empty'} size="sm" />
+                        ))}
+                      </div>
+                    )}
 
                     <div className="flex items-center justify-between text-[9.5px] opacity-85 border-t border-white/10 pt-1">
                       <span>{step.minMovies}–{step.maxMovies} filmes</span>
@@ -2958,7 +3579,7 @@ export default function ObservatoryPage({
                             ? 'Ativa'
                             : step.isUnlockedNow
                               ? 'Livre'
-                              : '🔒'}
+                              : `${sColl}/${sTotal}★`}
                       </span>
                     </div>
                   </div>
@@ -3140,10 +3761,10 @@ export default function ObservatoryPage({
             <button
               type="button"
               disabled={Boolean(busyAction)}
-              onClick={() => handleLabGrantChart('chart')}
-              className="px-3 py-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 disabled:opacity-40 border border-sky-400/50 text-sky-200 text-xs font-black cursor-pointer transition"
+              onClick={() => handleLabGrantChart('free_star')}
+              className="px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 disabled:opacity-40 border border-amber-400/50 text-amber-200 text-xs font-black cursor-pointer transition"
             >
-              🔭 +1 Carta Astral
+              🌟 +1 Estrela Gratuita
             </button>
             <button
               type="button"
@@ -3301,12 +3922,12 @@ export default function ObservatoryPage({
            MAPA ESTRELADO DAS GALÁXIAS ("VER TUDO") — MUNDOS & TELEMETRIA
            ================================================================== */
         (() => {
-          const mapW = Math.max(1980, 290 + Math.max(0, worldMap.length - 1) * 370 + 290);
-          const mapH = 880;
+          const mapW = Math.max(2040, 290 + Math.max(0, worldMap.length - 1) * 380 + 290);
+          const mapH = 920;
           const worldNodes = worldMap.map((w, idx) => ({
             ...w,
-            wx: 280 + idx * 370,
-            wy: idx % 2 === 0 ? 500 : 270,
+            wx: 290 + idx * 380,
+            wy: idx % 2 === 0 ? 550 : 255,
           }));
           const hoveredWorldObj =
             hoverWorldNum != null
@@ -3617,72 +4238,167 @@ export default function ObservatoryPage({
                                 </text>
                               </g>
                             ) : (
-                              <g>
-                                <circle
-                                  cx={0}
-                                  cy={0}
-                                  r={20}
-                                  fill="rgba(9,9,11,0.85)"
-                                  stroke="rgba(161,161,170,0.6)"
-                                  strokeWidth={1.6}
-                                />
-                                <text x={0} y={5} textAnchor="middle" fontSize={15}>
-                                  🔒
-                                </text>
-                              </g>
+                              (() => {
+                                const up = w.unlockProgress;
+                                const upPct = Number(up?.overallPct || 0);
+                                const ringC = 176;
+                                const dashOffset = Math.round(ringC - (ringC * upPct) / 100);
+                                return (
+                                  <g>
+                                    <circle
+                                      cx={0}
+                                      cy={0}
+                                      r={28}
+                                      fill="rgba(9,9,11,0.88)"
+                                      stroke="rgba(148,163,184,0.28)"
+                                      strokeWidth={3}
+                                    />
+                                    {w.isFrontierNext && (
+                                      <circle
+                                        cx={0}
+                                        cy={0}
+                                        r={28}
+                                        fill="none"
+                                        stroke={upPct >= 65 ? '#fbbf24' : '#38bdf8'}
+                                        strokeWidth={3.4}
+                                        strokeLinecap="round"
+                                        strokeDasharray={ringC}
+                                        strokeDashoffset={dashOffset}
+                                        transform="rotate(-90)"
+                                      />
+                                    )}
+                                    <text x={0} y={w.isFrontierNext ? 2 : 6} textAnchor="middle" fontSize={17}>
+                                      🔒
+                                    </text>
+                                    {w.isFrontierNext && (
+                                      <text
+                                        x={0}
+                                        y={20}
+                                        textAnchor="middle"
+                                        fontSize={11}
+                                        fontWeight="900"
+                                        fill="#fde047"
+                                      >
+                                        {upPct}%
+                                      </text>
+                                    )}
+                                  </g>
+                                );
+                              })()
                             )}
                           </g>
 
-                          {/* Placa Larga com Nome Completo da Galáxia (sem "...") */}
+                          {/* Placa Ampliada com Barra Criativa nos Níveis Travados */}
                           <g transform="translate(0, 144)">
-                            <rect
-                              x={-148}
-                              y={0}
-                              width={296}
-                              height={52}
-                              rx={14}
-                              fill={isSelectedMap ? 'rgba(8,22,48,0.94)' : 'rgba(2,6,23,0.88)'}
-                              stroke={
-                                w.canOpenFromMap
-                                  ? '#fbbf24'
-                                  : isSelectedMap
-                                    ? '#ffffff'
-                                    : w.unlocked
-                                      ? accent
-                                      : 'rgba(113,113,122,0.55)'
+                            {(() => {
+                              const up = w.unlockProgress;
+                              const upPct = Number(up?.overallPct || 0);
+                              const isLocked = !w.unlocked && !w.canOpenFromMap;
+                              const plaqueH = isLocked ? 86 : 64;
+                              let lockedSub = '🔒 Trancada';
+                              if (w.isFrontierNext && up) {
+                                const cMiss = Number(up.constellationsMissing || 0);
+                                const mLeft = Math.max(0, Number(up.moviesPctTarget || 50) - Number(up.moviesPctCurrent || 0));
+                                lockedSub =
+                                  cMiss > 0
+                                    ? `🔒 Falta +${cMiss} constel. • ${up.illuminatedCurrent}/${up.illuminatedTarget}✦ ou ${up.moviesPctCurrent}%/${up.moviesPctTarget}%`
+                                    : `🔒 Falta +${up.illuminatedMissing}✦ 100% ou +${mLeft}% filmes`;
+                              } else if (isLocked) {
+                                const hops = Math.max(1, w.galaxyNumber - highestGalaxyNumber);
+                                lockedSub = `⛓️ Requer Nível ${w.galaxyNumber - 1} • Faltam ${hops} portais`;
                               }
-                              strokeWidth={isSelectedMap || isHovered ? 2 : 1.1}
-                            />
-                            <text
-                              x={0}
-                              y={21}
-                              textAnchor="middle"
-                              fill="#ffffff"
-                              fontSize={12.5}
-                              fontWeight="900"
-                            >
-                              {w.theme?.badgeEmoji || '🌌'} {w.title}
-                            </text>
-                            <text
-                              x={0}
-                              y={40}
-                              textAnchor="middle"
-                              fill={
-                                w.canOpenFromMap
-                                  ? '#fde047'
-                                  : w.unlocked
-                                    ? '#67e8f9'
-                                    : '#a1a1aa'
-                              }
-                              fontSize={10.5}
-                              fontWeight="800"
-                            >
-                              {w.unlocked
-                                ? `${w.constellationsCount}/10 constelações • ${w.galaxyMoviesPct}% • Faltam ${w.missingMoviesCount}`
-                                : w.canOpenFromMap
-                                  ? '🚀 Portal Pronto! Clique para abrir'
-                                  : '🔒 Trancada — Clique para ver requisitos'}
-                            </text>
+
+                              return (
+                                <>
+                                  <rect
+                                    x={-184}
+                                    y={0}
+                                    width={368}
+                                    height={plaqueH}
+                                    rx={16}
+                                    fill={isSelectedMap ? 'rgba(8,22,48,0.95)' : 'rgba(2,6,23,0.9)'}
+                                    stroke={
+                                      w.canOpenFromMap
+                                        ? '#fbbf24'
+                                        : isSelectedMap
+                                          ? '#ffffff'
+                                          : w.unlocked
+                                            ? accent
+                                            : w.isFrontierNext
+                                              ? 'rgba(56,189,248,0.65)'
+                                              : 'rgba(113,113,122,0.55)'
+                                    }
+                                    strokeWidth={isSelectedMap || isHovered ? 2.4 : 1.4}
+                                  />
+                                  <text
+                                    x={0}
+                                    y={25}
+                                    textAnchor="middle"
+                                    fill="#ffffff"
+                                    fontSize={16.5}
+                                    fontWeight="900"
+                                  >
+                                    {w.theme?.badgeEmoji || '🌌'} {w.title}
+                                  </text>
+                                  <text
+                                    x={0}
+                                    y={48}
+                                    textAnchor="middle"
+                                    fill={
+                                      w.canOpenFromMap
+                                        ? '#fde047'
+                                        : w.unlocked
+                                          ? '#67e8f9'
+                                          : w.isFrontierNext
+                                            ? '#fcd34d'
+                                            : '#d4d4d8'
+                                    }
+                                    fontSize={12.5}
+                                    fontWeight="800"
+                                  >
+                                    {w.unlocked
+                                      ? `${w.constellationsCount}/10 const. • ${w.galaxyMoviesPct}% • Faltam ${w.missingMoviesCount}`
+                                      : w.canOpenFromMap
+                                        ? '🚀 Portal Pronto! Clique para abrir'
+                                        : lockedSub}
+                                  </text>
+                                  {isLocked && (
+                                    <g transform="translate(0, 62)">
+                                      <rect
+                                        x={-156}
+                                        y={0}
+                                        width={266}
+                                        height={10}
+                                        rx={5}
+                                        fill="rgba(15,23,42,0.96)"
+                                        stroke="rgba(148,163,184,0.38)"
+                                        strokeWidth={1}
+                                      />
+                                      {w.isFrontierNext && upPct > 0 ? (
+                                        <rect
+                                          x={-156}
+                                          y={0}
+                                          width={Math.max(12, Math.round((upPct / 100) * 266))}
+                                          height={10}
+                                          rx={5}
+                                          fill={upPct >= 65 ? '#fbbf24' : '#38bdf8'}
+                                        />
+                                      ) : null}
+                                      <text
+                                        x={138}
+                                        y={9}
+                                        textAnchor="middle"
+                                        fill={w.isFrontierNext ? '#67e8f9' : '#a1a1aa'}
+                                        fontSize={12.5}
+                                        fontWeight="900"
+                                      >
+                                        {w.isFrontierNext ? `${upPct}%` : `G${w.galaxyNumber - 1}`}
+                                      </text>
+                                    </g>
+                                  )}
+                                </>
+                              );
+                            })()}
                           </g>
                         </g>
                       );
@@ -3745,9 +4461,51 @@ export default function ObservatoryPage({
                             </div>
                           </div>
                         </div>
+                      ) : hoveredWorldObj.unlockProgress?.isFrontierNext ? (
+                        <div className="rounded-xl bg-amber-500/10 border border-amber-400/35 p-2.5 flex flex-col gap-1.5 text-[10px]">
+                          <div className="flex items-center justify-between font-black text-amber-200">
+                            <span>🔒 Falta p/ Liberar</span>
+                            <span className="font-mono">{hoveredWorldObj.unlockProgress.overallPct}%</span>
+                          </div>
+                          <div>
+                            <div className="flex items-center justify-between text-zinc-300 font-bold mb-0.5">
+                              <span>Constelações G{hoveredWorldObj.unlockProgress.prerequisiteGalaxyNumber}</span>
+                              <span className="font-mono text-cyan-300">
+                                {hoveredWorldObj.unlockProgress.constellationsCurrent}/
+                                {hoveredWorldObj.unlockProgress.constellationsTarget}
+                              </span>
+                            </div>
+                            <div className="h-1.5 rounded-full bg-zinc-950 overflow-hidden">
+                              <div
+                                style={{ width: `${hoveredWorldObj.unlockProgress.constellationsPct}%` }}
+                                className="h-full bg-cyan-400 rounded-full"
+                              />
+                            </div>
+                          </div>
+                          <div>
+                            <div className="flex items-center justify-between text-zinc-300 font-bold mb-0.5">
+                              <span>Maestria G{hoveredWorldObj.unlockProgress.prerequisiteGalaxyNumber}</span>
+                              <span className="font-mono text-amber-300">
+                                {hoveredWorldObj.unlockProgress.illuminatedCurrent}/
+                                {hoveredWorldObj.unlockProgress.illuminatedTarget}✦ ou{' '}
+                                {hoveredWorldObj.unlockProgress.moviesPctCurrent}%/
+                                {hoveredWorldObj.unlockProgress.moviesPctTarget}%
+                              </span>
+                            </div>
+                            <div className="h-1.5 rounded-full bg-zinc-950 overflow-hidden">
+                              <div
+                                style={{ width: `${hoveredWorldObj.unlockProgress.masteryPct}%` }}
+                                className="h-full bg-amber-400 rounded-full"
+                              />
+                            </div>
+                          </div>
+                        </div>
                       ) : (
-                        <div className="rounded-xl bg-amber-500/10 border border-amber-400/35 p-2 text-[10.5px] text-amber-100 leading-snug">
-                          🔒 {hoveredWorldObj.unlockHint}
+                        <div className="rounded-xl bg-zinc-900/90 border border-zinc-700/70 p-2 text-[10.5px] text-zinc-300 leading-snug flex flex-col gap-1">
+                          <div>🔒 {hoveredWorldObj.unlockHint}</div>
+                          <div className="text-[9.5px] font-mono text-amber-300/90">
+                            Faltam {Math.max(1, hoveredWorldObj.galaxyNumber - highestGalaxyNumber)} portais para chegar aqui
+                          </div>
                         </div>
                       )}
 
@@ -3852,8 +4610,11 @@ export default function ObservatoryPage({
                           type="button"
                           disabled={Boolean(busyAction)}
                           onClick={() => handleOpenNextGalaxy(false)}
-                          className="px-6 py-3 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-300 hover:brightness-110 text-zinc-950 font-black text-xs uppercase tracking-wider cursor-pointer animate-pulse"
+                          className="relative px-6 py-3 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-300 hover:brightness-110 text-zinc-950 font-black text-xs uppercase tracking-wider cursor-pointer shadow-lg shadow-amber-500/30"
                         >
+                          <span className="absolute -top-2 -right-2 min-w-[22px] h-[22px] px-1 rounded-full bg-rose-500 border-2 border-zinc-950 text-white text-[11px] font-black flex items-center justify-center animate-bounce">
+                            1
+                          </span>
                           🚀 Desbloquear Galáxia {inspectedWorld.galaxyNumber}
                         </button>
                       ) : (
@@ -3872,248 +4633,245 @@ export default function ObservatoryPage({
                     </div>
                   </div>
 
-                  {/* Barras Criativas de Progresso + Cofre Futuro de XP e Ouro */}
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-                    {/* Medidor 1: 10 Cristais de Constelações */}
-                    <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/65 p-4 flex flex-col justify-between gap-2.5">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-black text-cyan-200">✨ Constelações do Mundo</span>
-                        <span className="font-mono font-black text-white">
-                          {inspectedWorld.constellationsCount}/{inspectedWorld.maxConstellations}
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-10 gap-1">
-                        {Array.from({ length: 10 }, (_, idx) => {
-                          const con = inspectedWorld.constellationPreviews?.[idx];
-                          const isLit = con?.status === 'illuminated';
-                          return (
-                            <div
-                              key={idx}
-                              title={
-                                con
-                                  ? `${con.symbol} ${con.name} (${con.litStarsCount}/${con.movieStarsCount})`
-                                  : `Slot #${idx + 1} vago`
-                              }
-                              style={
-                                con && !isLit
-                                  ? {
-                                      background: inspectedWorld.theme?.accentColor || '#38bdf8',
-                                      borderColor: '#ffffff55',
-                                    }
-                                  : undefined
-                              }
-                              className={`h-4 rounded-md border flex items-center justify-center text-[9px] font-black transition ${
-                                isLit
-                                  ? 'bg-amber-400 border-yellow-200 text-zinc-950 shadow-[0_0_10px_rgba(251,191,36,0.5)]'
-                                  : con
-                                    ? 'text-slate-950'
-                                    : 'bg-zinc-950 border-zinc-800 text-zinc-700'
-                              }`}
-                            >
-                              {isLit ? '✦' : con ? con.symbol : ''}
-                            </div>
-                          );
-                        })}
-                      </div>
-                      <div className="text-[10.5px] text-zinc-400 font-bold">
-                        {inspectedWorld.illuminatedCount}/{inspectedWorld.portalTargetIlluminated} constelações 100% para o Portal
-                      </div>
-                    </div>
-
-                    {/* Medidor 2: Energia Sideral dos Filmes */}
-                    <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/65 p-4 flex flex-col justify-between gap-2.5">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-black text-emerald-200">⚡ Energia dos Filmes</span>
-                        <span className="font-mono font-black text-white">
-                          {inspectedWorld.galaxyMoviesPct}%
-                        </span>
-                      </div>
-                      <div className="relative h-4 rounded-full bg-zinc-950 border border-zinc-800 overflow-hidden p-0.5">
-                        <div
-                          style={{
-                            width: `${inspectedWorld.galaxyMoviesPct}%`,
-                            background: `linear-gradient(90deg, ${inspectedWorld.theme?.accentColor || '#38bdf8'}, #fde047)`,
-                          }}
-                          className="h-full rounded-full transition-all duration-500"
-                        />
-                      </div>
-                      <div className="flex items-center justify-between text-[10.5px] font-bold">
-                        <span className="text-zinc-300">
-                          {inspectedWorld.litPendingMovies}/{inspectedWorld.totalPendingMovies} assistidos
-                        </span>
-                        <span className="text-rose-300">
-                          {inspectedWorld.missingMoviesCount} pendentes
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Medidor 3: Cofre & Passiva Local da Galáxia */}
-                    <div className="rounded-2xl border border-amber-400/35 bg-gradient-to-br from-amber-950/30 via-zinc-900/75 to-zinc-950 p-4 flex flex-col justify-between gap-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-black text-amber-300">
-                          🏆 Portal &amp; Passiva
-                        </span>
-                        <span className="px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/40 text-amber-200 text-[9px] font-black uppercase">
-                          {Number(inspectedWorld.theme?.passiveXpPct || 0) > 0
-                            ? `+${inspectedWorld.theme.passiveXpPct}% XP e 🪙 local`
-                            : 'Mundo Base (0%)'}
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-2 gap-2">
-                        <div className="rounded-xl bg-zinc-950/85 border border-indigo-400/30 px-2.5 py-1.5 flex items-center justify-between">
-                          <span className="text-[10px] font-bold text-indigo-200">✨ XP</span>
-                          <span className="text-xs font-black font-mono text-indigo-300">
-                            +{inspectedWorld.futureRewards?.xpEstimate || 200}
-                          </span>
-                        </div>
-                        <div className="rounded-xl bg-zinc-950/85 border border-amber-400/35 px-2.5 py-1.5 flex items-center justify-between">
-                          <span className="text-[10px] font-bold text-amber-200">🪙 Ouro</span>
-                          <span className="text-xs font-black font-mono text-amber-300">
-                            +{inspectedWorld.futureRewards?.goldEstimate || 100}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="text-[10px] text-zinc-400">
-                        {inspectedWorld.passiveBonusLabel || 'Recompensa creditada ao abrir o Portal desta Galáxia.'}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Listas Completas: Filmes que Faltam vs Filmes Já Assistidos nesta Galáxia */}
+                  {/* Telemetria Criativa: Aberta vs Nível Travado com Barras do que Falta */}
                   {inspectedWorld.unlocked ? (
-                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                      {/* Faltam Assistir */}
-                      <div className="rounded-2xl border border-cyan-500/30 bg-zinc-900/50 p-4 flex flex-col gap-3">
-                        <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
-                          <span className="text-xs font-black uppercase tracking-wider text-cyan-300">
-                            🔭 Faltam Assistir ({inspectedWorld.missingMovies?.length || 0})
-                          </span>
-                          <span className="text-[10px] font-bold text-zinc-400">Ordem Canônica</span>
-                        </div>
-
-                        {!inspectedWorld.missingMovies || inspectedWorld.missingMovies.length === 0 ? (
-                          <div className="py-6 text-center text-xs font-bold text-zinc-400">
-                            {inspectedWorld.constellationsCount === 0
-                              ? 'Nenhuma constelação gerada ainda nesta Galáxia.'
-                              : '✨ Todos os filmes sorteados nesta Galáxia já foram assistidos!'}
+                    <>
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                        {/* Medidor 1: 10 Cristais de Constelações */}
+                        <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/65 p-4 flex flex-col justify-between gap-2.5">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-black text-cyan-200">✨ Constelações do Mundo</span>
+                            <span className="font-mono font-black text-white">
+                              {inspectedWorld.constellationsCount}/{inspectedWorld.maxConstellations}
+                            </span>
                           </div>
-                        ) : (
-                          <div className="flex flex-col gap-2 max-h-[340px] overflow-y-auto pr-1">
-                            {inspectedWorld.missingMovies.map((m) => (
-                              <div
-                                key={`${m.constellationId}_${m.nodeIndex}`}
-                                className="rounded-xl border border-zinc-800 bg-zinc-950/85 p-2.5 flex items-center gap-3 hover:border-cyan-400/45 transition"
-                              >
-                                {m.posterUrl ? (
-                                  <img
-                                    src={m.posterUrl}
-                                    alt={m.title || 'Filme'}
-                                    className="w-10 aspect-[2/3] rounded-lg object-cover border border-zinc-700 shrink-0"
-                                    loading="lazy"
-                                  />
-                                ) : (
-                                  <div className="w-10 aspect-[2/3] rounded-lg bg-zinc-900 border border-zinc-700 flex items-center justify-center text-base shrink-0">
-                                    {m.sagaIcon || '🎬'}
-                                  </div>
-                                )}
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex items-center justify-between gap-2 text-[10px]">
-                                    <span className="font-black text-cyan-300 truncate">
-                                      {m.constellationSymbol} {m.constellationName} • {m.sagaTitle}
-                                    </span>
-                                    <span className="font-mono text-zinc-400 shrink-0">
-                                      #{m.order}/{m.totalInSaga}
-                                    </span>
-                                  </div>
-                                  <div className="text-xs font-black text-white leading-snug mt-0.5">
-                                    {m.title}{' '}
-                                    <span className="text-zinc-400 font-mono text-[10px]">({m.year})</span>
-                                  </div>
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={() => onOpenAddMovieForObservatory?.(m)}
-                                  className="px-2.5 py-1.5 rounded-lg bg-cyan-400 hover:brightness-110 text-slate-950 text-[10px] font-black cursor-pointer shrink-0"
-                                >
-                                  + Catalogar
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Já Assistidos / Estrelas Acesas */}
-                      <div className="rounded-2xl border border-amber-400/30 bg-zinc-900/50 p-4 flex flex-col gap-3">
-                        <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
-                          <span className="text-xs font-black uppercase tracking-wider text-amber-300">
-                            ✦ Já Assistidos & Ancestrais ({inspectedWorld.watchedMovies?.length || 0})
-                          </span>
-                          <span className="text-[10px] font-bold text-amber-200/75">Estrelas Douradas</span>
-                        </div>
-
-                        {!inspectedWorld.watchedMovies || inspectedWorld.watchedMovies.length === 0 ? (
-                          <div className="py-6 text-center text-xs font-bold text-zinc-400">
-                            Nenhuma estrela iluminada ainda nesta Galáxia.
-                          </div>
-                        ) : (
-                          <div className="flex flex-col gap-2 max-h-[340px] overflow-y-auto pr-1">
-                            {inspectedWorld.watchedMovies.map((m) => (
-                              <div
-                                key={`w_${m.constellationId}_${m.nodeIndex}`}
-                                className="rounded-xl border border-amber-400/35 bg-gradient-to-r from-amber-950/25 via-zinc-950/90 to-zinc-950 p-2.5 flex items-center gap-3"
-                              >
-                                {m.posterUrl ? (
-                                  <img
-                                    src={m.posterUrl}
-                                    alt={m.title || 'Filme'}
-                                    className="w-10 aspect-[2/3] rounded-lg object-cover border border-amber-400/50 shrink-0"
-                                    loading="lazy"
-                                  />
-                                ) : (
-                                  <div className="w-10 aspect-[2/3] rounded-lg bg-zinc-900 border border-amber-400/40 flex items-center justify-center text-base shrink-0">
-                                    {m.sagaIcon || '🎬'}
-                                  </div>
-                                )}
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex items-center justify-between gap-2 text-[10px]">
-                                    <span className="font-black text-amber-300 truncate">
-                                      {m.constellationSymbol} {m.constellationName} • {m.sagaTitle}
-                                    </span>
-                                    <span className="font-mono text-zinc-400 shrink-0">
-                                      #{m.order}/{m.totalInSaga}
-                                    </span>
-                                  </div>
-                                  <div className="text-xs font-black text-white leading-snug mt-0.5">
-                                    {m.title}{' '}
-                                    <span className="text-zinc-400 font-mono text-[10px]">({m.year})</span>
-                                  </div>
-                                </div>
-                                <span
-                                  className={`px-2 py-1 rounded-full text-[9.5px] font-black uppercase shrink-0 ${
-                                    m.role === 'ancestral'
-                                      ? 'bg-amber-500/20 border border-amber-400/50 text-amber-200'
-                                      : 'bg-amber-400 text-zinc-950'
+                          <div className="grid grid-cols-10 gap-1">
+                            {Array.from({ length: 10 }, (_, idx) => {
+                              const con = inspectedWorld.constellationPreviews?.[idx];
+                              const isLit = con?.status === 'illuminated';
+                              return (
+                                <div
+                                  key={idx}
+                                  title={
+                                    con
+                                      ? `${con.symbol} ${con.name} (${con.litStarsCount}/${con.movieStarsCount})`
+                                      : `Slot #${idx + 1} vago`
+                                  }
+                                  style={
+                                    con && !isLit
+                                      ? {
+                                          background: inspectedWorld.theme?.accentColor || '#38bdf8',
+                                          borderColor: '#ffffff55',
+                                        }
+                                      : undefined
+                                  }
+                                  className={`h-4 rounded-md border flex items-center justify-center text-[9px] font-black transition ${
+                                    isLit
+                                      ? 'bg-amber-400 border-yellow-200 text-zinc-950 shadow-[0_0_10px_rgba(251,191,36,0.5)]'
+                                      : con
+                                        ? 'text-slate-950'
+                                        : 'bg-zinc-950 border-zinc-800 text-zinc-700'
                                   }`}
                                 >
-                                  {m.role === 'ancestral' ? '✦ Ancestral' : '✦ Acesa'}
-                                </span>
-                              </div>
-                            ))}
+                                  {isLit ? '✦' : con ? con.symbol : ''}
+                                </div>
+                              );
+                            })}
                           </div>
-                        )}
+                          <div className="text-[10.5px] text-zinc-400 font-bold">
+                            {inspectedWorld.illuminatedCount}/{inspectedWorld.portalTargetIlluminated} constelações 100% para o Portal
+                          </div>
+                        </div>
+
+                        {/* Medidor 2: Energia Sideral dos Filmes */}
+                        <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/65 p-4 flex flex-col justify-between gap-2.5">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-black text-emerald-200">⚡ Energia dos Filmes</span>
+                            <span className="font-mono font-black text-white">
+                              {inspectedWorld.galaxyMoviesPct}%
+                            </span>
+                          </div>
+                          <div className="relative h-4 rounded-full bg-zinc-950 border border-zinc-800 overflow-hidden p-0.5">
+                            <div
+                              style={{
+                                width: `${inspectedWorld.galaxyMoviesPct}%`,
+                                background: `linear-gradient(90deg, ${inspectedWorld.theme?.accentColor || '#38bdf8'}, #fde047)`,
+                              }}
+                              className="h-full rounded-full transition-all duration-500"
+                            />
+                          </div>
+                          <div className="flex items-center justify-between text-[10.5px] font-bold">
+                            <span className="text-zinc-300">
+                              {inspectedWorld.litPendingMovies}/{inspectedWorld.totalPendingMovies} assistidos
+                            </span>
+                            <span className="text-rose-300">
+                              {inspectedWorld.missingMoviesCount} pendentes
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Medidor 3: Cofre & Passiva Local da Galáxia */}
+                        <div className="rounded-2xl border border-amber-400/35 bg-gradient-to-br from-amber-950/30 via-zinc-900/75 to-zinc-950 p-4 flex flex-col justify-between gap-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-black text-amber-300">
+                              🏆 Portal &amp; Passiva
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/40 text-amber-200 text-[9px] font-black uppercase">
+                              {Number(inspectedWorld.theme?.passiveXpPct || 0) > 0
+                                ? `+${inspectedWorld.theme.passiveXpPct}% XP e 🪙 local`
+                                : 'Mundo Base (0%)'}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <div className="rounded-xl bg-zinc-950/85 border border-indigo-400/30 px-2.5 py-1.5 flex items-center justify-between">
+                              <span className="text-[10px] font-bold text-indigo-200">✨ XP</span>
+                              <span className="text-xs font-black font-mono text-indigo-300">
+                                +{inspectedWorld.futureRewards?.xpEstimate || 200}
+                              </span>
+                            </div>
+                            <div className="rounded-xl bg-zinc-950/85 border border-amber-400/35 px-2.5 py-1.5 flex items-center justify-between">
+                              <span className="text-[10px] font-bold text-amber-200">🪙 Ouro</span>
+                              <span className="text-xs font-black font-mono text-amber-300">
+                                +{inspectedWorld.futureRewards?.goldEstimate || 100}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="text-[10px] text-zinc-400">
+                            {inspectedWorld.passiveBonusLabel || 'Recompensa creditada ao abrir o Portal desta Galáxia.'}
+                          </div>
+                        </div>
                       </div>
-                    </div>
+
+                      {/* Listas Completas: Filmes que Faltam vs Filmes Já Assistidos nesta Galáxia */}
+                      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                        {/* Faltam Assistir */}
+                        <div className="rounded-2xl border border-cyan-500/30 bg-zinc-900/50 p-4 flex flex-col gap-3">
+                          <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
+                            <span className="text-xs font-black uppercase tracking-wider text-cyan-300">
+                              🔭 Faltam Assistir ({inspectedWorld.missingMovies?.length || 0})
+                            </span>
+                            <span className="text-[10px] font-bold text-zinc-400">Ordem Canônica</span>
+                          </div>
+
+                          {!inspectedWorld.missingMovies || inspectedWorld.missingMovies.length === 0 ? (
+                            <div className="py-6 text-center text-xs font-bold text-zinc-400">
+                              {inspectedWorld.constellationsCount === 0
+                                ? 'Nenhuma constelação gerada ainda nesta Galáxia.'
+                                : '✨ Todos os filmes sorteados nesta Galáxia já foram assistidos!'}
+                            </div>
+                          ) : (
+                            <div className="flex flex-col gap-2 max-h-[340px] overflow-y-auto pr-1">
+                              {inspectedWorld.missingMovies.map((m) => (
+                                <div
+                                  key={`${m.constellationId}_${m.nodeIndex}`}
+                                  className="rounded-xl border border-zinc-800 bg-zinc-950/85 p-2.5 flex items-center gap-3 hover:border-cyan-400/45 transition"
+                                >
+                                  {m.posterUrl ? (
+                                    <img
+                                      src={m.posterUrl}
+                                      alt={m.title || 'Filme'}
+                                      className="w-10 aspect-[2/3] rounded-lg object-cover border border-zinc-700 shrink-0"
+                                      loading="lazy"
+                                    />
+                                  ) : (
+                                    <div className="w-10 aspect-[2/3] rounded-lg bg-zinc-900 border border-zinc-700 flex items-center justify-center text-base shrink-0">
+                                      {m.sagaIcon || '🎬'}
+                                    </div>
+                                  )}
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center justify-between gap-2 text-[10px]">
+                                      <span className="font-black text-cyan-300 truncate">
+                                        {m.constellationSymbol} {m.constellationName} • {m.sagaTitle}
+                                      </span>
+                                      <span className="font-mono text-zinc-400 shrink-0">
+                                        #{m.order}/{m.totalInSaga}
+                                      </span>
+                                    </div>
+                                    <div className="text-xs font-black text-white leading-snug mt-0.5">
+                                      {m.title}{' '}
+                                      <span className="text-zinc-400 font-mono text-[10px]">({m.year})</span>
+                                    </div>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenAddMovieForObservatory?.(m)}
+                                    className="px-2.5 py-1.5 rounded-lg bg-cyan-400 hover:brightness-110 text-slate-950 text-[10px] font-black cursor-pointer shrink-0"
+                                  >
+                                    + Catalogar
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Já Assistidos / Estrelas Acesas */}
+                        <div className="rounded-2xl border border-amber-400/30 bg-zinc-900/50 p-4 flex flex-col gap-3">
+                          <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
+                            <span className="text-xs font-black uppercase tracking-wider text-amber-300">
+                              ✦ Já Assistidos &amp; Ancestrais ({inspectedWorld.watchedMovies?.length || 0})
+                            </span>
+                            <span className="text-[10px] font-bold text-amber-200/75">Estrelas Douradas</span>
+                          </div>
+
+                          {!inspectedWorld.watchedMovies || inspectedWorld.watchedMovies.length === 0 ? (
+                            <div className="py-6 text-center text-xs font-bold text-zinc-400">
+                              Nenhuma estrela iluminada ainda nesta Galáxia.
+                            </div>
+                          ) : (
+                            <div className="flex flex-col gap-2 max-h-[340px] overflow-y-auto pr-1">
+                              {inspectedWorld.watchedMovies.map((m) => (
+                                <div
+                                  key={`w_${m.constellationId}_${m.nodeIndex}`}
+                                  className="rounded-xl border border-amber-400/35 bg-gradient-to-r from-amber-950/25 via-zinc-950/90 to-zinc-950 p-2.5 flex items-center gap-3"
+                                >
+                                  {m.posterUrl ? (
+                                    <img
+                                      src={m.posterUrl}
+                                      alt={m.title || 'Filme'}
+                                      className="w-10 aspect-[2/3] rounded-lg object-cover border border-amber-400/50 shrink-0"
+                                      loading="lazy"
+                                    />
+                                  ) : (
+                                    <div className="w-10 aspect-[2/3] rounded-lg bg-zinc-900 border border-amber-400/40 flex items-center justify-center text-base shrink-0">
+                                      {m.sagaIcon || '🎬'}
+                                    </div>
+                                  )}
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center justify-between gap-2 text-[10px]">
+                                      <span className="font-black text-amber-300 truncate">
+                                        {m.constellationSymbol} {m.constellationName} • {m.sagaTitle}
+                                      </span>
+                                      <span className="font-mono text-zinc-400 shrink-0">
+                                        #{m.order}/{m.totalInSaga}
+                                      </span>
+                                    </div>
+                                    <div className="text-xs font-black text-white leading-snug mt-0.5">
+                                      {m.title}{' '}
+                                      <span className="text-zinc-400 font-mono text-[10px]">({m.year})</span>
+                                    </div>
+                                  </div>
+                                  <span
+                                    className={`px-2 py-1 rounded-full text-[9.5px] font-black uppercase shrink-0 ${
+                                      m.role === 'ancestral'
+                                        ? 'bg-amber-500/20 border border-amber-400/50 text-amber-200'
+                                        : 'bg-amber-400 text-zinc-950'
+                                    }`}
+                                  >
+                                    {m.role === 'ancestral' ? '✦ Ancestral' : '✦ Acesa'}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </>
                   ) : (
-                    /* Galáxia Trancada — O que falta para liberar */
-                    <div className="rounded-2xl border border-amber-400/35 bg-amber-500/10 p-4 flex flex-col gap-2">
-                      <div className="text-xs font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
-                        <Lock className="w-3.5 h-3.5" /> Requisitos para Abrir {inspectedWorld.title}
-                      </div>
-                      <p className="text-xs text-amber-100 leading-relaxed font-semibold">
-                        {inspectedWorld.unlockHint}
-                      </p>
-                    </div>
+                    <LockedWorldTelemetry
+                      world={inspectedWorld}
+                      highestGalaxyNumber={highestGalaxyNumber}
+                    />
                   )}
                 </div>
               )}
@@ -5128,51 +5886,70 @@ export default function ObservatoryPage({
                   Galáxia {activeGalaxyNumber} pronta para nascer
                 </div>
                 <p className="text-xs text-zinc-300 mt-1.5 leading-relaxed">
-                  A primeira constelação de cada Galáxia é gratuita! Clique em{' '}
-                  <strong className="text-cyan-300">✨ Gerar Constelação (1/10)</strong> acima para acender o céu em Ordem Canônica.
+                  A primeira constelação de cada Galáxia já nasce desbloqueada! Use{' '}
+                  <strong className="text-cyan-300">✨ Gerar Constelação (#1/10)</strong> na central acima para acender o céu em Ordem Canônica.
                 </p>
               </div>
             </div>
           )}
         </div>
 
-        {/* Faixa de Navegação entre Constelações da Galáxia */}
-        {constellations.length > 0 && (
-          <div className="border-t border-zinc-800/80 bg-zinc-950/90 px-4 py-2.5 flex items-center gap-2 overflow-x-auto">
-            <span className="text-[10px] font-black uppercase tracking-wider text-zinc-400 shrink-0">
-              Galáxia {activeGalaxyNumber} ({constellations.length}/10):
-            </span>
-            {constellations.map((c) => {
-              const active = selectedConstellation?.id === c.id;
-              const isLit = c.status === 'illuminated';
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => {
-                    focusConstellation(c, 1.62);
-                    const firstMov = c.stars.find((s) => s.role === 'movie');
+        {/* Trilha Criativa das 10 Constelações da Galáxia (Ativas, Pronta & Bloqueadas com Barra) */}
+        {(Array.isArray(progression.ladder) && progression.ladder.length > 0) || constellations.length > 0 ? (
+          <div className="border-t border-zinc-800/80 bg-zinc-950/90 px-4 py-3.5 flex flex-col gap-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[10.5px] font-black uppercase tracking-wider text-cyan-200">
+                  ✨ Constelações da Galáxia {activeGalaxyNumber} ({constellations.length}/10 no céu)
+                </span>
+                <span className="text-[10px] font-bold text-zinc-400">
+                  • Clique nas ativas para focar • Bloqueadas mostram quanto falta para liberar
+                </span>
+              </div>
+              <span className="text-[10.5px] font-mono font-black text-amber-300">
+                ★ {progression.litPendingMovies}/{progression.totalPendingMovies} acesas na Galáxia
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              {(Array.isArray(progression.ladder) && progression.ladder.length > 0
+                ? progression.ladder
+                : constellations.map((c, idx) => ({
+                    slotNumber: idx + 1,
+                    isCreated: true,
+                    isIlluminated: c.status === 'illuminated',
+                    constellationId: c.id,
+                    constellationName: c.name,
+                    constellationSymbol: c.symbol,
+                    universeTitle: c.universeTitle,
+                    litStarsCount: c.litStarsCount,
+                    movieStarsCount: c.movieStarsCount,
+                    readyStarsCount: c.readyStarsCount,
+                    constellationProgressPct: c.progressPct,
+                  }))
+              ).map((step) => (
+                <GalaxyConstellationSlotCard
+                  key={`track_slot_${step.slotNumber}`}
+                  step={step}
+                  constellations={constellations}
+                  constellationsCount={progression.constellationsCount}
+                  litPendingMovies={progression.effectiveUnlockStars ?? progression.litPendingMovies}
+                  selectedConstellationId={selectedConstellation?.id}
+                  onFocusConstellation={(matched) => {
+                    focusConstellation(matched, 1.62);
+                    const firstMov = matched.stars.find((s) => s.role === 'movie');
                     setSelectedNodeIndex(firstMov ? firstMov.nodeIndex : null);
                   }}
-                  className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 shrink-0 cursor-pointer transition ${
-                    active
-                      ? isLit
-                        ? 'bg-amber-500/20 border-amber-400 text-amber-100'
-                        : 'bg-cyan-500/20 border-cyan-400 text-cyan-100'
-                      : 'bg-zinc-900/80 border-zinc-800 text-zinc-300 hover:border-zinc-600'
-                  }`}
-                >
-                  <span>{c.symbol}</span>
-                  <span>{c.name}</span>
-                  <span className="text-[10px] font-mono opacity-80">
-                    ({c.litStarsCount}/{c.movieStarsCount})
-                  </span>
-                  {isLit && <span className="text-amber-300">✦</span>}
-                </button>
-              );
-            })}
+                  onScrollToDrawHub={() => {
+                    document
+                      .getElementById('observatory-draw-hub')
+                      ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  }}
+                />
+              ))}
+            </div>
           </div>
-        )}
+        ) : null}
       </section>
 
       {/* ====================================================================
@@ -6224,13 +7001,13 @@ export default function ObservatoryPage({
             ) : (
               <div className="flex-1 overflow-y-auto pr-1 flex flex-col gap-3 text-xs text-zinc-300">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  <div className="rounded-2xl border border-cyan-500/35 bg-cyan-950/20 p-3.5 flex flex-col gap-1">
-                    <div className="text-sm font-black text-cyan-200">🔭 Carta Astral</div>
+                  <div className="rounded-2xl border border-amber-500/35 bg-amber-950/20 p-3.5 flex flex-col gap-1">
+                    <div className="text-sm font-black text-amber-200">🌟 Estrela Gratuita</div>
                     <div className="text-[11px] font-bold text-zinc-300">
-                      +1 por filme assistido no catálogo • +1 nos dias 1 e 15 (máx. 8)
+                      +1 nos dias 1 e 15 de cada mês (acumula até 4)
                     </div>
                     <p className="text-[11px] text-zinc-400">
-                      Sorteia uma nova constelação aleatória (forma + universo ou uma das 13 Sagas Independentes) quando o degrau da Galáxia estiver destravado.
+                      Para liberar cada nova constelação, colete estrelas assistindo filmes da Galáxia ou usando suas Estrelas Gratuitas dos dias 1 e 15. Ao completar as estrelas do degrau, o botão acende com notificação 1 para gerar gratuitamente!
                     </p>
                   </div>
 

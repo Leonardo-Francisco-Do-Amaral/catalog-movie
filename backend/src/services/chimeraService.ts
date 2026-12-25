@@ -20,6 +20,19 @@ import {
   ClassPowerWalletStatus,
   consumeClassPowerCharge,
 } from './classPowersService';
+import {
+  ChimeraOracleMode,
+  ChimeraPinnedTarget,
+  ChimeraSearchResultItem,
+  ChimeraSuggestionCompatibility,
+  buildPinnedTargetFromInput,
+  discoverSmartSuggestionsForRecipe,
+  hydrateChimeraContractDisplay,
+  loadChimeraOracleUserContext,
+  searchMoviesWithChimeraXRay,
+} from './chimeraOracleService';
+
+export type { ChimeraOracleMode, ChimeraPinnedTarget, ChimeraSearchResultItem };
 
 export type ChimeraEraKey = 'bw_relic' | 'golden' | 'vhs_classic' | 'modern';
 
@@ -108,6 +121,19 @@ export interface ChimeraSuggestionMovie {
   posterUrl: string | null;
   voteCount: number;
   genres: string[];
+  backdropUrl?: string | null;
+  runtime?: number | null;
+  countries?: string[];
+  directors?: string[];
+  tasteMatchPct?: number;
+  oracleMode?: ChimeraOracleMode;
+  oracleReasons?: string[];
+  oraclePitch?: string;
+  albumCount?: number;
+  albumNames?: string[];
+  synergyBadges?: string[];
+  jackpotPreview?: string[];
+  compatibility?: ChimeraSuggestionCompatibility;
 }
 
 export interface ChimeraSpecialRule {
@@ -226,6 +252,8 @@ export interface ChimeraRecipe {
   emperorTaxMultiplier?: number;
   emperorCurseTaxMultiplier?: number;
   emperorNotes?: string[];
+  oracleMode?: ChimeraOracleMode;
+  pinnedTarget?: ChimeraPinnedTarget | null;
 }
 
 export interface ChimeraMatchedMovieSnapshot {
@@ -2162,7 +2190,32 @@ export async function forgeChimeraContract(
     `INSERT INTO chimera_contracts (status, recipe_json)
      VALUES ('active', $1::jsonb)
      RETURNING *`,
-    [JSON.stringify(finalRecipe)]
+    [
+      JSON.stringify(
+        finalRecipe.tmdbSuggestions?.length
+          ? await (async () => {
+              try {
+                const smart = await discoverSmartSuggestionsForRecipe({
+                  recipe: finalRecipe!,
+                  mode: 'balanced',
+                  fallbackMinVotes:
+                    finalRecipe!.targetYear < 1960 || finalRecipe!.baseCountryXp >= 50 ? 8 : 35,
+                });
+                if (smart.suggestions.length > 0) {
+                  return {
+                    ...finalRecipe!,
+                    oracleMode: 'balanced' as ChimeraOracleMode,
+                    tmdbSuggestions: smart.suggestions,
+                  };
+                }
+              } catch {
+                // fallback silencioso para tmdbSuggestions já sorteado
+              }
+              return finalRecipe!;
+            })()
+          : finalRecipe
+      ),
+    ]
   );
 
   await query(
@@ -4072,7 +4125,10 @@ export async function getQuickChimeraXpSummary(): Promise<ChimeraXpSummary> {
   }
 }
 
-export async function getChimeraStatus(labMode = false): Promise<{
+export async function getChimeraStatus(
+  labMode = false,
+  options: { skipOracleHydrate?: boolean } = {}
+): Promise<{
   wallet: ChimeraWallet;
   activeLimit: number;
   baseActiveLimit: number;
@@ -4125,8 +4181,17 @@ export async function getChimeraStatus(labMode = false): Promise<{
 
   const mapped = (rowsRes.rows || []).map(mapChimeraRow);
   const readyChimeras = mapped.filter((c) => c.status === 'ready_to_claim');
-  const activeChimeras = mapped.filter((c) => c.status === 'active');
+  let activeChimeras = mapped.filter((c) => c.status === 'active');
   const claimedHistory = mapped.filter((c) => c.status === 'claimed');
+
+  if (!options.skipOracleHydrate && activeChimeras.length > 0) {
+    try {
+      const oracleCtx = await loadChimeraOracleUserContext();
+      activeChimeras = activeChimeras.map((c) => hydrateChimeraContractDisplay(c, oracleCtx));
+    } catch (hErr: any) {
+      console.warn('[ChimeraOracle] Erro ao hidratar sugestões em memória:', hErr?.message);
+    }
+  }
 
   const countries = CHIMERA_COUNTRY_BLOCKS.flatMap((blk) =>
     blk.countries.map((c) => ({ iso: c.iso, name: c.name, blockLabel: blk.label }))
@@ -4789,4 +4854,167 @@ export async function activateChimeraBazaarPower(params: {
     bazaarStatus,
     data,
   };
+}
+
+/**
+ * Recalcula APENAS os filmes sugeridos (tmdbSuggestions) de uma Quimera ativa usando o Oráculo Nativo,
+ * preservando 100% os pilares, runas, dificuldade, pinnedTarget e recompensas do contrato ativo.
+ */
+export async function refreshChimeraContractSuggestions(params: {
+  chimeraId: number;
+  mode?: ChimeraOracleMode;
+}): Promise<{
+  chimera: ChimeraContract;
+  data: Awaited<ReturnType<typeof getChimeraStatus>>;
+}> {
+  await ensureChimeraTables();
+  const mode: ChimeraOracleMode = ['balanced', 'taste', 'synergy', 'hidden_gem'].includes(
+    String(params.mode || '')
+  )
+    ? (params.mode as ChimeraOracleMode)
+    : 'balanced';
+
+  const res = await query(`SELECT * FROM chimera_contracts WHERE id = $1`, [params.chimeraId]);
+  if (res.rows.length === 0) {
+    throw new Error('Quimera não encontrada.');
+  }
+  const current = mapChimeraRow(res.rows[0]);
+  if (current.status !== 'active') {
+    throw new Error('Apenas Quimeras ativas podem recalcular sugestões.');
+  }
+
+  const prevIds = (current.recipe.tmdbSuggestions || [])
+    .map((s) => Number(s.tmdbId))
+    .filter(Boolean);
+  const smart = await discoverSmartSuggestionsForRecipe({
+    recipe: current.recipe,
+    mode,
+    excludeTmdbIds: mode === (current.recipe.oracleMode || 'balanced') ? prevIds : [],
+  });
+
+  if (smart.suggestions.length === 0) {
+    throw new Error('Não encontrei novas sugestões inéditas no TMDB para esta Quimera agora.');
+  }
+
+  const updatedRecipe: ChimeraRecipe = {
+    ...current.recipe,
+    oracleMode: mode,
+    tmdbSuggestions: smart.suggestions,
+  };
+
+  const upd = await query(
+    `UPDATE chimera_contracts
+     SET recipe_json = $2::jsonb
+     WHERE id = $1
+     RETURNING *`,
+    [current.id, JSON.stringify(updatedRecipe)]
+  );
+  const data = await getChimeraStatus();
+  return {
+    chimera: mapChimeraRow(upd.rows[0]),
+    data,
+  };
+}
+
+/**
+ * Trava um filme escolhido (de sugestão, busca TMDB ou título próprio) como Alvo na Quimera ativa,
+ * sincronizando automaticamente com os destaques da tela Principal.
+ */
+export async function pinChimeraTargetMovie(params: {
+  chimeraId: number;
+  target: {
+    tmdbId?: number | null;
+    title: string;
+    originalTitle?: string | null;
+    releaseYear?: number | null;
+    posterUrl?: string | null;
+    backdropUrl?: string | null;
+    runtime?: number | null;
+    countries?: string[];
+    genres?: string[];
+    directors?: string[];
+    source?: 'suggestion' | 'custom_search' | 'manual_title';
+    note?: string | null;
+  };
+}): Promise<{
+  chimera: ChimeraContract;
+  data: Awaited<ReturnType<typeof getChimeraStatus>>;
+}> {
+  await ensureChimeraTables();
+  const res = await query(`SELECT * FROM chimera_contracts WHERE id = $1`, [params.chimeraId]);
+  if (res.rows.length === 0) {
+    throw new Error('Quimera não encontrada.');
+  }
+  const current = mapChimeraRow(res.rows[0]);
+  if (current.status !== 'active') {
+    throw new Error('Só é possível travar alvo em Quimeras ativas.');
+  }
+
+  const pinnedTarget = await buildPinnedTargetFromInput({
+    recipe: current.recipe,
+    input: params.target,
+  });
+
+  const updatedRecipe: ChimeraRecipe = {
+    ...current.recipe,
+    pinnedTarget,
+  };
+
+  const upd = await query(
+    `UPDATE chimera_contracts
+     SET recipe_json = $2::jsonb
+     WHERE id = $1
+     RETURNING *`,
+    [current.id, JSON.stringify(updatedRecipe)]
+  );
+  const data = await getChimeraStatus();
+  return {
+    chimera: mapChimeraRow(upd.rows[0]),
+    data,
+  };
+}
+
+export async function unpinChimeraTargetMovie(chimeraId: number): Promise<{
+  chimera: ChimeraContract;
+  data: Awaited<ReturnType<typeof getChimeraStatus>>;
+}> {
+  await ensureChimeraTables();
+  const res = await query(`SELECT * FROM chimera_contracts WHERE id = $1`, [chimeraId]);
+  if (res.rows.length === 0) {
+    throw new Error('Quimera não encontrada.');
+  }
+  const current = mapChimeraRow(res.rows[0]);
+  const updatedRecipe: ChimeraRecipe = {
+    ...current.recipe,
+    pinnedTarget: null,
+  };
+
+  const upd = await query(
+    `UPDATE chimera_contracts
+     SET recipe_json = $2::jsonb
+     WHERE id = $1
+     RETURNING *`,
+    [current.id, JSON.stringify(updatedRecipe)]
+  );
+  const data = await getChimeraStatus();
+  return {
+    chimera: mapChimeraRow(upd.rows[0]),
+    data,
+  };
+}
+
+export async function searchChimeraCustomMovies(
+  chimeraId: number,
+  queryStr: string
+): Promise<ChimeraSearchResultItem[]> {
+  await ensureChimeraTables();
+  const res = await query(`SELECT * FROM chimera_contracts WHERE id = $1`, [chimeraId]);
+  if (res.rows.length === 0) {
+    throw new Error('Quimera não encontrada.');
+  }
+  const current = mapChimeraRow(res.rows[0]);
+  return searchMoviesWithChimeraXRay({
+    recipe: current.recipe,
+    queryStr,
+  });
 }

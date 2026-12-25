@@ -19,6 +19,7 @@ import UniverseMusicPlayer from '../components/UniverseMusicPlayer';
 import HarlequinGlobalCompanion from '../components/HarlequinGlobalCompanion';
 import ApiRefreshToastContainer, { triggerApiRefreshToast } from '../components/ApiRefreshToastContainer';
 import FutureCapsuleMatchedToast from '../components/retrospective/FutureCapsuleMatchedToast';
+import PhysicalShelfMatchedToast from '../components/physicalShelf/PhysicalShelfMatchedToast';
 import {
   calculateClientXpStatus,
   computeXpGainEvent,
@@ -268,6 +269,8 @@ export default function Dashboard({ onLockApp = null }) {
   const [bingoReadyCount, setBingoReadyCount] = useState(0);
   const [observatoryReadyCount, setObservatoryReadyCount] = useState(0);
   const [futureCapsuleReadyCount, setFutureCapsuleReadyCount] = useState(0);
+  const [futureCapsuleAlertCount, setFutureCapsuleAlertCount] = useState(0);
+  const [physicalShelfPendingCount, setPhysicalShelfPendingCount] = useState(0);
   const [retroSubTab, setRetroSubTab] = useState('retro');
   const [toastWalkOfFamePacks, setToastWalkOfFamePacks] = useState([]);
   const [walkOfFameRefreshKey, setWalkOfFameRefreshKey] = useState(0);
@@ -330,16 +333,70 @@ export default function Dashboard({ onLockApp = null }) {
 
   const fetchFutureCapsuleReadyCount = useCallback(async () => {
     try {
-      const res = await axios.get(`${API_BASE_URL}/future-capsules/ready-count`);
+      let includeLab = false;
+      try {
+        includeLab = window.localStorage.getItem('future_capsule_show_lab') === '1';
+      } catch {
+        includeLab = false;
+      }
+      const res = await axios.get(`${API_BASE_URL}/future-capsules/ready-count`, {
+        params: { includeLab },
+      });
       if (res.data?.success && res.data?.data) {
-        setFutureCapsuleReadyCount(Number(res.data.data.readyCount || 0));
+        const readyCnt = Number(res.data.data.readyCount || 0);
+        const alertCnt = Number(res.data.data.releaseAlertCount || 0);
+        const alerts = Array.isArray(res.data.data.releaseAlerts)
+          ? res.data.data.releaseAlerts
+          : [];
+        setFutureCapsuleReadyCount(readyCnt);
+        setFutureCapsuleAlertCount(alertCnt);
+
+        if (alerts.length > 0) {
+          try {
+            const seenRaw = window.sessionStorage.getItem('cine_capsule_release_toast_seen_ids') || '';
+            const seenSet = new Set(seenRaw.split(',').filter(Boolean));
+            const unseen = alerts.filter(
+              (a) => !seenSet.has(`${a.id}:${a.activeAlertKind || 'premiere'}`)
+            );
+            if (unseen.length > 0) {
+              unseen.forEach((a) => seenSet.add(`${a.id}:${a.activeAlertKind || 'premiere'}`));
+              window.sessionStorage.setItem(
+                'cine_capsule_release_toast_seen_ids',
+                Array.from(seenSet).join(',')
+              );
+              triggerApiRefreshToast({
+                isCapsuleReleaseAlert: true,
+                alerts: unseen,
+              });
+            }
+          } catch {
+            // ignore sessionStorage errors
+          }
+        }
       }
     } catch {
       // ignora erro se backend estiver offline
     }
   }, []);
 
-  const checkMovieWalkOfFamePacks = useCallback(
+  const fetchPhysicalShelfReadyCount = useCallback(async () => {
+    try {
+      let includeLab = false;
+      try {
+        includeLab = window.localStorage.getItem('future_capsule_show_lab') === '1';
+      } catch {
+        includeLab = false;
+      }
+      const res = await axios.get(`${API_BASE_URL}/physical-shelf/ready-count`, {
+        params: { includeLab: includeLab ? '1' : '0' },
+      });
+      if (res.data?.success && res.data?.data) {
+        setPhysicalShelfPendingCount(Number(res.data.data.pendingCount || 0));
+      }
+    } catch {
+      // ignora erro se backend estiver offline
+    }
+  }, []); useCallback(
     async (movieId, movieTitle) => {
       if (!movieId && !movieTitle) return;
       const knownBefore = new Set(knownWalkPackIdsRef.current);
@@ -626,7 +683,7 @@ export default function Dashboard({ onLockApp = null }) {
   const handleNavigateTab = useCallback((nextTab, nextScope = null) => {
     if (nextTab === 'home') {
       if (
-        ['overview', 'trophies', 'walk_of_fame', 'challenge', 'studio_boulevard'].includes(nextScope)
+        ['overview', 'trophies', 'walk_of_fame', 'challenge', 'studio_boulevard', 'physical_shelf'].includes(nextScope)
       ) {
         setHomeSubTab(nextScope);
       } else if (nextScope === null) {
@@ -635,7 +692,12 @@ export default function Dashboard({ onLockApp = null }) {
       setActiveTab('home');
       return;
     }
-    if (nextTab === 'trophies' || nextTab === 'challenge' || nextTab === 'studio_boulevard') {
+    if (
+      nextTab === 'trophies' ||
+      nextTab === 'challenge' ||
+      nextTab === 'studio_boulevard' ||
+      nextTab === 'physical_shelf'
+    ) {
       setHomeSubTab(nextTab);
       setActiveTab('home');
       return;
@@ -736,6 +798,9 @@ export default function Dashboard({ onLockApp = null }) {
         setActiveTab('home');
       } else if (h === '#boulevard' || h === '#estudios') {
         setHomeSubTab('studio_boulevard');
+        setActiveTab('home');
+      } else if (h === '#estante' || h === '#estante-fisica' || h === '#shelf') {
+        setHomeSubTab('physical_shelf');
         setActiveTab('home');
       } else if (h === '#diretores' || h === '#directors') {
         setWalkOfFameScope('directors');
@@ -890,7 +955,8 @@ export default function Dashboard({ onLockApp = null }) {
     fetchWalkOfFamePacks();
     fetchGuildReadyCounts();
     fetchFutureCapsuleReadyCount();
-  }, [fetchWalkOfFamePacks, fetchGuildReadyCounts, fetchFutureCapsuleReadyCount]);
+    fetchPhysicalShelfReadyCount();
+  }, [fetchWalkOfFamePacks, fetchGuildReadyCounts, fetchFutureCapsuleReadyCount, fetchPhysicalShelfReadyCount]);
 
   useEffect(() => {
     const onSecretSync = () => fetchGuildReadyCounts('secret');
@@ -898,19 +964,28 @@ export default function Dashboard({ onLockApp = null }) {
     const onBingoSync = () => fetchGuildReadyCounts('bingo');
     const onObservatorySync = () => fetchGuildReadyCounts('observatory');
     const onFutureCapsuleSync = () => fetchFutureCapsuleReadyCount();
+    const onPhysicalShelfSync = (e) => {
+      if (typeof e?.detail?.pendingCount === 'number') {
+        setPhysicalShelfPendingCount(Number(e.detail.pendingCount || 0));
+        return;
+      }
+      fetchPhysicalShelfReadyCount();
+    };
     window.addEventListener('cine-secret-draw-sync', onSecretSync);
     window.addEventListener('cine-chimera-sync', onChimeraSync);
     window.addEventListener('cine-bingo-sync', onBingoSync);
     window.addEventListener('cine-observatory-sync', onObservatorySync);
     window.addEventListener('cine-future-capsules-sync', onFutureCapsuleSync);
+    window.addEventListener('cine-physical-shelf-sync', onPhysicalShelfSync);
     return () => {
       window.removeEventListener('cine-secret-draw-sync', onSecretSync);
       window.removeEventListener('cine-chimera-sync', onChimeraSync);
       window.removeEventListener('cine-bingo-sync', onBingoSync);
       window.removeEventListener('cine-observatory-sync', onObservatorySync);
       window.removeEventListener('cine-future-capsules-sync', onFutureCapsuleSync);
+      window.removeEventListener('cine-physical-shelf-sync', onPhysicalShelfSync);
     };
-  }, [fetchGuildReadyCounts, fetchFutureCapsuleReadyCount]);
+  }, [fetchGuildReadyCounts, fetchFutureCapsuleReadyCount, fetchPhysicalShelfReadyCount]);
 
   // Extrai tags, gêneros, países e áudios únicos de todos os filmes da base para os filtros
   useEffect(() => {
@@ -1535,6 +1610,8 @@ export default function Dashboard({ onLockApp = null }) {
         chimeraReadyCount={chimeraReadyCount}
         guildReadyCount={secretReadyCount + chimeraReadyCount + bingoReadyCount + observatoryReadyCount}
         futureCapsuleReadyCount={futureCapsuleReadyCount}
+        futureCapsuleAlertCount={futureCapsuleAlertCount}
+        physicalShelfPendingCount={physicalShelfPendingCount}
         onLockApp={onLockApp}
       />
 
@@ -1584,6 +1661,24 @@ export default function Dashboard({ onLockApp = null }) {
                   setReviewSearchQuery('');
                   setIsFormOpen(true);
                 }}
+                onOpenMovieFormPrefilled={(item) => {
+                  setEditingMovie(null);
+                  setActiveSecretDrawCard(item?.secretDrawCardPayload || null);
+                  setInitialReleaseYear(item?.releaseYear ? String(item.releaseYear) : '');
+                  setInitialTmdbId(item?.tmdbId ? Number(item.tmdbId) : null);
+                  setReviewSearchQuery(item?.tmdbId ? '' : item?.originalTitle || item?.title || '');
+                  setIsFormOpen(true);
+                }}
+                onEditCatalogMovie={(item) => {
+                  const found =
+                    allMovies.find((m) => Number(m.movie_id) === Number(item?.movieId)) ||
+                    item?.catalogMovieRaw ||
+                    null;
+                  if (!found) return;
+                  setEditingMovie(found);
+                  setReviewSearchQuery('');
+                  setIsFormOpen(true);
+                }}
                 walkOfFameRefreshKey={walkOfFameRefreshKey}
                 walkOfFameScope={walkOfFameScope}
                 onWalkOfFameScopeChange={setWalkOfFameScope}
@@ -1591,6 +1686,8 @@ export default function Dashboard({ onLockApp = null }) {
                 walkOfFamePackCount={walkOfFamePacks.length}
                 guildReadyCount={secretReadyCount + chimeraReadyCount + bingoReadyCount + observatoryReadyCount}
                 futureCapsuleReadyCount={futureCapsuleReadyCount}
+                futureCapsuleAlertCount={futureCapsuleAlertCount}
+                physicalShelfPendingCount={physicalShelfPendingCount}
                 onOpenAddMovieForCountry={(_countryName, wishTitle) => {
                   setEditingMovie(null);
                   setInitialReleaseYear('');
@@ -1619,6 +1716,8 @@ export default function Dashboard({ onLockApp = null }) {
                 onSubTabChange={setRetroSubTab}
                 futureCapsuleReadyCount={futureCapsuleReadyCount}
                 onFutureCapsuleReadyCountChange={setFutureCapsuleReadyCount}
+                futureCapsuleAlertCount={futureCapsuleAlertCount}
+                onFutureCapsuleAlertCountChange={setFutureCapsuleAlertCount}
                 navbarSearchQuery={searchQuery}
                 onOpenAddMovieForYear={(yearNumber, wishTitle) => {
                   setEditingMovie(null);
@@ -2104,6 +2203,12 @@ export default function Dashboard({ onLockApp = null }) {
       <UniverseMusicPlayer />
       <HarlequinGlobalCompanion />
       <FutureCapsuleMatchedToast />
+      <PhysicalShelfMatchedToast
+        onOpenShelfCase={() => {
+          setHomeSubTab('physical_shelf');
+          setActiveTab('home');
+        }}
+      />
     </div>
   );
 }

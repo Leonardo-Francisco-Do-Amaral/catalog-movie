@@ -88,6 +88,8 @@ export default function RetrospectivePage({
   onSubTabChange = null,
   futureCapsuleReadyCount = 0,
   onFutureCapsuleReadyCountChange = null,
+  futureCapsuleAlertCount = 0,
+  onFutureCapsuleAlertCountChange = null,
   onOpenAddMovieFromCapsule = null,
   navbarSearchQuery = '',
   onOpenAddMovieForYear = null,
@@ -396,7 +398,7 @@ export default function RetrospectivePage({
             className={`px-4 py-2 rounded-xl border text-xs font-black uppercase tracking-wider transition cursor-pointer inline-flex items-center gap-2 ${
               pageMode === 'future'
                 ? 'border-fuchsia-400/75 bg-gradient-to-r from-fuchsia-500/25 via-purple-500/20 to-cyan-500/20 text-fuchsia-100 shadow-lg shadow-fuchsia-500/15'
-                : futureCapsuleReadyCount > 0
+                : futureCapsuleReadyCount > 0 || futureCapsuleAlertCount > 0
                   ? 'border-fuchsia-400/55 bg-fuchsia-500/12 text-fuchsia-200 hover:bg-fuchsia-500/20'
                   : 'border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:text-zinc-200'
             }`}
@@ -405,6 +407,11 @@ export default function RetrospectivePage({
             {futureCapsuleReadyCount > 0 && (
               <span className="px-1.5 py-0.5 rounded-full bg-fuchsia-400 text-slate-950 text-[9.5px] font-black animate-pulse">
                 🔮 {futureCapsuleReadyCount}
+              </span>
+            )}
+            {futureCapsuleAlertCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-emerald-400 text-slate-950 text-[9.5px] font-black animate-pulse">
+                🎟️ {futureCapsuleAlertCount}
               </span>
             )}
           </button>
@@ -439,6 +446,7 @@ export default function RetrospectivePage({
         >
           <FutureCapsuleTab
             onReadyCountChange={(cnt) => onFutureCapsuleReadyCountChange?.(cnt)}
+            onAlertCountChange={(cnt) => onFutureCapsuleAlertCountChange?.(cnt)}
             onOpenAddMovieFromCapsule={onOpenAddMovieFromCapsule}
           />
         </React.Suspense>

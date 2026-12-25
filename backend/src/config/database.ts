@@ -34,6 +34,11 @@ const pool = databaseUrl
       ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
     });
 
+// Evita crash por evento 'error' não tratado em clientes ociosos (ex.: reinício de pooler Neon)
+pool.on('error', (err: any) => {
+  console.warn('[Database] Erro em cliente ocioso do pool (reconexão automática):', err?.message || err);
+});
+
 const transactionClientStorage = new AsyncLocalStorage<PoolClient>();
 
 export const runWithTransactionClient = <T>(

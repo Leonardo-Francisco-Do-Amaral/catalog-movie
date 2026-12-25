@@ -1970,12 +1970,12 @@ function findStarSearchMatch(star, normalizedQuery) {
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/35 text-amber-300 font-mono">
                   {isDirectorsPage
-                    ? `CALÇADA DA FAMA • DIRETORES & ROTEIRISTAS #001–#${String(stars.length || 47).padStart(3, '0')}`
+                    ? `CALÇADA DA FAMA • DIRETORES & ROTEIRISTAS #001–#${String(stars.length || 81).padStart(3, '0')}`
                     : isDubladoresPage
-                    ? `CALÇADA DA FAMA • DUBLADORES #001–#${String(stars.length || 33).padStart(3, '0')}`
+                    ? `CALÇADA DA FAMA • DUBLADORES #001–#${String(stars.length || 32).padStart(3, '0')}`
                     : isComposersPage
-                    ? `CALÇADA DA FAMA • COMPOSITORES & TRILHAS #001–#${String(stars.length || 31).padStart(3, '0')}`
-                    : `CALÇADA DA FAMA • ATORES, CASAIS & ELENCOS #001–#${String(stars.length || 67).padStart(3, '0')}`}
+                    ? `CALÇADA DA FAMA • COMPOSITORES & TRILHAS #001–#${String(stars.length || 30).padStart(3, '0')}`
+                    : `CALÇADA DA FAMA • ATORES, CASAIS & ELENCOS #001–#${String(stars.length || 148).padStart(3, '0')}`}
                 </span>
                 {isDubladoresPage ? (
                   <span className="text-[10px] font-mono text-zinc-400">
@@ -2277,7 +2277,7 @@ function findStarSearchMatch(star, normalizedQuery) {
                 <option value="progress">Ordenar: Maior %</option>
                 <option value="watched">Ordenar: Mais Filmes</option>
                 <option value="album">
-                  Ordenar: Nº (#001–#{String(stars.length || (isDirectorsPage ? 47 : isDubladoresPage ? 33 : isComposersPage ? 31 : 67)).padStart(3, '0')})
+                  Ordenar: Nº (#001–#{String(stars.length || (isDirectorsPage ? 81 : isDubladoresPage ? 32 : isComposersPage ? 30 : 148)).padStart(3, '0')})
                 </option>
                 <option value="az">Ordenar: A–Z</option>
               </select>
@@ -3679,6 +3679,9 @@ function findStarSearchMatch(star, normalizedQuery) {
 
             <ul className="space-y-2.5 text-xs sm:text-sm text-zinc-300 leading-relaxed">
               <li className="rounded-xl bg-zinc-900/65 border border-zinc-800/80 p-3">
+                <strong className="text-white">Alfred Hitchcock:</strong> Embora seja um dos cineastas mais influentes da história do cinema, os relatos de assédio sexual, perseguição obsessiva e retaliação profissional sofridos pela atriz Tippi Hedren durante e após as filmagens de Os Pássaros e Marnie, somados ao seu histórico de controle abusivo sobre suas protagonistas, tornam uma homenagem pessoal incompatível com a proposta deste álbum.
+              </li>
+              <li className="rounded-xl bg-zinc-900/65 border border-zinc-800/80 p-3">
                 <strong className="text-white">Bryan Singer e Joss Whedon:</strong> Ambos acumulam denúncias sérias de abuso, assédio e criação de ambientes tóxicos nos bastidores, o que resultou no afastamento definitivo de grandes estúdios.
               </li>
               <li className="rounded-xl bg-zinc-900/65 border border-zinc-800/80 p-3">
@@ -3692,6 +3695,9 @@ function findStarSearchMatch(star, normalizedQuery) {
               </li>
               <li className="rounded-xl bg-zinc-900/65 border border-zinc-800/80 p-3">
                 <strong className="text-white">Jackie Chan:</strong> Embora tenha marcado décadas no cinema de ação e artes marciais, episódios públicos graves envolvendo sua vida pessoal e política pesaram contra uma homenagem aqui — como o relacionamento extraconjugal que gerou sua filha Etta Ng (nascida em 1999) e o distanciamento que culminou no vídeo gravado por ela no Canadá em 2018 relatando estar sem-teto e sem amparo familiar, somados ao seu alinhamento explícito em apoio ao governo e ao Partido Comunista Chinês (incluindo atuação na CCPPC e críticas aos protestos pró-democracia em Hong Kong).
+              </li>
+              <li className="rounded-xl bg-zinc-900/65 border border-zinc-800/80 p-3">
+                <strong className="text-white">James Marsden:</strong> Apesar de ter marcado gerações como o Ciclope na franquia X-Men e em filmes populares como Sonic, o documentário Quiet on Set (2024) revelou que o ator escreveu em 2004 uma carta à Justiça pedindo clemência para Brian Peck — condenado pelo abuso sexual do então adolescente Drake Bell —, minimizando a gravidade do crime e defendendo-o enfaticamente. O peso desse apoio, somado à ausência de qualquer retratação ou pedido público de desculpas à vítima desde que o caso veio à tona, torna sua homenagem incompatível com os valores e o respeito exigidos neste álbum.
               </li>
               <li className="rounded-xl bg-zinc-900/65 border border-zinc-800/80 p-3">
                 <strong className="text-white">Jared Leto:</strong> Apesar do Oscar por Clube de Compras Dallas, os episódios ligados aos retiros exclusivos de sua banda em uma ilha privada — cercados por boatos de dinâmica de "seita" e estética messiânica — somados a reportagens investigativas recentes sobre acusações de conduta imprópria afastam o artista dos valores e do respeito exigidos neste álbum.

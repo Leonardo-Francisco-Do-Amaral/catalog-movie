@@ -243,12 +243,19 @@ export async function ensureWalkOfFameTables(): Promise<void> {
     'cf_haley_joel_osment',
     'cf_ray_milland',
     'cf_farley_granger',
+    'cf_alfred_hitchcock',
+    'cf_alexandre_desplat',
+    'cf_jim_cummings',
   ];
   await query(`DELETE FROM walk_of_fame_packs WHERE star_id = ANY($1)`, [retiredStarIds]).catch(() => {});
   await query(`DELETE FROM walk_of_fame_album_state WHERE star_id = ANY($1)`, [retiredStarIds]).catch(() => {});
+  await query(`DELETE FROM walk_of_fame_fandom_credits WHERE star_id = ANY($1)`, [retiredStarIds]).catch(() => {});
   await query(
-    `DELETE FROM walk_of_fame_person_cache WHERE cache_key = ANY($1) OR cache_key LIKE 'cf_stellan_renate::%' OR cache_key = 'cf_futuro_fora_eua::levi_miller'`,
+    `DELETE FROM walk_of_fame_person_cache WHERE cache_key = ANY($1) OR cache_key LIKE 'cf_stellan_renate::%' OR cache_key IN ('cf_futuro_fora_eua::levi_miller', 'cf_lendas_mansao_x_2000::james_marsden')`,
     [retiredStarIds]
+  ).catch(() => {});
+  await query(
+    `UPDATE walk_of_fame_album_state SET featured_member_name = NULL WHERE star_id = 'cf_lendas_mansao_x_2000' AND featured_member_name = 'James Marsden'`
   ).catch(() => {});
 
   walkTablesEnsured = true;
@@ -1372,6 +1379,7 @@ function buildGroupMemberSummary(
   def: {
     name: string;
     roleLabel: string;
+    bioFallback?: string;
     oscarWins?: number;
     oscarNominations?: number;
     nationalityCode?: string;
@@ -1407,12 +1415,18 @@ function buildGroupMemberSummary(
     (resolved.profile.biography && resolved.profile.biography.length >= 40
       ? resolved.profile.biography
       : null) ||
+    (resolved.wikiExtract && resolved.wikiExtract.length >= 90 ? resolved.wikiExtract : null) ||
+    def.bioFallback ||
     resolved.wikiExtract ||
     resolved.profile.biography ||
     `${def.name} (${def.roleLabel}) compõe esta estrela em conjunto no catálogo.`;
   const bioSource =
     resolved.profile.biography && resolved.profile.biography.length >= 40
       ? 'TMDB PT-BR'
+      : resolved.wikiExtract && resolved.wikiExtract.length >= 90
+      ? 'Wikipedia PT-BR'
+      : def.bioFallback
+      ? 'Curadoria'
       : resolved.wikiExtract
       ? 'Wikipedia PT-BR'
       : 'Curadoria';
@@ -2314,7 +2328,7 @@ async function computeWalkOfFameBase(
         for (const c of g.resolved!.credits) pushCredit(c);
       }
     }
-    if (star.kind === 'group') {
+    if (star.kind === 'group' || groupResolved.length > 0) {
       combinedCredits.sort((a, b) => {
         const scoreA = a.popularity * 2 + Math.min(2000, a.vote_count) * 0.03;
         const scoreB = b.popularity * 2 + Math.min(2000, b.vote_count) * 0.03;
@@ -2325,11 +2339,17 @@ async function computeWalkOfFameBase(
     const creditMovieIds = seenCreditIds;
     const groupCreditIdSets = groupResolved.map((g) => {
       const mCredits = Array.isArray(g.resolved?.credits) ? g.resolved!.credits : [];
+      const mCreditById = new Map<number, CachedPersonCredit>();
+      for (const c of mCredits) {
+        const cid = Number(c?.id || 0);
+        if (cid && !mCreditById.has(cid)) mCreditById.set(cid, c);
+      }
       return {
         g,
         mPid: g.resolved?.profile?.tmdbId ? Number(g.resolved.profile.tmdbId) : null,
         mCredits,
         mCreditIds: new Set(mCredits.map((c) => Number(c.id))),
+        mCreditById,
       };
     });
 
@@ -2588,6 +2608,19 @@ async function computeWalkOfFameBase(
         matchedCatalogMovies.push(m);
         const creditMatch = m.tmdb_id ? creditByTmdbId.get(Number(m.tmdb_id)) || null : null;
         const rawBd = m.backdrop_path || creditMatch?.backdrop_path || null;
+        const dirMemberNames: string[] = [];
+        for (const entry of groupCreditIdSets) {
+          if (!entry.g.resolved) continue;
+          const mPids = new Set<number>(entry.mPid ? [entry.mPid] : []);
+          const mCheck = resolveDirectorRoleForCatalogMovie(
+            m,
+            mPids,
+            [entry.g.def.name],
+            entry.mCredits,
+            entry.mCreditById
+          );
+          if (mCheck.matched) dirMemberNames.push(entry.g.def.name);
+        }
         watchedFilms.push({
           movieId: m.movie_id,
           title: m.title,
@@ -2603,7 +2636,7 @@ async function computeWalkOfFameBase(
           yearSeen: m.year_seen,
           character: formatDirectorRoleLabel(dirInfo.roleType),
           roleType: dirInfo.roleType,
-          memberNames: [],
+          memberNames: dirMemberNames,
           source: 'tmdb_crew',
         });
       }

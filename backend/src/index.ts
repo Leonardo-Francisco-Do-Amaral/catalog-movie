@@ -111,6 +111,10 @@ import {
   checkChimeraMatchOnMovieSave,
   activateChimeraClassPower,
   activateChimeraBazaarPower,
+  refreshChimeraContractSuggestions,
+  pinChimeraTargetMovie,
+  unpinChimeraTargetMovie,
+  searchChimeraCustomMovies,
 } from './services/chimeraService';
 import {
   ensureBingoTables,
@@ -140,10 +144,10 @@ import {
   harvestAllReadyStars,
   useConstellationPower,
   labAddObservatoryToken,
+  insertFreeStarIntoGalaxy,
   rerollWholeConstellation,
   swapConstellationStarFromUniverse,
   labMarkStarReady,
-  grantObservatoryAstralChartOnMovieSave,
   simulateLightStar,
   labIlluminateConstellation,
   labPreparePortalForGalaxy,
@@ -167,6 +171,17 @@ import {
 } from './services/guildBazaarService';
 import { getStudioShowcase } from './services/studioBoulevardService';
 import {
+  attachPhysicalShelfToMovies,
+  buildPhysicalShelfPayload,
+  completePhysicalShelfRitual,
+  createPhysicalShelfItem,
+  createPhysicalShelfItemsBatch,
+  getPhysicalShelfPendingSummary,
+  matchPhysicalShelfOnMovieAdd,
+  resolvePhysicalShelfBatchFromTmdb,
+  searchPhysicalShelfTmdb,
+} from './services/physicalShelfService';
+import {
   ensureFutureCapsulesTable,
   searchTmdbAntiSpoiler,
   createFutureCapsule,
@@ -182,7 +197,19 @@ import {
   startCapsuleReleaseDateRefreshJob,
   getCapsuleReleaseDateRefreshJob,
   cancelCapsuleReleaseDateRefreshJob,
+  resolveFutureCapsulesBatchFromTmdb,
+  createFutureCapsulesBatch,
+  labTriggerCapsuleReleaseAlert,
+  handleCapsuleReleaseAlertAction,
+  toggleCapsuleNotifyOnDigital,
+  labResetAllReleaseAlerts,
+  linkCapsuleToTmdb,
 } from './services/futureCapsuleService';
+import {
+  buildPrincipalStreamingFeed,
+  getStreamingTrailerForMovie,
+  invalidatePrincipalStreamingCache,
+} from './services/principalStreamingService';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
@@ -425,7 +452,8 @@ ${SECRET_DRAW_MOVIE_SELECT_FIELDS}
     if (result.rows.length === 0) {
       return res.status(404).json({ success: false, error: 'Nenhum filme assistido encontrado no banco.' });
     }
-    return res.json({ success: true, data: result.rows[0] });
+    const enrichedRows = await attachPhysicalShelfToMovies(result.rows);
+    return res.json({ success: true, data: enrichedRows[0] });
   } catch (err: any) {
     console.error('[Express] Erro ao buscar último filme:', err.message);
     return res.status(500).json({ success: false, error: err.message });
@@ -467,7 +495,8 @@ ${SECRET_DRAW_MOVIE_SELECT_FIELDS}
       ORDER BY mv.year_seen DESC NULLS LAST, mv.month_seen DESC NULLS LAST, mv.watched_at DESC, mv.id DESC;
     `;
     const result = await query(sql);
-    return res.json({ success: true, data: result.rows });
+    const enrichedRows = await attachPhysicalShelfToMovies(result.rows);
+    return res.json({ success: true, data: enrichedRows });
   } catch (err: any) {
     console.error('[Express] Erro ao buscar favoritos:', err.message);
     return res.status(500).json({ success: false, error: err.message });
@@ -517,7 +546,8 @@ ${SECRET_DRAW_MOVIE_SELECT_FIELDS}
       ORDER BY mv.year_seen DESC NULLS LAST, mv.month_seen DESC NULLS LAST, mv.watched_at DESC, mv.id DESC;
     `;
     const result = await query(sql);
-    return res.json({ success: true, data: result.rows });
+    const enrichedRows = await attachPhysicalShelfToMovies(result.rows);
+    return res.json({ success: true, data: enrichedRows });
   } catch (err: any) {
     console.error('[Express] Erro ao buscar terror/suspense:', err.message);
     return res.status(500).json({ success: false, error: err.message });
@@ -583,7 +613,8 @@ ${SECRET_DRAW_MOVIE_SELECT_FIELDS}
       ORDER BY mv.year_seen DESC NULLS LAST, mv.month_seen DESC NULLS LAST, mv.watched_at DESC, mv.id DESC;
     `;
     const result = await query(sql);
-    return res.json({ success: true, data: result.rows });
+    const enrichedRows = await attachPhysicalShelfToMovies(result.rows);
+    return res.json({ success: true, data: enrichedRows });
   } catch (err: any) {
     console.error('[Express] Erro ao buscar todos os filmes:', err.message);
     return res.status(500).json({ success: false, error: err.message });
@@ -1217,6 +1248,7 @@ app.post('/api/movies/add', upload.single('poster_file'), async (req: Request, r
     await dbClient.query('COMMIT');
     invalidateWalkOfFameCache();
     invalidateWorldChallengeCache();
+    invalidatePrincipalStreamingCache();
     const secretDrawCompleted = await checkAndCompleteActiveDrawOnMovieSave({
       movieId,
       tmdbId: effectiveTmdbId,
@@ -1244,18 +1276,15 @@ app.post('/api/movies/add', upload.single('poster_file'), async (req: Request, r
       console.warn('[Chimera] Erro ao verificar match de Quimera ativa:', chErr?.message);
       return [];
     });
-    const [observatorySync, astralWalletAfterMovie] = await Promise.all([
-      syncObservatoryAgainstCatalog().catch((obsErr: any) => {
-        console.warn('[Observatory] Erro ao sincronizar céu estrelado pós-cadastro:', obsErr?.message);
-        return { newlyLitStars: [], newlyIlluminatedConstellations: [] };
-      }),
-      grantObservatoryAstralChartOnMovieSave(1).catch(() => null),
-    ]);
+    const observatorySync = await syncObservatoryAgainstCatalog().catch((obsErr: any) => {
+      console.warn('[Observatory] Erro ao sincronizar céu estrelado pós-cadastro:', obsErr?.message);
+      return { newlyLitStars: [], newlyIlluminatedConstellations: [] };
+    });
     const observatoryMatched = {
       newlyLitStars: observatorySync.newlyLitStars,
       newlyIlluminatedConstellations: observatorySync.newlyIlluminatedConstellations,
-      astralChartGranted: Boolean(astralWalletAfterMovie),
-      astralChartsRemaining: astralWalletAfterMovie?.astralChartsRemaining ?? null,
+      astralChartGranted: false,
+      astralChartsRemaining: null,
     };
     // O filme já foi COMMITado: falhas na avaliação de eventos NUNCA devem virar 500 ("erro ao cadastrar").
     const savedEvents = await evaluatePostMovieSaveEvents({
@@ -1308,6 +1337,17 @@ app.post('/api/movies/add', upload.single('poster_file'), async (req: Request, r
       console.warn('[FutureCapsules] Erro ao verificar cápsula lacrada pós-cadastro:', fcErr?.message);
       return null;
     });
+    const physicalShelfMatched = await matchPhysicalShelfOnMovieAdd({
+      movieId,
+      tmdbId: effectiveTmdbId,
+      title: String(title || ''),
+      originalTitle: original_title ? String(original_title) : null,
+      releaseYear: parseNullableNumeric(release_year),
+      posterUrl: finalPosterUrl,
+    }).catch((psErr: any) => {
+      console.warn('[PhysicalShelf] Erro ao verificar disco na estante pós-cadastro:', psErr?.message);
+      return null;
+    });
     return res.json({
       success: true,
       isGhost: false,
@@ -1316,6 +1356,7 @@ app.post('/api/movies/add', upload.single('poster_file'), async (req: Request, r
       chimeraMatched,
       observatoryMatched,
       futureCapsuleMatched,
+      physicalShelfMatched,
       ...savedEvents,
     });
   } catch (err: any) {
@@ -1533,6 +1574,7 @@ app.put('/api/movies/edit/:id', upload.single('poster_file'), async (req: Reques
     await dbClient.query('COMMIT');
     invalidateWalkOfFameCache();
     invalidateWorldChallengeCache();
+    invalidatePrincipalStreamingCache();
     const chimeraMatched = await checkChimeraMatchOnMovieSave({
       movieId: activeMovieId,
       title: String(title || ''),
@@ -1601,6 +1643,7 @@ app.delete('/api/movies/:id', async (req: Request, res: Response) => {
     await dbClient.query('COMMIT');
     invalidateWalkOfFameCache();
     invalidateWorldChallengeCache();
+    invalidatePrincipalStreamingCache();
     console.log(`[Express] Filme com ID ${movieId} foi deletado permanentemente.`);
     // Reavalia Códice dos Universos, troféus e Observatório Astral após deletar filme
     evaluateAndBuildUniverseCodex({ persist: true })
@@ -1800,7 +1843,8 @@ app.post('/api/countries/add', async (req: Request, res: Response) => {
       RETURNING id, name;
     `;
     const result = await query(sql, [name.trim()]);
-    return res.json({ success: true, data: result.rows[0] });
+    const enrichedRows = await attachPhysicalShelfToMovies(result.rows);
+    return res.json({ success: true, data: enrichedRows[0] });
   } catch (err: any) {
     console.error('[Express] Erro ao adicionar país:', err.message);
     return res.status(500).json({ success: false, error: err.message });
@@ -1838,6 +1882,144 @@ app.get('/api/studio-boulevard/showcase', async (req: Request, res: Response) =>
     return res.json({ success: true, data });
   } catch (err: any) {
     console.error('[Express] Erro ao montar vitrines do Boulevard dos Estúdios:', err.message);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Rota: Estante Física — coleções físicas cruzadas com o catálogo e módulos do site (sem XP/ouro)
+app.get('/api/physical-shelf', async (req: Request, res: Response) => {
+  try {
+    const includeLab =
+      String(req.query.includeLab || '') === '1' || String(req.query.includeLab || '') === 'true';
+    const data = await buildPhysicalShelfPayload({ includeLab });
+    return res.json({ success: true, data });
+  } catch (err: any) {
+    console.error('[Express] Erro ao montar Estante Física:', err.message);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Rota: Estante Física — contador global de discos com notificação pendente para guardar na caixinha
+app.get('/api/physical-shelf/ready-count', async (req: Request, res: Response) => {
+  try {
+    const includeLab =
+      String(req.query.includeLab || '') === '1' || String(req.query.includeLab || '') === 'true';
+    const data = await getPhysicalShelfPendingSummary({ includeLab });
+    return res.json({ success: true, data });
+  } catch (err: any) {
+    console.error('[Express] Erro ao contar rituais pendentes da Estante Física:', err.message);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Rota: Estante Física — conclui ritual de devolver/guardar o disco na caixinha
+app.post('/api/physical-shelf/rituals/complete', async (req: Request, res: Response) => {
+  try {
+    const includeLab =
+      String(req.query.includeLab || '') === '1' ||
+      String(req.query.includeLab || '') === 'true' ||
+      req.body?.includeLab === true;
+    const data = await completePhysicalShelfRitual({
+      ritualId: req.body?.ritualId ? Number(req.body.ritualId) : null,
+      itemId: req.body?.itemId ? String(req.body.itemId) : null,
+      tmdbId: req.body?.tmdbId ? Number(req.body.tmdbId) : null,
+      includeLab,
+    });
+    return res.json({ success: true, data });
+  } catch (err: any) {
+    console.error('[Express] Erro ao concluir ritual da Estante Física:', err.message);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+// Rota: Estante Física — busca anti-spoiler no TMDB indicando se já está no Cofre ou Estante
+app.get('/api/physical-shelf/search-tmdb', async (req: Request, res: Response) => {
+  try {
+    const queryText = String(req.query?.query || '');
+    if (!queryText.trim()) {
+      return res.json({ success: true, results: [] });
+    }
+    const includeLab =
+      String(req.query.includeLab || '') === '1' || String(req.query.includeLab || '') === 'true';
+    const results = await searchPhysicalShelfTmdb(queryText, includeLab);
+    return res.json({ success: true, results });
+  } catch (err: any) {
+    console.error('[Express] Erro na busca TMDB da Estante Física:', err.message);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Rota: Estante Física — resolução em lote no TMDB (anti-spoiler para itens no Cofre)
+app.post('/api/physical-shelf/batch-resolve-tmdb', async (req: Request, res: Response) => {
+  try {
+    const items = Array.isArray(req.body?.items) ? req.body.items : [];
+    const includeLab =
+      String(req.query.includeLab || '') === '1' ||
+      String(req.query.includeLab || '') === 'true' ||
+      req.body?.includeLab === true;
+    const results = await resolvePhysicalShelfBatchFromTmdb(items, includeLab);
+    return res.json({ success: true, results });
+  } catch (err: any) {
+    console.error('[Express] Erro ao resolver lote da Estante Física no TMDB:', err.message);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Rota: Estante Física — adicionar 1 filme físico (tranca automaticamente se estiver no Cofre)
+app.post('/api/physical-shelf/items', async (req: Request, res: Response) => {
+  try {
+    const includeLab =
+      String(req.query.includeLab || '') === '1' ||
+      String(req.query.includeLab || '') === 'true' ||
+      req.body?.includeLab === true;
+    const result = await createPhysicalShelfItem(req.body || {}, { includeLab });
+    return res.json({ success: true, data: result });
+  } catch (err: any) {
+    console.error('[Express] Erro ao adicionar filme na Estante Física:', err.message);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+// Rota: Estante Física — adicionar vários filmes em lote (nome e formato por linha)
+app.post('/api/physical-shelf/batch', async (req: Request, res: Response) => {
+  try {
+    const includeLab =
+      String(req.query.includeLab || '') === '1' ||
+      String(req.query.includeLab || '') === 'true' ||
+      req.body?.includeLab === true;
+    const items = Array.isArray(req.body?.items) ? req.body.items : [];
+    const result = await createPhysicalShelfItemsBatch(items, { includeLab });
+    return res.json({ success: true, data: result });
+  } catch (err: any) {
+    console.error('[Express] Erro ao adicionar lote na Estante Física:', err.message);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+// Rota: Principal Streaming — Feed vivo integrado (Cápsula, Sessão Secreta, Quimera, Constelação, Códice, Desafio 195 & DNA)
+app.get('/api/streaming/principal-feed', async (req: Request, res: Response) => {
+  try {
+    const refreshTaste = String(req.query.refreshTaste || '') === '1' || String(req.query.refreshTaste || '') === 'true';
+    const includeLab = String(req.query.includeLab || '') === '1' || String(req.query.includeLab || '') === 'true';
+    const data = await buildPrincipalStreamingFeed({ refreshTaste, includeLab });
+    return res.json({ success: true, data });
+  } catch (err: any) {
+    console.error('[Express] Erro ao montar Principal Streaming Feed:', err.message);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Rota: Trailer YouTube via TMDB sob demanda (com proteção estrita anti-spoiler de Cápsula do Futuro)
+app.get('/api/streaming/trailer', async (req: Request, res: Response) => {
+  try {
+    const tmdbId = req.query.tmdbId ? Number(req.query.tmdbId) : null;
+    const title = req.query.title ? String(req.query.title) : null;
+    const year = req.query.year ? Number(req.query.year) : null;
+    const includeLab = String(req.query.includeLab || '') === '1' || String(req.query.includeLab || '') === 'true';
+    const data = await getStreamingTrailerForMovie({ tmdbId, title, year, includeLab });
+    return res.json({ success: true, data });
+  } catch (err: any) {
+    console.error('[Express] Erro ao buscar trailer no TMDB:', err.message);
     return res.status(500).json({ success: false, error: err.message });
   }
 });
@@ -2914,6 +3096,68 @@ app.post('/api/chimeras/decline', async (req: Request, res: Response) => {
   }
 });
 
+app.post('/api/chimeras/refresh-suggestions', async (req: Request, res: Response) => {
+  try {
+    const chimeraId = Number(req.body?.chimeraId);
+    const mode = req.body?.mode;
+    if (!chimeraId) {
+      return res.status(400).json({ success: false, error: 'chimeraId é obrigatório.' });
+    }
+    const result = await refreshChimeraContractSuggestions({ chimeraId, mode });
+    invalidatePrincipalStreamingCache();
+    return res.json({ success: true, chimera: result.chimera, data: result.data });
+  } catch (err: any) {
+    console.error('[Chimera] Erro ao atualizar sugestões da Quimera:', err.message);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/chimeras/pin-target', async (req: Request, res: Response) => {
+  try {
+    const chimeraId = Number(req.body?.chimeraId);
+    const target = req.body?.target;
+    if (!chimeraId || !target || !String(target.title || '').trim()) {
+      return res.status(400).json({ success: false, error: 'chimeraId e target.title são obrigatórios.' });
+    }
+    const result = await pinChimeraTargetMovie({ chimeraId, target });
+    invalidatePrincipalStreamingCache();
+    return res.json({ success: true, chimera: result.chimera, data: result.data });
+  } catch (err: any) {
+    console.error('[Chimera] Erro ao travar alvo da Quimera:', err.message);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/chimeras/unpin-target', async (req: Request, res: Response) => {
+  try {
+    const chimeraId = Number(req.body?.chimeraId);
+    if (!chimeraId) {
+      return res.status(400).json({ success: false, error: 'chimeraId é obrigatório.' });
+    }
+    const result = await unpinChimeraTargetMovie(chimeraId);
+    invalidatePrincipalStreamingCache();
+    return res.json({ success: true, chimera: result.chimera, data: result.data });
+  } catch (err: any) {
+    console.error('[Chimera] Erro ao destravar alvo da Quimera:', err.message);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/chimeras/search-movie', async (req: Request, res: Response) => {
+  try {
+    const chimeraId = Number(req.query?.chimeraId);
+    const q = String(req.query?.q || '').trim();
+    if (!chimeraId || q.length < 2) {
+      return res.status(400).json({ success: false, error: 'Informe chimeraId e ao menos 2 caracteres para busca.' });
+    }
+    const results = await searchChimeraCustomMovies(chimeraId, q);
+    return res.json({ success: true, results });
+  } catch (err: any) {
+    console.error('[Chimera] Erro ao buscar filme na Quimera:', err.message);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
 app.post('/api/chimeras/discard', async (req: Request, res: Response) => {
   try {
     const chimeraId = Number(req.body?.chimeraId);
@@ -3174,6 +3418,21 @@ app.post('/api/observatory/generate', async (req: Request, res: Response) => {
   }
 });
 
+app.post('/api/observatory/use-free-star', async (req: Request, res: Response) => {
+  try {
+    const galaxyNumber =
+      req.body?.galaxyNumber !== undefined && req.body?.galaxyNumber !== null
+        ? Number(req.body.galaxyNumber)
+        : null;
+    const result = await insertFreeStarIntoGalaxy(galaxyNumber);
+    const data = await getObservatoryStatus(result.galaxyNumber);
+    return res.json({ success: true, result, data });
+  } catch (err: any) {
+    console.error('[Observatory] Erro ao inserir estrela gratuita:', err.message);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
 app.post('/api/observatory/galaxy/open-next', async (req: Request, res: Response) => {
   try {
     const forceLab = Boolean(req.body?.forceLab);
@@ -3335,9 +3594,9 @@ app.post('/api/observatory/constellation/:id/swap-star', async (req: Request, re
 app.post('/api/observatory/lab/grant-chart', async (req: Request, res: Response) => {
   try {
     const amount = Number(req.body?.amount || 1);
-    const rawType = String(req.body?.tokenType || 'chart');
+    const rawType = String(req.body?.tokenType || 'free_star');
     const tokenType =
-      rawType === 'prism' || rawType === 'star_swap' ? rawType : 'chart';
+      rawType === 'prism' || rawType === 'star_swap' ? rawType : 'free_star';
     const galaxyNumber =
       req.body?.galaxyNumber !== undefined && req.body?.galaxyNumber !== null
         ? Number(req.body.galaxyNumber)
@@ -3609,10 +3868,11 @@ app.get('/api/future-capsules/dashboard', async (req: Request, res: Response) =>
   }
 });
 
-app.get('/api/future-capsules/ready-count', async (_req: Request, res: Response) => {
+app.get('/api/future-capsules/ready-count', async (req: Request, res: Response) => {
   try {
-    const readyCount = await getFutureCapsulesReadyCount();
-    return res.json({ success: true, data: { readyCount } });
+    const includeLab = req.query?.includeLab === 'true';
+    const counts = await getFutureCapsulesReadyCount({ includeLab });
+    return res.json({ success: true, data: counts });
   } catch (err: any) {
     console.error('[FutureCapsules] Erro ao buscar contador:', err.message);
     return res.status(500).json({ success: false, error: err.message });
@@ -3641,6 +3901,101 @@ app.post('/api/future-capsules', async (req: Request, res: Response) => {
     return res.json({ success: true, data: { capsule, dashboard } });
   } catch (err: any) {
     console.error('[FutureCapsules] Erro ao criar cápsula:', err.message);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/future-capsules/batch-resolve-tmdb', async (req: Request, res: Response) => {
+  try {
+    const items = Array.isArray(req.body?.items) ? req.body.items : [];
+    const results = await resolveFutureCapsulesBatchFromTmdb(items);
+    return res.json({ success: true, results });
+  } catch (err: any) {
+    console.error('[FutureCapsules] Erro ao resolver lote no TMDB:', err.message);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/future-capsules/batch', async (req: Request, res: Response) => {
+  try {
+    const includeLab = req.query?.includeLab === 'true' || req.body?.includeLab === true;
+    const capsules = Array.isArray(req.body?.capsules) ? req.body.capsules : [];
+    const result = await createFutureCapsulesBatch(capsules, { includeLab });
+    return res.json({ success: true, data: result });
+  } catch (err: any) {
+    console.error('[FutureCapsules] Erro ao criar cápsulas em lote:', err.message);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/future-capsules/lab/release-alert/simulate', async (req: Request, res: Response) => {
+  try {
+    const capsuleId = req.body?.capsuleId ? Number(req.body.capsuleId) : null;
+    const mode = req.body?.mode === 'digital_arrival' ? 'digital_arrival' : 'premiere';
+    const result = await labTriggerCapsuleReleaseAlert({ capsuleId, mode });
+    return res.json({ success: true, data: result });
+  } catch (err: any) {
+    console.error('[FutureCapsules] Erro ao simular aviso de estreia no Lab:', err.message);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/future-capsules/lab/release-alert/reset', async (_req: Request, res: Response) => {
+  try {
+    const result = await labResetAllReleaseAlerts();
+    return res.json({ success: true, data: result });
+  } catch (err: any) {
+    console.error('[FutureCapsules] Erro ao resetar avisos de estreia no Lab:', err.message);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.patch('/api/future-capsules/:id/link-tmdb', async (req: Request, res: Response) => {
+  try {
+    const id = Number(req.params.id);
+    const includeLab = req.query?.includeLab === 'true' || req.body?.includeLab === true;
+    const result = await linkCapsuleToTmdb(id, req.body || {}, { includeLab });
+    return res.json({ success: true, data: result });
+  } catch (err: any) {
+    console.error('[FutureCapsules] Erro ao vincular cápsula ao TMDB:', err.message);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.patch('/api/future-capsules/:id/notify-digital', async (req: Request, res: Response) => {
+  try {
+    const id = Number(req.params.id);
+    const enabled = Boolean(req.body?.enabled);
+    const includeLab = req.query?.includeLab === 'true' || req.body?.includeLab === true;
+    const result = await toggleCapsuleNotifyOnDigital(id, enabled, includeLab);
+    return res.json({ success: true, data: result });
+  } catch (err: any) {
+    console.error('[FutureCapsules] Erro ao alternar aviso de streaming/digital:', err.message);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/future-capsules/:id/release-alert', async (req: Request, res: Response) => {
+  try {
+    const id = Number(req.params.id);
+    const actionRaw = String(req.body?.action || 'dismiss');
+    const action =
+      actionRaw === 'snooze' || actionRaw === 'reset' || actionRaw === 'watch_digital'
+        ? actionRaw
+        : 'dismiss';
+    const alertKind = req.body?.alertKind === 'digital_arrival' ? 'digital_arrival' : 'premiere';
+    const snoozeDays = Number(req.body?.days || 7);
+    const includeLab = req.query?.includeLab !== 'false' && req.body?.includeLab !== false;
+    const result = await handleCapsuleReleaseAlertAction(
+      id,
+      action,
+      snoozeDays,
+      includeLab,
+      alertKind
+    );
+    return res.json({ success: true, data: result });
+  } catch (err: any) {
+    console.error('[FutureCapsules] Erro ao responder aviso de estreia:', err.message);
     return res.status(400).json({ success: false, error: err.message });
   }
 });
