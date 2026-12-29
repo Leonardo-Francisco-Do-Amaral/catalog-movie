@@ -186,19 +186,20 @@ export default function PhysicalEjectToCaseModal({ ritualTarget, onFinished = ()
           : `✓ "${film.title}" guardado e estojo fechado!`;
 
   return (
-    <div className="fixed inset-0 z-[105] bg-black/90 backdrop-blur-md flex flex-col items-center justify-center p-4 overflow-hidden select-none">
+    <div className="fixed inset-0 z-[105] bg-[radial-gradient(ellipse_at_center,rgba(12,18,32,0.92)_0%,rgba(2,3,6,0.97)_78%)] flex flex-col items-center justify-center p-4 overflow-hidden select-none">
       {/* Palco 3D Gigante do Estojo Aberto -> Fechando Centralizado */}
       <div
         className="relative flex items-center justify-center"
         style={{ perspective: '1600px' }}
       >
         <div
-          className="relative flex items-stretch w-[320px] h-[250px] sm:w-[540px] sm:h-[380px] transition-transform duration-[920ms] ease-[cubic-bezier(0.28,0.78,0.25,1)]"
+          className="relative flex items-stretch w-[320px] h-[250px] sm:w-[540px] sm:h-[380px] transition-transform duration-[880ms] ease-[cubic-bezier(0.28,0.78,0.25,1)]"
           style={{
             transformStyle: 'preserve-3d',
+            willChange: 'transform',
             transform: isClosingOrDone
-              ? 'translateX(-25%) scale(1.06) rotateX(0deg)'
-              : 'translateX(0%) scale(1) rotateX(7deg)',
+              ? 'translate3d(-25%, 0, 0) scale(1.06) rotateX(0deg)'
+              : 'translate3d(0%, 0, 0) scale(1) rotateX(7deg)',
           }}
         >
           {/* ASA ESQUERDA DOBRÁVEL (Rotaciona 0 -> 180° pela dobradiça direita até fechar sobre o disco) */}
@@ -333,6 +334,7 @@ export default function PhysicalEjectToCaseModal({ ritualTarget, onFinished = ()
                 <div
                   className="pointer-events-none absolute inset-0 flex items-center justify-center z-40"
                   style={{
+                    willChange: 'transform, opacity',
                     transform:
                       phase === 'spawn'
                         ? `translate3d(${entryOrigin.x}, ${entryOrigin.y}, 0) scale(1.25) rotate(${entryOrigin.rot}deg)`
@@ -342,9 +344,9 @@ export default function PhysicalEjectToCaseModal({ ritualTarget, onFinished = ()
                     opacity: phase === 'spawn' ? 0.15 : 1,
                     transition:
                       phase === 'flying'
-                        ? 'transform 1050ms cubic-bezier(0.18, 0.9, 0.28, 1), opacity 220ms ease-out'
+                        ? 'transform 980ms cubic-bezier(0.18, 0.9, 0.28, 1), opacity 200ms ease-out'
                         : phase === 'snapping'
-                          ? 'transform 460ms cubic-bezier(0.34, 1.56, 0.64, 1)'
+                          ? 'transform 440ms cubic-bezier(0.34, 1.56, 0.64, 1)'
                           : 'none',
                   }}
                 >

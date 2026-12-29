@@ -1,4 +1,6 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import axios from 'axios';
+import { API_BASE_URL } from '../utils/apiConfig';
 import {
   X,
   Sparkles,
@@ -27,6 +29,8 @@ import {
   Tv,
   Orbit,
   Pin,
+  ZoomIn,
+  Maximize2,
 } from 'lucide-react';
 import {
   getCurrentFloatingTrack,
@@ -40,18 +44,92 @@ import {
   mapOriginalActorNamesToTerra365X,
 } from '../data/greysMultiverse365';
 import {
+  buildCrispImagePreviewUrl,
+  computeCoupleChemistry,
   ENABLE_SPOTIFY_EMBED_PLAYER,
+  extractMemberPrincipalFilm,
+  getCollectiveThemePreset,
+  getCoupleRomanceData,
   getUnlockRoadmapForStar,
+  isCollectiveUnitShowcaseStar,
+  isCoupleStar,
+  isSpecialCoupleStar,
   isDirectorStar,
   isDubladorStar,
   isComposerStar,
+  isSameOriginCanvasReadableUrl,
   IMMORTAL_AURA_LIST,
+  resolveCollectiveMemberPhotoUrl,
+  resolveCollectiveMvpMember,
   resolveEffectiveImmortalAura,
+  resolveFullResWalkMediaUrl,
   resolveUnlocksForPct,
+  resolveWalkAutographName,
   resolveWalkMediaUrl,
   resolveWalkRpgRank,
   RISING_STAR_RANK_X_TOOLTIP,
+  sortCollectiveMembersForRanking,
+  sortCollectiveMembersOldestFirst,
+  WALK_RANK_DISPLAY_META,
 } from '../utils/walkOfFameStickers';
+
+function CoupleLoveMilestoneBlock({ star }) {
+  const romance = getCoupleRomanceData(star);
+  const rawMilestones = Array.isArray(romance?.milestones) ? romance.milestones : [];
+  const milestones = rawMilestones.slice(0, 8);
+  if (!romance || milestones.length === 0) return null;
+  const hasChildrenMilestones = milestones.some((m) => m.icon === '👶' || m.icon === '🏡');
+  const gridColsClass =
+    milestones.length >= 7 || milestones.length <= 4
+      ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
+      : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3';
+
+  return (
+    <li className="rounded-2xl bg-gradient-to-br from-[#2a0e1b]/95 via-[#170b12]/95 to-[#240d19]/95 border border-rose-400/40 p-4 flex flex-col gap-3 shadow-lg">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <span className="text-[11px] font-black uppercase tracking-wider text-rose-200 flex items-center gap-1.5">
+          <span>
+            {hasChildrenMilestones
+              ? '💑 Linha do Amor • União, Filhos & Adoção'
+              : '💑 Linha do Amor • Do Início até Aqui'}
+          </span>
+        </span>
+        <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/45 text-rose-100">
+          {romance.statusBadge}
+        </span>
+      </div>
+
+      <div className={`grid ${gridColsClass} gap-2.5`}>
+        {milestones.map((m, idx) => {
+          const isLast = idx === milestones.length - 1;
+          const isFamilyEvent = m.icon === '👶' || m.icon === '🏡';
+          const badgeIcon = m.icon || (isLast ? '💍' : '❤️');
+          return (
+            <div
+              key={`${m.year}_${idx}`}
+              className={`rounded-xl p-3 flex flex-col gap-1 border transition-colors ${
+                isLast
+                  ? 'bg-gradient-to-b from-rose-900/50 via-[#220c18] to-[#140910] border-amber-300/60 shadow-[0_0_20px_rgba(251,191,36,0.14)]'
+                  : isFamilyEvent
+                  ? 'bg-gradient-to-b from-pink-950/55 via-[#190a13] to-[#12080e] border-pink-400/35'
+                  : 'bg-[#12080e]/90 border-rose-400/25'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[10px] font-mono font-black px-2 py-0.5 rounded-full bg-rose-500/15 border border-rose-400/35 text-rose-200">
+                  0{idx + 1} · {m.year}
+                </span>
+                <span className="text-xs">{badgeIcon}</span>
+              </div>
+              <p className="text-xs font-black text-white mt-1">{m.label}</p>
+              <p className="text-[11px] text-rose-100/80 leading-snug">{m.detail}</p>
+            </div>
+          );
+        })}
+      </div>
+    </li>
+  );
+}
 
 function DossierLockBanner({ requiredPct, tierTitle, rewardLabel }) {
   return (
@@ -84,6 +162,8 @@ function DossierFilmCardMeta({
 }) {
   const rawMembers = showMembers && Array.isArray(film.memberNames) ? film.memberNames : [];
   const members = mapMembers ? mapMembers(rawMembers) : rawMembers;
+  const countriesList = Array.isArray(film.countries) ? film.countries.filter(Boolean) : [];
+  const isShort = Boolean(film.isShort || (film.runtime != null && film.runtime > 0 && film.runtime <= 40));
   return (
     <div className="p-2 flex-1 flex flex-col justify-start gap-1">
       <p className="text-[11.5px] font-bold text-zinc-100 leading-tight break-words">
@@ -92,7 +172,14 @@ function DossierFilmCardMeta({
       <div className="flex flex-col gap-0.5 text-[10px] text-zinc-500">
         <span className="font-mono text-[9.5px] text-zinc-400 shrink-0">
           {film.releaseYear || yearFallback}
+          {film.runtime ? ` • ${film.runtime} min` : ''}
+          {isShort ? ' • 🎞️ Curta' : ''}
         </span>
+        {countriesList.length > 0 && (
+          <span className="text-[10px] font-semibold text-emerald-300/90 leading-snug break-words">
+            🌍 {countriesList.slice(0, 2).join(', ')}
+          </span>
+        )}
         {film.character && (
           <span
             className={`text-[10.5px] font-medium leading-snug break-words ${
@@ -134,6 +221,8 @@ export default function WalkOfFameDossierModal({
   onOpenDirectorVerdict,
 }) {
   const [filmTab, setFilmTab] = useState('watched');
+  const [coupleFilmFilter, setCoupleFilmFilter] = useState('all');
+  const [collectiveFilmFilter, setCollectiveFilmFilter] = useState('all');
   const [showCustomSkinBox, setShowCustomSkinBox] = useState(false);
   const [customUrlInput, setCustomUrlInput] = useState('');
   const [customLabelInput, setCustomLabelInput] = useState('');
@@ -145,7 +234,74 @@ export default function WalkOfFameDossierModal({
   const [selectedSpotifyKey, setSelectedSpotifyKey] = useState('track:0');
   const [floatingTrackSnapshot, setFloatingTrackSnapshot] = useState(() => getCurrentFloatingTrack());
   const [audioError, setAudioError] = useState(null);
+  const [dossierMetaByTmdbId, setDossierMetaByTmdbId] = useState({});
+  const [skinUploadError, setSkinUploadError] = useState(null);
+  const [isPortraitLightboxOpen, setIsPortraitLightboxOpen] = useState(false);
+  const [lightboxActualSize, setLightboxActualSize] = useState(false);
+  const [crispPortrait, setCrispPortrait] = useState({ url: null, width: null, height: null });
   const audioRef = useRef(null);
+  const collectiveFileInputRef = useRef(null);
+
+  useEffect(() => {
+    if (!star?.id) return undefined;
+    const rawPending = Array.isArray(star.pendingFilms) ? star.pendingFilms : [];
+    const rawWatched = Array.isArray(star.watchedFilms) ? star.watchedFilms : [];
+    const needIds = Array.from(
+      new Set(
+        [...rawPending, ...rawWatched]
+          .filter((f) => f?.tmdbId && (!Array.isArray(f.countries) || f.countries.length === 0))
+          .map((f) => Number(f.tmdbId))
+          .filter((id) => Number.isFinite(id) && id > 0 && !dossierMetaByTmdbId[id])
+      )
+    ).slice(0, 30);
+    if (needIds.length === 0) return undefined;
+    let cancelled = false;
+    axios
+      .get(`${API_BASE_URL}/walk-of-fame/dossier-meta`, {
+        params: { ids: needIds.join(',') },
+      })
+      .then((res) => {
+        if (cancelled) return;
+        const mapData = res?.data?.data;
+        if (mapData && typeof mapData === 'object') {
+          setDossierMetaByTmdbId((prev) => ({ ...prev, ...mapData }));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [star?.id, star?.pendingFilms, star?.watchedFilms]);
+
+  const enrichAlbumFilm = useCallback(
+    (f) => {
+      const m = f?.tmdbId ? dossierMetaByTmdbId[Number(f.tmdbId)] : null;
+      const runtime = f?.runtime ?? m?.runtime ?? null;
+      const countries =
+        Array.isArray(f?.countries) && f.countries.length > 0
+          ? f.countries
+          : Array.isArray(m?.countries)
+            ? m.countries
+            : [];
+      const isShort = Boolean(f?.isShort || m?.isShort || (runtime != null && runtime > 0 && runtime <= 40));
+      const isSpecialOrVideo = Boolean(f?.source === 'tmdb_credit' && m?.isSpecialOrVideo);
+      return { ...f, runtime, countries, isShort, isSpecialOrVideo };
+    },
+    [dossierMetaByTmdbId]
+  );
+
+  const enrichedWatchedFilms = useMemo(
+    () => (Array.isArray(star?.watchedFilms) ? star.watchedFilms.map(enrichAlbumFilm) : []),
+    [star?.watchedFilms, enrichAlbumFilm]
+  );
+
+  const enrichedPendingFilms = useMemo(
+    () =>
+      (Array.isArray(star?.pendingFilms) ? star.pendingFilms.map(enrichAlbumFilm) : []).filter(
+        (f) => !f.isSpecialOrVideo
+      ),
+    [star?.pendingFilms, enrichAlbumFilm]
+  );
 
   const stopVoiceClip = useCallback(() => {
     if (audioRef.current) {
@@ -207,10 +363,13 @@ export default function WalkOfFameDossierModal({
 
   useEffect(() => {
     setSelectedMemberName(null);
+    setCoupleFilmFilter('all');
+    setCollectiveFilmFilter('all');
     setMultiverseIndex(0);
     setIsBioOpen(false);
     setSelectedSpotifyKey('track:0');
     setAudioError(null);
+    setSkinUploadError(null);
     stopVoiceClip();
     return () => {
       stopVoiceClip();
@@ -226,13 +385,115 @@ export default function WalkOfFameDossierModal({
   }, []);
 
   useEffect(() => {
+    setIsPortraitLightboxOpen(false);
+    setLightboxActualSize(false);
+  }, [star?.id]);
+
+  const hookPortraitUrl = useMemo(() => {
+    if (!star) return null;
+    const isMultiverseEarly = star.id === GREYS_MULTIVERSE_STAR_ID;
+    const activeVerseEarly = isMultiverseEarly
+      ? GREYS_MULTIVERSE_VERSIONS[multiverseIndex] || GREYS_MULTIVERSE_VERSIONS[0]
+      : GREYS_MULTIVERSE_VERSIONS[0];
+    const verseOverrideEarly =
+      isMultiverseEarly && activeVerseEarly.id !== 'original' ? activeVerseEarly.overrideStar : null;
+    const isDirEarly = isDirectorStar(star);
+    const isDubEarly = !isDirEarly && isDubladorStar(star);
+    const isCompEarly = !isDirEarly && !isDubEarly && isComposerStar(star);
+    const isRisingEarly = isDirEarly && Boolean(star.isNewEraVisionary);
+    const pctEarly = Number(star.percentage || 0);
+    const unlocksEarly = isCollectiveUnitShowcaseStar(star)
+      ? resolveUnlocksForPct(pctEarly, isDirEarly, isRisingEarly, isDubEarly, true)
+      : star.unlocks || resolveUnlocksForPct(pctEarly, isDirEarly, isRisingEarly, isDubEarly, false);
+    const activePortraitEarly = resolveWalkMediaUrl(
+      unlocksEarly.skinsUnlocked && star.activePhotoUrl ? star.activePhotoUrl : star.photoUrl
+    );
+    const isCoupleEarly = !isDirEarly && !isDubEarly && !isCompEarly && isCoupleStar(star);
+    const membersEarly = verseOverrideEarly
+      ? Array.isArray(verseOverrideEarly.members)
+        ? verseOverrideEarly.members
+        : []
+      : Array.isArray(star.groupMembers)
+      ? star.groupMembers
+      : [];
+    const isCollectiveEarly =
+      !verseOverrideEarly &&
+      !isDirEarly &&
+      !isDubEarly &&
+      !isCompEarly &&
+      !isCoupleEarly &&
+      isCollectiveUnitShowcaseStar(star) &&
+      Array.isArray(star.groupMembers) &&
+      star.groupMembers.length >= 2;
+    const activeMemberEarly =
+      (membersEarly.length > 0 || Boolean(verseOverrideEarly)) && selectedMemberName
+        ? membersEarly.find((m) => m.name === selectedMemberName) || null
+        : null;
+    const uploadedColEarly =
+      isCollectiveEarly && unlocksEarly.skinsUnlocked
+        ? resolveWalkMediaUrl(star.customSkinUrl || star.selectedSkinUrl || null)
+        : null;
+    const colMvpEarly = isCollectiveEarly ? resolveCollectiveMvpMember(membersEarly) : null;
+    const colLeadEarly =
+      isCollectiveEarly && !activeMemberEarly
+        ? uploadedColEarly || resolveCollectiveMemberPhotoUrl(colMvpEarly) || activePortraitEarly
+        : null;
+    return activeMemberEarly
+      ? resolveCollectiveMemberPhotoUrl(activeMemberEarly) ||
+          (activeMemberEarly.emojiAvatar ? null : activePortraitEarly)
+      : colLeadEarly || verseOverrideEarly?.portraitUrl || activePortraitEarly;
+  }, [star, multiverseIndex, selectedMemberName]);
+
+  const fullResLightboxUrl = useMemo(
+    () => resolveFullResWalkMediaUrl(hookPortraitUrl),
+    [hookPortraitUrl]
+  );
+
+  useEffect(() => {
+    if (!hookPortraitUrl) {
+      setCrispPortrait({ url: null, width: null, height: null });
+      return undefined;
+    }
+    if (!isSameOriginCanvasReadableUrl(hookPortraitUrl)) {
+      setCrispPortrait({ url: hookPortraitUrl, width: null, height: null });
+      return undefined;
+    }
+    let cancelled = false;
+    setCrispPortrait((prev) => ({ ...prev, url: hookPortraitUrl }));
+    buildCrispImagePreviewUrl(hookPortraitUrl, 840).then((res) => {
+      if (!cancelled) {
+        setCrispPortrait({
+          url: res?.previewUrl || hookPortraitUrl,
+          width: res?.naturalWidth || null,
+          height: res?.naturalHeight || null,
+        });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [hookPortraitUrl]);
+
+  useEffect(() => {
+    if (!isPortraitLightboxOpen) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setIsPortraitLightboxOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [isPortraitLightboxOpen]);
+
+  useEffect(() => {
     if (!star) return;
     const onKeyDown = (e) => {
-      if (e.key === 'Escape') onClose?.();
+      if (e.key === 'Escape' && !isPortraitLightboxOpen) onClose?.();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [star, onClose]);
+  }, [star, onClose, isPortraitLightboxOpen]);
 
   if (!star) return null;
 
@@ -253,18 +514,58 @@ export default function WalkOfFameDossierModal({
   const roadmapByPct = Object.fromEntries(roadmapForStar.map((r) => [r.pct, r]));
   const isDiamond = star.isDiamond && !verseOverride;
   const accentHex = isMultiverseCard ? activeVerse.accentHex || star.accentHex || '#38bdf8' : star.accentHex || '#f59e0b';
+  const isCollectiveShowcaseId = isCollectiveUnitShowcaseStar(star);
   const pct = Number(star.percentage || 0);
-  const unlocks = star.unlocks || resolveUnlocksForPct(pct, isDirector, isRisingStar, isDublador);
+  const unlocks = isCollectiveShowcaseId
+    ? resolveUnlocksForPct(pct, isDirector, isRisingStar, isDublador, true)
+    : star.unlocks || resolveUnlocksForPct(pct, isDirector, isRisingStar, isDublador, false);
   const rawSkinOptions = Array.isArray(star.skinOptions) ? star.skinOptions : [];
   const skinOptions = isDirector
     ? rawSkinOptions.filter((sk) => sk.id === 'default_portrait' || sk.kind === 'custom')
     : rawSkinOptions;
-  const activePortrait = resolveWalkMediaUrl(
-    unlocks.skinsUnlocked && star.activePhotoUrl ? star.activePhotoUrl : star.photoUrl
-  );
+  const isCouplePrototype = !isDirector && !isDublador && !isComposer && isCoupleStar(star);
+  const isSpecialCouple = isSpecialCoupleStar(star);
+  const isCollectiveUnitPrototype =
+    !verseOverride &&
+    !isDirector &&
+    !isDublador &&
+    !isComposer &&
+    !isCouplePrototype &&
+    isCollectiveUnitShowcaseStar(star) &&
+    Array.isArray(star.groupMembers) &&
+    star.groupMembers.length >= 2;
+  const collectiveTheme = isCollectiveUnitPrototype ? getCollectiveThemePreset(star) : null;
+  const collectiveMembersList = isCollectiveUnitPrototype
+    ? sortCollectiveMembersOldestFirst(star.groupMembers)
+    : [];
+  const collectiveMembersRanked = isCollectiveUnitPrototype
+    ? sortCollectiveMembersForRanking(collectiveMembersList)
+    : [];
+  const collectiveMvpMember = isCollectiveUnitPrototype
+    ? resolveCollectiveMvpMember(collectiveMembersList)
+    : null;
+  const collectiveNextMilestone = isCollectiveUnitPrototype ? star.nextMilestone || null : null;
+  const collectiveNextRankCode = collectiveNextMilestone
+    ? resolveWalkRpgRank(collectiveNextMilestone.thresholdPct, 0, false, false)
+    : null;
   const extraStars = Number(star.extraStars || 0);
   const currentAura = resolveEffectiveImmortalAura(star.immortalAura || 'prism', extraStars).id;
   const rpgRank = star.rpgRank || resolveWalkRpgRank(pct, extraStars, isDirector, isRisingStar);
+  const collectiveRankMeta =
+    WALK_RANK_DISPLAY_META[rpgRank] || WALK_RANK_DISPLAY_META.E || WALK_RANK_DISPLAY_META.D;
+  const coupleRomance = isCouplePrototype ? getCoupleRomanceData(star) : null;
+  const coupleChemistry = isCouplePrototype ? computeCoupleChemistry(star) : null;
+  const coupleThemeSignature = isCouplePrototype ? resolveWalkAutographName(star) : '';
+  const couplePanelClass =
+    'bg-gradient-to-br from-[#230c17]/90 via-[#150a11]/95 to-[#1d0b14]/90 border-rose-400/30 shadow-[0_8px_28px_rgba(244,63,94,0.08)]';
+  const collectivePanelClass =
+    'bg-gradient-to-br from-[#0a2117]/90 via-[#0d141c]/95 to-[#1a1306]/90 border-emerald-400/30 shadow-[0_8px_28px_rgba(16,185,129,0.09)]';
+  const themedSectionPanel = (fallbackClass) =>
+    isCouplePrototype
+      ? couplePanelClass
+      : isCollectiveUnitPrototype
+      ? collectivePanelClass
+      : fallbackClass;
 
   const groupMembers = verseOverride
     ? Array.isArray(verseOverride.members)
@@ -278,13 +579,20 @@ export default function WalkOfFameDossierModal({
       ? groupMembers.find((m) => m.name === selectedMemberName) || null
       : null;
 
-  const displayPortrait = activeMember
-    ? activeMember.photoUrl
-      ? resolveWalkMediaUrl(activeMember.photoUrl)
-      : activeMember.emojiAvatar
-      ? null
-      : activePortrait
-    : verseOverride?.portraitUrl || activePortrait;
+  const uploadedCollectivePhotoUrl =
+    isCollectiveUnitPrototype && unlocks.skinsUnlocked
+      ? resolveWalkMediaUrl(star.customSkinUrl || star.selectedSkinUrl || null)
+      : null;
+
+  const displayPortrait = hookPortraitUrl;
+  const isCollectiveCustomCoverView = Boolean(
+    isCollectiveUnitPrototype && uploadedCollectivePhotoUrl && !activeMember
+  );
+  const isLandscapePortrait = Boolean(
+    crispPortrait.width && crispPortrait.height && crispPortrait.width > crispPortrait.height * 1.05
+  );
+  const useContainPortraitFrame = isCollectiveCustomCoverView || isLandscapePortrait;
+  const renderedPortraitUrl = crispPortrait.url || displayPortrait;
   const displayEmojiAvatar = activeMember?.emojiAvatar || null;
   const displayName = activeMember ? activeMember.name : verseOverride?.name || star.name;
   const displayKnownFor = verseOverride?.knownFor ?? star.knownFor;
@@ -387,9 +695,10 @@ export default function WalkOfFameDossierModal({
   const handleFileSkinChange = async (e) => {
     const file = e.target.files?.[0];
     if (!file || !onUploadCustomSkin) return;
+    setSkinUploadError(null);
     setUploadingSkin(true);
     try {
-      await onUploadCustomSkin(
+      const result = await onUploadCustomSkin(
         star.id,
         {
           file,
@@ -397,10 +706,16 @@ export default function WalkOfFameDossierModal({
         },
         Boolean(star.isSimulated)
       );
-      setShowCustomSkinBox(false);
+      if (result && result.ok === false && result.error) {
+        setSkinUploadError(result.error);
+      } else {
+        setShowCustomSkinBox(false);
+      }
+    } catch (err) {
+      setSkinUploadError(err?.message || 'Erro ao carregar imagem.');
     } finally {
       setUploadingSkin(false);
-      e.target.value = '';
+      if (e.target) e.target.value = '';
     }
   };
 
@@ -410,10 +725,26 @@ export default function WalkOfFameDossierModal({
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-6xl max-h-[92vh] overflow-y-auto rounded-3xl bg-zinc-950 border shadow-2xl text-zinc-100"
+        className={`relative w-full max-w-6xl max-h-[92vh] overflow-y-auto rounded-3xl border shadow-2xl text-zinc-100 ${
+          isCouplePrototype
+            ? 'bg-gradient-to-b from-[#2b0b1a] via-[#13080e] to-[#0b060a]'
+            : isCollectiveUnitPrototype
+            ? 'bg-gradient-to-b from-[#072017] via-[#0b1318] to-[#120d06]'
+            : 'bg-zinc-950'
+        }`}
         style={{
-          borderColor: isDiamond ? 'rgba(56, 189, 248, 0.55)' : `${accentHex}55`,
-          boxShadow: isDiamond
+          borderColor: isCouplePrototype
+            ? 'rgba(251, 113, 133, 0.5)'
+            : isCollectiveUnitPrototype
+            ? 'rgba(52, 211, 153, 0.5)'
+            : isDiamond
+            ? 'rgba(56, 189, 248, 0.55)'
+            : `${accentHex}55`,
+          boxShadow: isCouplePrototype
+            ? '0 0 65px rgba(244, 63, 94, 0.24), 0 25px 60px rgba(0,0,0,0.9)'
+            : isCollectiveUnitPrototype
+            ? '0 0 65px rgba(16, 185, 129, 0.24), 0 25px 60px rgba(0,0,0,0.9)'
+            : isDiamond
             ? '0 0 60px rgba(56, 189, 248, 0.2), 0 25px 60px rgba(0,0,0,0.85)'
             : `0 0 50px ${accentHex}22, 0 25px 60px rgba(0,0,0,0.85)`,
         }}
@@ -423,7 +754,11 @@ export default function WalkOfFameDossierModal({
         <div
           className="h-1.5 w-full sticky top-0 z-20"
           style={{
-            background: isDiamond
+            background: isCouplePrototype
+              ? 'linear-gradient(90deg, #fb7185, #f472b6, #fde68a, #f472b6, #fb7185)'
+              : isCollectiveUnitPrototype
+              ? 'linear-gradient(90deg, #10b981, #38bdf8, #fde047, #f59e0b, #10b981)'
+              : isDiamond
               ? 'linear-gradient(90deg, #38bdf8, #a855f7, #f59e0b, #38bdf8)'
               : `linear-gradient(90deg, transparent, ${accentHex}, transparent)`,
           }}
@@ -508,6 +843,169 @@ export default function WalkOfFameDossierModal({
           </div>
         )}
 
+        {isCollectiveUnitPrototype && (
+          <div className="px-5 sm:px-8 pt-5 sm:pt-6 pb-0">
+            <div
+              className={`rounded-2xl ${collectiveTheme?.panelBgClass || 'bg-zinc-900'} border border-amber-400/40 p-4 flex flex-col gap-3.5 shadow-xl`}
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex flex-col gap-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[10px] font-mono font-black ${collectiveTheme?.badgeBgClass}`}>
+                      <span>{collectiveTheme?.headerBadge}</span>
+                    </span>
+                    <span className={`px-2 py-0.5 rounded-md border text-[10px] font-black ${collectiveRankMeta.badgeClass}`}>
+                      RANK ORIGINAL: {rpgRank}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-md bg-black/55 border border-white/15 font-mono text-[10px] font-black text-amber-200">
+                      {star.watchedCount}/{star.ceiling} ({pct}%)
+                      {collectiveNextMilestone
+                        ? ` • ${
+                            collectiveNextMilestone.remainingFilms === 1
+                              ? 'Falta 1 filme'
+                              : `Faltam ${collectiveNextMilestone.remainingFilms} filmes`
+                          } p/ Rank ${collectiveNextRankCode} (${collectiveNextMilestone.thresholdPct}%)`
+                        : ''}
+                    </span>
+                  </div>
+                  <p className="text-xs text-zinc-300 leading-snug">
+                    Dossiê ({collectiveMembersList.length} figurinhas no elenco). Clique em um integrante para inspecionar sua ficha ou mantenha na <strong>Visão Geral</strong>.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedMemberName(null)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-black border shrink-0 transition-all cursor-pointer ${
+                    !activeMember
+                      ? 'bg-amber-400 text-zinc-950 border-amber-200 shadow'
+                      : 'bg-zinc-900/90 text-amber-200 border-amber-400/45 hover:bg-zinc-800'
+                  }`}
+                >
+                  👥 Visão Geral do Elenco
+                </button>
+              </div>
+
+              <div
+                className={`grid gap-2.5 ${
+                  collectiveMembersList.length === 2
+                    ? 'grid-cols-1 sm:grid-cols-2'
+                    : collectiveMembersList.length === 3
+                    ? 'grid-cols-1 sm:grid-cols-3'
+                    : collectiveMembersList.length === 4
+                    ? 'grid-cols-2 lg:grid-cols-4'
+                    : collectiveMembersList.length === 5
+                    ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5'
+                    : collectiveMembersList.length >= 7
+                    ? 'grid-cols-2 sm:grid-cols-4'
+                    : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-6'
+                }`}
+              >
+                {collectiveMembersList.map((gm, idx) => {
+                  const isViewing = activeMember?.name === gm.name;
+                  const topFilm = gm?.topUserFilm || null;
+                  const fallbackFilm = extractMemberPrincipalFilm(gm);
+                  const gmWatched = Number(gm?.watchedCount || 0);
+                  const gmWins = Number(gm?.oscarWins || 0);
+                  const gmNoms = Number(gm?.oscarNominations || 0);
+                  const isMvp = Boolean(collectiveMvpMember && collectiveMvpMember.name === gm.name);
+                  return (
+                    <button
+                      key={gm.name}
+                      type="button"
+                      onClick={() => setSelectedMemberName(isViewing ? null : gm.name)}
+                      className={`group rounded-xl p-2 border text-left transition-all cursor-pointer flex flex-col gap-1.5 ${
+                        isViewing
+                          ? 'bg-amber-500/20 border-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.3)]'
+                          : isMvp
+                          ? 'bg-amber-950/35 border-amber-400/60 hover:border-amber-300'
+                          : 'bg-black/50 border-zinc-800/90 hover:border-amber-400/55 hover:bg-zinc-900/80'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        {resolveCollectiveMemberPhotoUrl(gm) ? (
+                          <img
+                            src={resolveCollectiveMemberPhotoUrl(gm)}
+                            alt={gm.name}
+                            className={`w-10 h-10 rounded-lg object-cover object-top border shrink-0 transition-all ${
+                              gmWatched > 0
+                                ? 'border-emerald-400/60'
+                                : 'border-zinc-700 grayscale contrast-115 opacity-75'
+                            }`}
+                          />
+                        ) : (
+                          <div className="w-10 h-10 rounded-lg bg-zinc-800 border border-amber-400/35 flex items-center justify-center text-base shrink-0">
+                            {star.icon}
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-[9px] font-mono font-black text-amber-300">
+                              #{idx + 1}/{collectiveMembersList.length}
+                            </span>
+                            <div className="flex items-center gap-1 shrink-0">
+                              {gmWins > 0 ? (
+                                <span
+                                  title={`Oscar: ${gmWins} ${gmWins === 1 ? 'vitória' : 'vitórias'} / ${gmNoms} ${gmNoms === 1 ? 'indicação' : 'indicações'}`}
+                                  className="px-1 py-[1px] rounded bg-amber-500/20 border border-amber-400/55 text-amber-200 text-[8px] font-black"
+                                >
+                                  🏆{gmWins}
+                                </span>
+                              ) : gmNoms > 0 ? (
+                                <span
+                                  title={`Oscar: ${gmNoms} ${gmNoms === 1 ? 'indicação' : 'indicações'}`}
+                                  className="px-1 py-[1px] rounded bg-sky-500/20 border border-sky-400/50 text-sky-200 text-[8px] font-black"
+                                >
+                                  🎬{gmNoms}
+                                </span>
+                              ) : null}
+                              {isMvp && (
+                                <span className="px-1 py-[1px] rounded bg-amber-400 text-zinc-950 text-[8px] font-black">
+                                  👑 MVP
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          <p className="text-[11px] font-black text-white leading-tight truncate">
+                            {gm.name}
+                          </p>
+                          <p className="text-[9.5px] font-mono text-zinc-400 truncate">
+                            {gm.lifespanLabel || '—'}
+                          </p>
+                        </div>
+                      </div>
+
+                      {topFilm?.title ? (
+                        <div className="flex items-center justify-between gap-1 text-[9.5px] font-semibold text-amber-200/95 min-w-0">
+                          <span className="truncate">🏆 {topFilm.title}</span>
+                          {typeof topFilm.userRating === 'number' && (
+                            <span className="font-mono font-black text-amber-300 shrink-0">
+                              ★{topFilm.userRating.toFixed(1)}
+                            </span>
+                          )}
+                        </div>
+                      ) : fallbackFilm ? (
+                        <p className="text-[9.5px] font-semibold text-zinc-400 truncate">
+                          🎬 {fallbackFilm}
+                        </p>
+                      ) : null}
+
+                      <div className="flex items-center justify-between gap-1 text-[9px] font-mono pt-1 border-t border-white/10">
+                        <span className={gmWatched > 0 ? 'text-emerald-300 font-black' : 'text-zinc-500'}>
+                          {gmWatched} {gmWatched === 1 ? 'visto' : 'vistos'}
+                        </span>
+                        <span className="text-zinc-500">
+                          {gmWatched > 0 ? 'Maior nota' : 'Não visto'}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
         <div className="p-5 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8">
           {/* ===============================================================
               COLUNA ESQUERDA: Retrato VIP + Dados Biográficos + Stats Pessoais
@@ -517,17 +1015,83 @@ export default function WalkOfFameDossierModal({
             <div
               className="relative aspect-[3/4] rounded-2xl overflow-hidden bg-zinc-900 border-2 shadow-xl"
               style={{
-                borderColor: isDiamond ? '#38bdf8' : accentHex,
+                borderColor: isCouplePrototype
+                  ? 'rgba(244, 63, 94, 0.75)'
+                  : isCollectiveUnitPrototype
+                  ? 'rgba(52, 211, 153, 0.78)'
+                  : isDiamond
+                  ? '#38bdf8'
+                  : accentHex,
               }}
             >
-              {displayPortrait ? (
-                <img
-                  src={displayPortrait}
-                  alt={displayName}
-                  className={`w-full h-full object-cover object-top transition-all duration-500 ${
+              {isCouplePrototype && !activeMember && !star.selectedSkinUrl && groupMembers.length >= 2 ? (
+                <div
+                  className={`relative w-full h-full grid grid-cols-2 bg-zinc-900 ${
                     pct < unlockFloor ? 'grayscale contrast-110 brightness-60' : ''
                   }`}
-                />
+                >
+                  <img
+                    src={resolveWalkMediaUrl(groupMembers[0]?.photoUrl)}
+                    alt={groupMembers[0]?.name}
+                    className="w-full h-full object-cover object-top"
+                  />
+                  <img
+                    src={resolveWalkMediaUrl(groupMembers[1]?.photoUrl)}
+                    alt={groupMembers[1]?.name}
+                    className="w-full h-full object-cover object-top"
+                  />
+                  {coupleRomance?.leftTag && (
+                    <span className="absolute top-12 left-2.5 z-10 px-2 py-0.5 rounded-full bg-rose-950/85 border border-rose-400/55 text-[10px] font-black text-rose-100 shadow">
+                      {coupleRomance.leftTag}
+                    </span>
+                  )}
+                  {coupleRomance?.rightTag && (
+                    <span className="absolute top-12 right-2.5 z-10 px-2 py-0.5 rounded-full bg-rose-950/85 border border-rose-400/55 text-[10px] font-black text-rose-100 shadow">
+                      {coupleRomance.rightTag}
+                    </span>
+                  )}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-7 bg-gradient-to-r from-transparent via-black/45 to-transparent"
+                  />
+                </div>
+              ) : displayPortrait ? (
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setIsPortraitLightboxOpen(true)}
+                  onKeyDown={(e) => e.key === 'Enter' && setIsPortraitLightboxOpen(true)}
+                  title="Clique para ver a imagem ampliada em resolução máxima"
+                  className="group relative w-full h-full cursor-zoom-in"
+                >
+                  {useContainPortraitFrame && (
+                    <img
+                      src={renderedPortraitUrl}
+                      alt=""
+                      aria-hidden="true"
+                      className="absolute inset-0 w-full h-full object-cover blur-xl opacity-30 scale-110 pointer-events-none"
+                    />
+                  )}
+                  <img
+                    src={renderedPortraitUrl}
+                    alt={displayName}
+                    className={`relative w-full h-full ${
+                      useContainPortraitFrame ? 'object-contain' : 'object-cover object-top'
+                    } ${pct < unlockFloor ? 'grayscale contrast-110 brightness-60' : ''}`}
+                  />
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setIsPortraitLightboxOpen(true);
+                    }}
+                    title="Abrir imagem ampliada"
+                    className="absolute top-12 right-3 z-20 inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-black/75 hover:bg-amber-400 text-zinc-100 hover:text-zinc-950 border border-white/25 text-[10px] font-black shadow-lg backdrop-blur-sm opacity-90 group-hover:opacity-100 transition-all cursor-pointer"
+                  >
+                    <ZoomIn className="w-3 h-3" />
+                    <span>Ampliar</span>
+                  </button>
+                </div>
               ) : (
                 <div
                   className={`w-full h-full flex flex-col items-center justify-center gap-3 p-6 text-center bg-gradient-to-br from-fuchsia-950/80 via-zinc-900 to-cyan-950/80 ${
@@ -585,9 +1149,37 @@ export default function WalkOfFameDossierModal({
                     </span>
                   )}
                 </div>
+                {isCollectiveUnitPrototype && !activeMember && (
+                  <span className="px-2 py-1 rounded-lg bg-emerald-950/85 border border-emerald-400/50 text-[10px] font-black text-emerald-100 shrink-0">
+                    {uploadedCollectivePhotoUrl
+                      ? '📸 Capa do Elenco'
+                      : collectiveMvpMember
+                      ? `👑 MVP: ${collectiveMvpMember.name.split(' ')[0]}`
+                      : '👥 Aliança'}
+                  </span>
+                )}
               </div>
 
               <div className="absolute bottom-3 left-3 right-3">
+                {((isCouplePrototype && coupleThemeSignature) || isCollectiveUnitPrototype) &&
+                  unlocks.immortalUnlocked && (
+                  <div className="pointer-events-none text-center mb-1.5 select-none">
+                    <span
+                      className="text-xl italic font-semibold tracking-wide block leading-none"
+                      style={{
+                        fontFamily: "'Brush Script MT', 'Segoe Script', 'Snell Roundhand', Georgia, serif",
+                        color: isCouplePrototype ? '#fecdd3' : '#fef08a',
+                        textShadow: isCouplePrototype
+                          ? '0 0 14px #fb7185, 0 2px 6px rgba(0,0,0,0.98)'
+                          : '0 0 14px #10b981, 0 2px 6px rgba(0,0,0,0.98)',
+                      }}
+                    >
+                      {isCouplePrototype
+                        ? coupleThemeSignature
+                        : activeMember?.name || collectiveTheme?.shortLabel || star.name}
+                    </span>
+                  </div>
+                )}
                 <div className="flex items-center justify-between gap-2 mb-1.5">
                   <span
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-black uppercase tracking-wide border"
@@ -657,22 +1249,50 @@ export default function WalkOfFameDossierModal({
             {/* ===============================================================
                 45%+ : SELETOR DE SKINS (FOTOS REAIS + PC UPLOAD / LINK)
                =============================================================== */}
-            <div className="rounded-2xl bg-zinc-900/80 border border-zinc-800 p-4 flex flex-col gap-2.5">
+            <div
+              className={`rounded-2xl border p-4 flex flex-col gap-2.5 ${themedSectionPanel(
+                'bg-zinc-900/80 border-zinc-800'
+              )}`}
+            >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-black uppercase tracking-wider text-purple-300 flex items-center gap-1.5">
-                  <Palette className="w-4 h-4 text-purple-400" />
-                  <span>{isDirector ? 'Foto da Figurinha' : 'Skins da Figurinha'}</span>
+                <span
+                  className={`text-xs font-black uppercase tracking-wider flex items-center gap-1.5 ${
+                    isCouplePrototype
+                      ? 'text-rose-200'
+                      : isCollectiveUnitPrototype
+                      ? 'text-emerald-200'
+                      : 'text-purple-300'
+                  }`}
+                >
+                  <Palette
+                    className={`w-4 h-4 ${
+                      isCouplePrototype
+                        ? 'text-rose-400'
+                        : isCollectiveUnitPrototype
+                        ? 'text-emerald-400'
+                        : 'text-purple-400'
+                    }`}
+                  />
+                  <span>
+                    {isCollectiveUnitPrototype
+                      ? 'Capa Principal do Elenco (Computador)'
+                      : isDirector
+                      ? 'Foto da Figurinha'
+                      : 'Skins da Figurinha'}
+                  </span>
                 </span>
                 <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-zinc-950 border border-zinc-700 text-zinc-300">
                   {unlocks.skinsUnlocked
                     ? isRisingStar
                       ? '✓ Liberado (Rank X • 40%+)'
+                      : isCollectiveUnitPrototype
+                      ? '✓ Liberado (Rank C • 30%+)'
                       : `✓ Liberado (${isDirector ? '40' : '45'}%+)`
-                    : `🔒 ${isRisingStar ? '40' : isDirector ? '40' : '45'}%`}
+                    : `🔒 ${isRisingStar ? '40' : isDirector ? '40' : isCollectiveUnitPrototype ? '30' : '45'}%`}
                 </span>
               </div>
 
-              {!isDirector &&
+              {!isDirector && !isCollectiveUnitPrototype &&
                 (skinOptions.length > 0 ? (
                   <div className="grid gap-1.5 grid-cols-3 sm:grid-cols-5">
                     {skinOptions.map((sk) => {
@@ -735,12 +1355,101 @@ export default function WalkOfFameDossierModal({
                     <>
                       Alcance <strong className="text-purple-300">45%</strong> (Disco Prateado • Timbre) para escolher visuais ou subir foto do seu computador!
                     </>
+                  ) : isCollectiveUnitPrototype ? (
+                    <>
+                      Alcance <strong className="text-purple-300">30%</strong> (Rank C • Rouba-Cena) para enviar uma foto do seu computador para a Capa Principal do Elenco!
+                    </>
                   ) : (
                     <>
                       Alcance <strong className="text-purple-300">45%</strong> (Queridinho dos Holofotes) para escolher visuais ou subir foto do seu computador!
                     </>
                   )}
                 </p>
+              ) : isCollectiveUnitPrototype ? (
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[11px] text-zinc-400 truncate">
+                      Ativa:{' '}
+                      <strong className="text-purple-200">
+                        {uploadedCollectivePhotoUrl
+                          ? star.customSkinLabel || star.selectedSkinLabel || 'Foto do Computador'
+                          : collectiveMvpMember
+                          ? `MVP • ${collectiveMvpMember.name}`
+                          : 'Foto do MVP'}
+                      </strong>
+                    </p>
+                    {uploadedCollectivePhotoUrl && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdatePreferences?.(
+                            star.id,
+                            {
+                              customSkinUrl: null,
+                              customSkinLabel: null,
+                              selectedSkinUrl: null,
+                              selectedSkinLabel: null,
+                            },
+                            Boolean(star.isSimulated)
+                          )
+                        }
+                        className="px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-[10px] font-bold text-zinc-200 cursor-pointer shrink-0"
+                      >
+                        ↺ Voltar para MVP Original
+                      </button>
+                    )}
+                  </div>
+
+                  <input
+                    ref={collectiveFileInputRef}
+                    type="file"
+                    accept="image/*"
+                    disabled={uploadingSkin}
+                    onChange={handleFileSkinChange}
+                    className="sr-only"
+                  />
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={uploadingSkin}
+                      onClick={() => collectiveFileInputRef.current?.click()}
+                      className="flex-1 px-3 py-2 rounded-xl bg-zinc-950/90 hover:bg-zinc-900 border border-dashed border-purple-400/55 text-[11.5px] font-bold text-purple-200 flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-50"
+                    >
+                      <Upload className="w-4 h-4 text-purple-300" />
+                      <span>
+                        {uploadingSkin
+                          ? 'Enviando imagem...'
+                          : uploadedCollectivePhotoUrl
+                          ? 'Trocar Capa do Dossiê'
+                          : 'Escolher Capa do Dossiê'}
+                      </span>
+                    </button>
+                    {displayPortrait && (
+                      <button
+                        type="button"
+                        onClick={() => setIsPortraitLightboxOpen(true)}
+                        title="Ver Capa do Dossiê ampliada em alta definição"
+                        className="px-2.5 py-2 rounded-xl bg-emerald-950/85 hover:bg-emerald-900 border border-emerald-400/50 text-[11px] font-bold text-emerald-100 flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+                      >
+                        <ZoomIn className="w-3.5 h-3.5 text-emerald-300" />
+                        <span>Ampliar</span>
+                      </button>
+                    )}
+                  </div>
+                  {crispPortrait.width && crispPortrait.height && (
+                    <p className="text-[10px] font-mono text-zinc-400">
+                      Resolução original: {crispPortrait.width} × {crispPortrait.height} px
+                      {crispPortrait.width >= 800
+                        ? ' • ✨ Alta definição'
+                        : ' • ⚠️ Resolução baixa (envie uma imagem maior para melhor nitidez)'}
+                    </p>
+                  )}
+                  {skinUploadError && (
+                    <p className="text-[11px] font-bold text-rose-300">
+                      ⚠️ {skinUploadError}
+                    </p>
+                  )}
+                </div>
               ) : (
                 <div className="flex flex-col gap-2">
                   <div className="flex items-center justify-between gap-2">
@@ -831,15 +1540,31 @@ export default function WalkOfFameDossierModal({
             {/* ===============================================================
                 90%+ : PERSONALIZAÇÃO DA CARTA (AURA + OBRA-PRIMA FAVORITA)
                =============================================================== */}
-            <div className="rounded-2xl bg-gradient-to-br from-sky-500/10 via-zinc-900/85 to-zinc-950 border border-sky-500/30 p-4 flex flex-col gap-3">
+            <div
+              className={`rounded-2xl border p-4 flex flex-col gap-3 ${themedSectionPanel(
+                'bg-gradient-to-br from-sky-500/10 via-zinc-900/85 to-zinc-950 border-sky-500/30'
+              )}`}
+            >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-black uppercase tracking-wider text-sky-300">
+                <span
+                  className={`text-xs font-black uppercase tracking-wider ${
+                    isCouplePrototype
+                      ? 'text-amber-200'
+                      : isCollectiveUnitPrototype
+                      ? 'text-emerald-200'
+                      : 'text-sky-300'
+                  }`}
+                >
                   {isRisingStar
                     ? '🌟 Rank X+ (80%) & Rank X++ (100%)'
                     : isDirector
                     ? '🌟 Take 4 & Take 5 — Gala & Cânone'
                     : isComposer
                     ? '💎 Maestro Imortal • Edição da Orquestra'
+                    : isCouplePrototype
+                    ? '💎 Edição Assinada do Casal'
+                    : isCollectiveUnitPrototype
+                    ? '💎 Edição Assinada da Aliança'
                     : '💎 Edição Assinada da Carta'}
                 </span>
                 <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-zinc-950 border border-sky-500/35 text-sky-200">
@@ -959,7 +1684,11 @@ export default function WalkOfFameDossierModal({
             </div>
 
             {/* Identidade Biográfica */}
-            <div className="rounded-2xl bg-zinc-900/75 border border-zinc-800 p-4 flex flex-col gap-2.5 text-xs">
+            <div
+              className={`rounded-2xl border p-4 flex flex-col gap-2.5 text-xs ${themedSectionPanel(
+                'bg-zinc-900/75 border-zinc-800'
+              )}`}
+            >
               <div className="flex items-center gap-2 text-zinc-300">
                 <Calendar className="w-4 h-4 text-amber-400 shrink-0" />
                 <div>
@@ -968,7 +1697,11 @@ export default function WalkOfFameDossierModal({
                   </span>
                   <span className="font-semibold text-zinc-100">
                     {displayLifespan || 'Data não informada'}
-                    {displayBirthdayBr ? ` • ${displayBirthdayBr}` : ''}
+                    {displayBirthdayBr
+                      ? ` • ${displayBirthdayBr}`
+                      : activeMember?.age != null && !displayIsDeceased
+                      ? ' • Data de nascimento não divulgada'
+                      : ''}
                     {displayDeathdayBr ? ` → ✝ ${displayDeathdayBr}` : ''}
                   </span>
                 </div>
@@ -1055,17 +1788,114 @@ export default function WalkOfFameDossierModal({
               </div>
             </div>
 
-            {/* Membros do Grupo/Dupla — Clicáveis para inspecionar individualmente */}
-            {groupMembers.length > 0 && (
-              <div className="rounded-2xl bg-zinc-900/75 border border-zinc-800 p-4">
+            {/* Membros do Grupo/Dupla OU Placar de Participação do Elenco (Protótipo Unificado) */}
+            {isCollectiveUnitPrototype ? (
+              <div className={`rounded-2xl border p-4 flex flex-col gap-3 ${collectivePanelClass}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-300">
+                    <Users className="w-4 h-4 text-emerald-400" />
+                    <span>Placar do Elenco (Contribuição)</span>
+                  </div>
+                  <span className="text-[10px] font-mono text-zinc-400">
+                    {star.watchedCount} total unif.
+                  </span>
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  {collectiveMembersRanked.map((gm) => {
+                    const gmWatched = Number(gm.watchedCount || 0);
+                    const gmWins = Number(gm.oscarWins || 0);
+                    const gmNoms = Number(gm.oscarNominations || 0);
+                    const topRating =
+                      typeof gm.topUserFilm?.userRating === 'number'
+                        ? gm.topUserFilm.userRating
+                        : gm.avgUserRating;
+                    const sharePct =
+                      star.watchedCount > 0
+                        ? Math.min(100, Math.round((gmWatched / star.watchedCount) * 100))
+                        : 0;
+                    const isMvp = collectiveMvpMember?.name === gm.name;
+                    const isViewing = activeMember?.name === gm.name;
+                    return (
+                      <button
+                        key={gm.name}
+                        type="button"
+                        onClick={() => setSelectedMemberName(isViewing ? null : gm.name)}
+                        className={`rounded-xl p-2 border text-left transition-all cursor-pointer flex flex-col gap-1 ${
+                          isViewing
+                            ? 'bg-amber-500/20 border-amber-300'
+                            : 'bg-black/45 border-zinc-800/80 hover:border-amber-400/45'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1.5 text-[11px]">
+                          <span className="font-bold text-zinc-100 truncate flex items-center gap-1">
+                            {isMvp && <span title="MVP atual (mais vistos • desempate no mais jovem)">👑</span>}
+                            <span className="truncate">{gm.name}</span>
+                            {gmWins > 0 ? (
+                              <span
+                                title={`Oscar: ${gmWins} ${gmWins === 1 ? 'vitória' : 'vitórias'} / ${gmNoms} ${gmNoms === 1 ? 'indicação' : 'indicações'}`}
+                                className="text-[9.5px] font-black text-amber-300 shrink-0"
+                              >
+                                🏆{gmWins}
+                              </span>
+                            ) : gmNoms > 0 ? (
+                              <span
+                                title={`Oscar: ${gmNoms} ${gmNoms === 1 ? 'indicação' : 'indicações'}`}
+                                className="text-[9.5px] font-black text-sky-300 shrink-0"
+                              >
+                                🎬{gmNoms}
+                              </span>
+                            ) : null}
+                            {gm.lifespanLabel && (
+                              <span className="text-[9.5px] font-mono text-zinc-400 shrink-0">
+                                ({gm.lifespanLabel.replace(' anos', 'a')})
+                              </span>
+                            )}
+                          </span>
+                          <span className="font-mono text-[10px] shrink-0 text-amber-300 font-black">
+                            {gmWatched} {gmWatched === 1 ? 'visto' : 'vistos'}
+                            {typeof topRating === 'number' ? ` • ★${topRating.toFixed(1)}` : ''}
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-zinc-900 overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all ${
+                              gmWatched > 0
+                                ? 'bg-gradient-to-r from-emerald-400 to-amber-400'
+                                : 'bg-zinc-800'
+                            }`}
+                            style={{ width: `${gmWatched > 0 ? Math.max(10, sharePct) : 0}%` }}
+                          />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : groupMembers.length > 0 && (
+              <div
+                className={`rounded-2xl border p-4 ${
+                  isCouplePrototype ? couplePanelClass : 'bg-zinc-900/75 border-zinc-800'
+                }`}
+              >
                 <div className="flex items-center justify-between gap-2 mb-3">
-                  <div className="flex items-center gap-2 text-xs font-bold text-zinc-300 uppercase tracking-wider">
+                  <div
+                    className={`flex items-center gap-2 text-xs font-bold uppercase tracking-wider ${
+                      isCouplePrototype ? 'text-rose-200' : 'text-zinc-300'
+                    }`}
+                  >
                     {star.alameda === 'casais' ? (
                       <HeartHandshake className="w-4 h-4 text-rose-400" />
                     ) : (
                       <Users className="w-4 h-4 text-purple-400" />
                     )}
-                    <span>{star.alameda === 'casais' ? 'Integrantes do Casal' : 'Integrantes desta Estrela'}</span>
+                    <span>
+                      {isSpecialCouple
+                        ? `Integrantes da Família (${groupMembers.length})`
+                        : star.alameda === 'casais'
+                        ? 'Integrantes do Casal'
+                        : 'Integrantes desta Estrela'}
+                    </span>
                   </div>
                   {activeMember && (
                     <button
@@ -1120,7 +1950,7 @@ export default function WalkOfFameDossierModal({
                                 />
                               )}
                               <p className="text-xs font-bold text-zinc-100 truncate">{gm.name}</p>
-                              {isCardProtagonist && !verseOverride && (
+                              {isCardProtagonist && !verseOverride && !isCouplePrototype && (
                                 <span className="px-1.5 py-0.2 rounded bg-amber-500/20 border border-amber-400/45 text-[9px] font-black text-amber-200 shrink-0">
                                   Carta
                                 </span>
@@ -1156,7 +1986,7 @@ export default function WalkOfFameDossierModal({
                           </span>
                         </button>
 
-                        {!verseOverride && star.isStickerUnlocked && !isCardProtagonist && onUpdatePreferences && (
+                        {!verseOverride && !isCouplePrototype && star.isStickerUnlocked && !isCardProtagonist && onUpdatePreferences && (
                           <div className="px-2 pb-2 pt-0.5 flex justify-end">
                             <button
                               type="button"
@@ -1189,7 +2019,15 @@ export default function WalkOfFameDossierModal({
             {/* Cabeçalho */}
             <div>
               <div className="flex items-center gap-2 flex-wrap mb-1.5">
-                <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-md bg-zinc-900 border border-zinc-800 text-amber-400">
+                <span
+                  className={`text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-md border ${
+                    isCouplePrototype
+                      ? 'bg-rose-500/20 border-rose-400/45 text-rose-100'
+                      : isCollectiveUnitPrototype
+                      ? 'bg-gradient-to-r from-emerald-500/20 to-amber-500/15 border-emerald-400/45 text-emerald-100'
+                      : 'bg-zinc-900 border-zinc-800 text-amber-400'
+                  }`}
+                >
                   {verseOverride?.kindLabel
                     ? verseOverride.kindLabel
                     : star.kind === 'director' && star.isNewEraVisionary
@@ -1200,12 +2038,27 @@ export default function WalkOfFameDossierModal({
                     ? '🎙️ Lenda da Dublagem'
                     : isComposer
                     ? '🎼 Maestro & Trilhas Sonoras'
+                    : isCouplePrototype
+                    ? '💑 Edição de Casal'
+                    : isCollectiveUnitPrototype
+                    ? '🤝 Edição de Elenco Unido'
                     : star.alameda === 'casais'
                     ? '💑 Casal Icônico'
                     : star.kind === 'group'
                     ? '👥 Estrela Coletiva'
                     : '⭐ Estrela Individual'}
                 </span>
+                {isCollectiveUnitPrototype && (
+                  <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-amber-500/15 border border-amber-400/45 text-amber-200">
+                    👥 {collectiveMembersList.filter((m) => Number(m.watchedCount || 0) > 0).length}/
+                    {collectiveMembersList.length} em cores
+                  </span>
+                )}
+                {isCouplePrototype && coupleRomance?.statusBadge && (
+                  <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-gradient-to-r from-rose-500/20 to-amber-500/15 border border-rose-400/45 text-rose-100">
+                    {coupleRomance.statusBadge}
+                  </span>
+                )}
                 {star.kind === 'director' && star.directorStats?.ceilingTierLabel && (
                   <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-md bg-cyan-950/60 border border-cyan-400/50 text-cyan-200">
                     🎯 {star.directorStats.ceilingTierLabel}
@@ -1248,7 +2101,7 @@ export default function WalkOfFameDossierModal({
                     {displayNatLabel && <span>{displayNatLabel}</span>}
                   </span>
                 )}
-                {displayClassLabel && (
+                {displayClassLabel && (!isCouplePrototype || activeMember) && (
                   <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-purple-500/15 border border-purple-400/40 text-purple-200">
                     🎭 {displayClassLabel}
                   </span>
@@ -1284,19 +2137,43 @@ export default function WalkOfFameDossierModal({
                   </button>
                 )}
               </div>
-              <p className="text-sm text-amber-300/90 font-semibold mt-0.5">
-                {activeMember ? activeMember.roleLabel : verseOverride?.tagline || star.tagline}
-              </p>
+              {(activeMember || !isCouplePrototype || coupleRomance?.duration?.dossierLabel) && (
+                <p
+                  className={`text-sm font-semibold mt-0.5 ${
+                    isCouplePrototype
+                      ? 'text-rose-200/95'
+                      : isCollectiveUnitPrototype
+                      ? 'text-emerald-200/95'
+                      : 'text-amber-300/90'
+                  }`}
+                >
+                  {activeMember
+                    ? activeMember.roleLabel
+                    : isCouplePrototype
+                    ? coupleRomance?.duration?.dossierLabel
+                    : verseOverride?.tagline || star.tagline}
+                </p>
+              )}
               {!isDirector && displayKnownFor && (
                 <p className="text-xs text-zinc-400 mt-1">{displayKnownFor}</p>
               )}
             </div>
 
             {/* Escada de Progressão */}
-            <div className="rounded-2xl bg-zinc-900/70 border border-zinc-800 p-4">
+            <div
+              className={`rounded-2xl border p-4 ${themedSectionPanel('bg-zinc-900/70 border-zinc-800')}`}
+            >
               <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
                 <span className="text-xs font-black uppercase tracking-wider text-zinc-200 flex items-center gap-1.5">
-                  <Award className="w-4 h-4 text-amber-400" />
+                  <Award
+                    className={`w-4 h-4 ${
+                      isCouplePrototype
+                        ? 'text-rose-300'
+                        : isCollectiveUnitPrototype
+                        ? 'text-emerald-300'
+                        : 'text-amber-400'
+                    }`}
+                  />
                   <span>
                     {isRisingStar
                       ? 'Estrela em Ascensão — 3 Degraus (40% Rank X → 80% Rank X+ → 100% Rank X++)'
@@ -1304,6 +2181,10 @@ export default function WalkOfFameDossierModal({
                       ? 'As 5 Tomadas do Diretor (Take 1: 20% → Take 5: 90%/100%)'
                       : isComposer
                       ? 'Partitura do Maestro (15% → 90%)'
+                      : isCouplePrototype
+                      ? '💑 Jornada do Casal (15% → 90%)'
+                      : isCollectiveUnitPrototype
+                      ? '🤝 Jornada da Aliança (15% → 90%)'
                       : 'Jornada na Calçada da Fama (15% → 90%)'}
                   </span>
                 </span>
@@ -1347,7 +2228,7 @@ export default function WalkOfFameDossierModal({
                       }}
                     >
                       <div className="text-lg">
-                        {(isDirector || isDublador) && customStep?.icon ? customStep.icon : m.icon}
+                        {(isDirector || isDublador || isCollectiveUnitPrototype) && customStep?.icon ? customStep.icon : m.icon}
                       </div>
                       <div className="font-mono text-xs font-black text-white mt-0.5">
                         {m.thresholdPct}%
@@ -1371,10 +2252,22 @@ export default function WalkOfFameDossierModal({
                 BIOGRAFIA + MELHOR FILME / PIOR FILME / MÉDIA (COLAPSÁVEL)
                =============================================================== */}
             {(displayBiography || displayTopFilm || displayWorstFilm || typeof displayAvgRating === 'number') && (
-              <div className="rounded-2xl bg-zinc-900/60 border border-zinc-800/90 p-4 sm:p-5 flex flex-col gap-3">
+              <div
+                className={`rounded-2xl border p-4 sm:p-5 flex flex-col gap-3 ${themedSectionPanel(
+                  'bg-zinc-900/60 border-zinc-800/90'
+                )}`}
+              >
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <h3 className="text-xs font-black uppercase tracking-wider text-zinc-200 flex items-center gap-1.5">
-                    <span>📖 Biografia</span>
+                    <span>
+                      {isCouplePrototype
+                        ? '📖 Biografia & Sintonia em Tela'
+                        : isCollectiveUnitPrototype
+                        ? activeMember
+                          ? '📖 Biografia do Integrante'
+                          : '📖 História & Desempenho do Elenco'
+                        : '📖 Biografia'}
+                    </span>
                     {displayBioSource && (
                       <span className="text-[10px] font-mono font-normal text-zinc-400">
                         ({displayBioSource})
@@ -1384,7 +2277,11 @@ export default function WalkOfFameDossierModal({
                   <button
                     type="button"
                     onClick={() => setIsBioOpen((prev) => !prev)}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-950/90 hover:bg-zinc-800 border border-zinc-700/80 text-[11px] font-bold text-zinc-200 cursor-pointer transition-colors"
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer transition-colors ${
+                      isCouplePrototype
+                        ? 'bg-rose-950/60 hover:bg-rose-900/70 border-rose-400/35 text-rose-100'
+                        : 'bg-zinc-950/90 hover:bg-zinc-800 border-zinc-700/80 text-zinc-200'
+                    }`}
                   >
                     {isBioOpen ? (
                       <>
@@ -1460,11 +2357,39 @@ export default function WalkOfFameDossierModal({
             {/* ===============================================================
                 15%/20%+ FRASE MARCANTE
                =============================================================== */}
-            <div className="rounded-2xl bg-zinc-900/55 border border-zinc-800/90 p-4 sm:p-5 flex flex-col gap-3">
+            <div
+              className={`rounded-2xl border p-4 sm:p-5 flex flex-col gap-3 ${themedSectionPanel(
+                'bg-zinc-900/55 border-zinc-800/90'
+              )}`}
+            >
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-xs font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
-                  <Quote className="w-4 h-4 text-amber-400" />
-                  <span>{isDirector ? 'Frase de Set' : 'Frase Marcante'}</span>
+                <h3
+                  className={`text-xs font-black uppercase tracking-wider flex items-center gap-1.5 ${
+                    isCouplePrototype
+                      ? 'text-rose-200'
+                      : isCollectiveUnitPrototype
+                      ? 'text-emerald-200'
+                      : 'text-amber-300'
+                  }`}
+                >
+                  <Quote
+                    className={`w-4 h-4 ${
+                      isCouplePrototype
+                        ? 'text-rose-400'
+                        : isCollectiveUnitPrototype
+                        ? 'text-emerald-400'
+                        : 'text-amber-400'
+                    }`}
+                  />
+                  <span>
+                    {isDirector
+                      ? 'Frase de Set'
+                      : isCouplePrototype
+                      ? 'Frase do Casal'
+                      : isCollectiveUnitPrototype
+                      ? 'Frase do Elenco'
+                      : 'Frase Marcante'}
+                  </span>
                 </h3>
                 <span className="text-[10px] font-mono font-bold text-zinc-400">
                   {unlocks.quoteUnlocked
@@ -1484,8 +2409,24 @@ export default function WalkOfFameDossierModal({
               </div>
 
               {unlocks.quoteUnlocked ? (
-                <div className="flex items-start gap-2.5 text-sm italic text-amber-100 bg-amber-500/10 border border-amber-500/25 rounded-xl p-3.5">
-                  <Quote className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                <div
+                  className={`flex items-start gap-2.5 text-sm italic border rounded-xl p-3.5 ${
+                    isCouplePrototype
+                      ? 'text-rose-100 bg-gradient-to-r from-rose-950/65 via-pink-950/40 to-amber-950/20 border-rose-400/35'
+                      : isCollectiveUnitPrototype
+                      ? 'text-emerald-50 bg-gradient-to-r from-emerald-950/70 via-teal-950/45 to-amber-950/25 border-emerald-400/35'
+                      : 'text-amber-100 bg-amber-500/10 border-amber-500/25'
+                  }`}
+                >
+                  <Quote
+                    className={`w-4 h-4 shrink-0 mt-0.5 ${
+                      isCouplePrototype
+                        ? 'text-rose-400'
+                        : isCollectiveUnitPrototype
+                        ? 'text-emerald-400'
+                        : 'text-amber-400'
+                    }`}
+                  />
                   <span>"{displayQuote}"</span>
                 </div>
               ) : (
@@ -1506,13 +2447,34 @@ export default function WalkOfFameDossierModal({
             </div>
 
             {/* ===============================================================
-                CURIOSIDADES: DUBLADORES (30% ÚNICA) / ATORES (30% & 60%) / DIRETORES (40% & 80%)
+                CURIOSIDADES: DUBLADORES (30% ÚNICA) / CASAIS (30% + 60% ROMANCE) / ATORES (30% & 60%) / DIRETORES (40% & 80%)
                =============================================================== */}
-            {Array.isArray(displayCuriosities) && displayCuriosities.length > 0 && (
-              <div className="rounded-2xl bg-zinc-900/55 border border-zinc-800/90 p-4 flex flex-col gap-3">
+            {((Array.isArray(displayCuriosities) && displayCuriosities.length > 0) ||
+              isCouplePrototype) && (
+              <div
+                className={`rounded-2xl border p-4 flex flex-col gap-3 ${themedSectionPanel(
+                  'bg-zinc-900/55 border-zinc-800/90'
+                )}`}
+              >
                 <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <h3 className="text-xs font-black uppercase tracking-wider text-purple-300 flex items-center gap-1.5">
-                    <Sparkles className="w-4 h-4 text-purple-400" />
+                  <h3
+                    className={`text-xs font-black uppercase tracking-wider flex items-center gap-1.5 ${
+                      isCouplePrototype
+                        ? 'text-rose-200'
+                        : isCollectiveUnitPrototype
+                        ? 'text-emerald-200'
+                        : 'text-purple-300'
+                    }`}
+                  >
+                    <Sparkles
+                      className={`w-4 h-4 ${
+                        isCouplePrototype
+                          ? 'text-rose-400'
+                          : isCollectiveUnitPrototype
+                          ? 'text-emerald-400'
+                          : 'text-purple-400'
+                      }`}
+                    />
                     <span>
                       {verseOverride
                         ? activeVerse.id === 'terra_365_casal'
@@ -1520,6 +2482,10 @@ export default function WalkOfFameDossierModal({
                           : 'Crônicas Terra 365-X'
                         : isDublador
                         ? 'Curiosidade de Dublagem'
+                        : isCouplePrototype
+                        ? 'Curiosidade & Linha do Amor'
+                        : isCollectiveUnitPrototype
+                        ? 'Curiosidade do Elenco'
                         : 'Curiosidades de Bastidores'}
                     </span>
                   </h3>
@@ -1536,6 +2502,12 @@ export default function WalkOfFameDossierModal({
                         : '🔒 Libera em 30%'
                       : isDirector
                       ? '🎬 40% (#1) • 80% (#2–#3)'
+                      : isCouplePrototype
+                      ? '💑 30% Curiosidade • 60% Linha do Tempo'
+                      : isCollectiveUnitPrototype
+                      ? unlocks.curiosity1Unlocked
+                        ? '🔍 Liberada (45%+ • Rank B)'
+                        : '🔒 Libera em 45% (Rank B)'
                       : '🎭 30% (#1) • 60% (#2–#3)'}
                   </span>
                 </div>
@@ -1571,31 +2543,66 @@ export default function WalkOfFameDossierModal({
                   {/* Curiosidade #1 (Dubladores 30%+ / Atores 30%+ / Diretores 40%+) */}
                   {displayCuriosities[0] && (
                     unlocks.curiosity1Unlocked ? (
-                      <li className="flex items-start gap-2.5 text-xs sm:text-sm text-zinc-200 bg-zinc-950/60 border border-zinc-800 rounded-xl p-3">
-                        <span className="text-sky-300 font-black mt-0.5 shrink-0">
-                          {isDublador ? '🎙️' : '🎬 #1'}
+                      <li
+                        className={`flex items-start gap-2.5 text-xs sm:text-sm text-zinc-200 rounded-xl p-3 border ${
+                          isCouplePrototype
+                            ? 'bg-[#12080e]/85 border-rose-400/25'
+                            : 'bg-zinc-950/60 border-zinc-800'
+                        }`}
+                      >
+                        <span
+                          className={`font-black mt-0.5 shrink-0 ${
+                            isCouplePrototype
+                              ? 'text-rose-300'
+                              : isCollectiveUnitPrototype
+                              ? 'text-emerald-300'
+                              : 'text-sky-300'
+                          }`}
+                        >
+                          {isDublador ? '🎙️' : isCouplePrototype ? '💑' : isCollectiveUnitPrototype ? '🤝' : '🎬 #1'}
                         </span>
                         <span>{displayCuriosities[0]}</span>
                       </li>
                     ) : (
                       <li>
                         <DossierLockBanner
-                          requiredPct={isDirector ? 40 : 30}
+                          requiredPct={isDirector ? 40 : isCollectiveUnitPrototype ? 45 : 30}
                           tierTitle={
                             isRisingStar
                               ? 'Estágio 1: Rank X (40%)'
                               : isDirector
                               ? 'Take 2: Corte do Diretor'
+                              : isCollectiveUnitPrototype
+                              ? 'Queridinho dos Holofotes (Rank B)'
                               : 'Rouba-Cena'
                           }
-                          rewardLabel={isDublador ? 'Curiosidade de Dublagem' : 'Curiosidade #1'}
+                          rewardLabel={
+                            isDublador
+                              ? 'Curiosidade de Dublagem'
+                              : isCollectiveUnitPrototype
+                              ? 'Curiosidade do Elenco'
+                              : 'Curiosidade #1'
+                          }
                         />
                       </li>
                     )
                   )}
 
-                  {/* Curiosidades #2 e #3 (Atores 60%+ / Diretores 80%+; dubladores usam apenas a 1ª) */}
-                  {!isDublador && displayCuriosities.length > 1 && (
+                  {/* Curiosidades #2 e #3 (ou Bloco Especial do Casal em 60%+; dubladores usam apenas a 1ª) */}
+                  {isCouplePrototype ? (
+                    unlocks.curiosities23Unlocked ? (
+                      <CoupleLoveMilestoneBlock star={star} />
+                    ) : (
+                      <li>
+                        <DossierLockBanner
+                          requiredPct={60}
+                          tierTitle="Estrela na Calçada"
+                          rewardLabel="História do Casal, Casamento & Química em Tela"
+                        />
+                      </li>
+                    )
+                  ) : (
+                    !isDublador && !isCollectiveUnitPrototype && displayCuriosities.length > 1 && (
                     unlocks.curiosities23Unlocked ? (
                       displayCuriosities.slice(1).map((fact, idx) => (
                         <li
@@ -1627,11 +2634,119 @@ export default function WalkOfFameDossierModal({
                         />
                       </li>
                     )
-                  )}
+                  ))}
                 </ul>
                 )}
               </div>
             )}
+
+            {/* ELENCO UNIFICADO (60%+ / RANK A): SÍNTESE DA ALIANÇA & RADAR DO ELENCO */}
+            {isCollectiveUnitPrototype && (() => {
+              const synthesisUnlocked = Boolean(unlocks.curiosities23Unlocked);
+              const unseenMembers = collectiveMembersList.filter(
+                (m) => Number(m.watchedCount || 0) === 0
+              );
+              const discoveredCount = Math.max(0, collectiveMembersList.length - unseenMembers.length);
+              return (
+              <div className="rounded-2xl bg-gradient-to-br from-[#0b1f16]/90 via-zinc-900/90 to-[#1b1407]/90 border border-amber-400/35 p-4 sm:p-5 flex flex-col gap-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <h3 className="text-xs font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-emerald-400" />
+                    <span>🌟 Síntese da Aliança &amp; Radar do Elenco</span>
+                  </h3>
+                  <span
+                    className={`text-[10px] font-mono font-bold ${
+                      synthesisUnlocked ? 'text-emerald-300' : 'text-zinc-400'
+                    }`}
+                  >
+                    {synthesisUnlocked ? '✓ Liberado (60%+ • Rank A)' : '🔒 Libera em 60% (Rank A)'}
+                  </span>
+                </div>
+
+                {!synthesisUnlocked ? (
+                  <DossierLockBanner
+                    requiredPct={60}
+                    tierTitle="Estrela na Calçada (Rank A)"
+                    rewardLabel="Síntese da Aliança, Radar do MVP & Termômetro do Elenco"
+                  />
+                ) : (
+                <>
+                  <div className="rounded-xl bg-black/40 border border-amber-400/20 px-3 py-2 flex items-center justify-between gap-3 flex-wrap text-[11px]">
+                    <span className="font-bold text-zinc-200">
+                      🎨 Termômetro do Elenco:{' '}
+                      <strong className="text-emerald-300">
+                        {discoveredCount}/{collectiveMembersList.length} em cores
+                      </strong>
+                      {unseenMembers.length > 0 && (
+                        <span className="text-zinc-400 font-normal">
+                          {' '}
+                          • {unseenMembers.length} ainda P&amp;B
+                        </span>
+                      )}
+                    </span>
+                    <span className="font-mono font-bold text-amber-300">
+                      {typeof star.avgUserRating === 'number'
+                        ? `Média ★ ${star.avgUserRating.toFixed(1)}`
+                        : 'Sem média ainda'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div className="rounded-xl bg-black/45 border border-amber-400/30 p-3 flex flex-col gap-0.5">
+                      <span className="text-[10px] font-mono uppercase text-amber-300/90 font-bold">
+                        👑 MVP do Elenco
+                      </span>
+                      <span className="text-sm font-black text-white truncate">
+                        {collectiveMvpMember ? collectiveMvpMember.name : 'Sem filmes vistos'}
+                      </span>
+                      <span className="text-[11px] font-mono text-zinc-400">
+                        {collectiveMvpMember
+                          ? `${collectiveMvpMember.watchedCount} ${collectiveMvpMember.watchedCount === 1 ? 'visto' : 'vistos'}${collectiveMvpMember.lifespanLabel ? ` • ${collectiveMvpMember.lifespanLabel}` : ''}`
+                          : 'Assista ao 1º filme do grupo'}
+                      </span>
+                    </div>
+
+                    <div className="rounded-xl bg-black/45 border border-sky-400/30 p-3 flex flex-col gap-0.5">
+                      <span className="text-[10px] font-mono uppercase text-sky-300/90 font-bold">
+                        🎯 Próximo Rank
+                      </span>
+                      <span className="text-sm font-black text-white">
+                        {collectiveNextMilestone
+                          ? `Rank ${collectiveNextRankCode} (${collectiveNextMilestone.thresholdPct}%)`
+                          : `Rank ${rpgRank} Máximo`}
+                      </span>
+                      <span className="text-[11px] font-mono text-zinc-400">
+                        {collectiveNextMilestone
+                          ? `${
+                              collectiveNextMilestone.remainingFilms === 1
+                                ? 'Falta 1 filme'
+                                : `Faltam ${collectiveNextMilestone.remainingFilms} filmes`
+                            } (${star.watchedCount}/${star.ceiling})`
+                          : `${star.watchedCount}/${star.ceiling} assistidos (${pct}%)`}
+                      </span>
+                    </div>
+
+                    <div className="rounded-xl bg-black/45 border border-emerald-400/30 p-3 flex flex-col gap-0.5">
+                      <span className="text-[10px] font-mono uppercase text-emerald-300/90 font-bold">
+                        🔍 Ainda Sem Filme Visto
+                      </span>
+                      <span className="text-sm font-black text-white truncate">
+                        {unseenMembers.length === 0
+                          ? 'Elenco 100% descoberto!'
+                          : `${unseenMembers.length} integrante${unseenMembers.length === 1 ? '' : 's'}`}
+                      </span>
+                      <span className="text-[11px] font-mono text-zinc-400 truncate">
+                        {unseenMembers.length === 0
+                          ? 'Todos já têm nota no catálogo'
+                          : unseenMembers.map((m) => m.name.split(' ')[0]).join(', ')}
+                      </span>
+                    </div>
+                  </div>
+                </>
+                )}
+              </div>
+              );
+            })()}
 
             {/* ===============================================================
                 DUBLADORES (60%+): VOZES MARCANTES — MESA DE SOM & BORDÕES
@@ -2388,10 +3503,30 @@ export default function WalkOfFameDossierModal({
                 ATORES/VOZES/CASAIS (75%+): LINHA DO TEMPO CINEMÁTICA & RAIO-X DAS DÉCADAS
                =============================================================== */}
             {!isDirector && !isComposer && !activeVerse.hideTimeline && (
-              <div className="rounded-2xl bg-gradient-to-br from-sky-500/10 via-zinc-900/80 to-purple-500/10 border border-sky-400/35 p-4 sm:p-5 flex flex-col gap-4">
+              <div
+                className={`rounded-2xl border p-4 sm:p-5 flex flex-col gap-4 ${themedSectionPanel(
+                  'bg-gradient-to-br from-sky-500/10 via-zinc-900/80 to-purple-500/10 border-sky-400/35'
+                )}`}
+              >
                 <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <h3 className="text-xs font-black uppercase tracking-wider text-sky-300 flex items-center gap-1.5">
-                    <Clock className="w-4 h-4 text-sky-400" />
+                  <h3
+                    className={`text-xs font-black uppercase tracking-wider flex items-center gap-1.5 ${
+                      isCouplePrototype
+                        ? 'text-rose-200'
+                        : isCollectiveUnitPrototype
+                        ? 'text-emerald-200'
+                        : 'text-sky-300'
+                    }`}
+                  >
+                    <Clock
+                      className={`w-4 h-4 ${
+                        isCouplePrototype
+                          ? 'text-rose-400'
+                          : isCollectiveUnitPrototype
+                          ? 'text-emerald-400'
+                          : 'text-sky-400'
+                      }`}
+                    />
                     <span>Linha do Tempo Cinemática &amp; Raio-X das Décadas</span>
                   </h3>
                   <span className="text-[10px] font-mono font-bold text-zinc-400">
@@ -2405,21 +3540,59 @@ export default function WalkOfFameDossierModal({
                     <button
                       type="button"
                       onClick={() => onOpenTimeline?.(star)}
-                      className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-sky-500 via-cyan-400 to-amber-400 hover:brightness-110 text-zinc-950 font-black text-xs sm:text-sm shadow-xl flex items-center justify-center gap-2 transition-transform active:scale-[0.99] cursor-pointer"
+                      className={`w-full py-3 px-4 rounded-2xl hover:brightness-110 text-zinc-950 font-black text-xs sm:text-sm shadow-xl flex items-center justify-center gap-2 transition-transform active:scale-[0.99] cursor-pointer ${
+                        isCouplePrototype
+                          ? 'bg-gradient-to-r from-rose-400 via-pink-300 to-amber-300'
+                          : isCollectiveUnitPrototype
+                          ? 'bg-gradient-to-r from-emerald-400 via-teal-300 to-amber-300'
+                          : 'bg-gradient-to-r from-sky-500 via-cyan-400 to-amber-400'
+                      }`}
                     >
                       <Clock className="w-4 h-4" />
                       <span>⏳ Ver Linha do Tempo Cinemática (Eixo Reto + Variação de Notas)</span>
                     </button>
 
                     {/* Raio-X das Décadas */}
-                    <div className="rounded-xl bg-zinc-950/85 border border-zinc-800 p-3.5 flex flex-col gap-2">
+                    <div
+                      className={`rounded-xl border p-3.5 flex flex-col gap-2 ${
+                        isCouplePrototype
+                          ? 'bg-[#12080e]/90 border-rose-400/25'
+                          : isCollectiveUnitPrototype
+                          ? 'bg-[#081512]/90 border-emerald-400/25'
+                          : 'bg-zinc-950/85 border-zinc-800'
+                      }`}
+                    >
                       <div className="flex items-center justify-between gap-1">
-                        <span className="text-[11px] font-black uppercase tracking-wider text-purple-300 flex items-center gap-1.5">
-                          <BarChart3 className="w-3.5 h-3.5 text-purple-400" />
+                        <span
+                          className={`text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 ${
+                            isCouplePrototype
+                              ? 'text-rose-200'
+                              : isCollectiveUnitPrototype
+                              ? 'text-emerald-200'
+                              : 'text-purple-300'
+                          }`}
+                        >
+                          <BarChart3
+                            className={`w-3.5 h-3.5 ${
+                              isCouplePrototype
+                                ? 'text-rose-400'
+                                : isCollectiveUnitPrototype
+                                ? 'text-emerald-400'
+                                : 'text-purple-400'
+                            }`}
+                          />
                           <span>Raio-X das Décadas</span>
                         </span>
                         {star.decadeBreakdown?.favoriteDecade && (
-                          <span className="px-2 py-0.5 rounded bg-purple-500/20 border border-purple-400/40 font-mono text-[9px] font-black text-purple-200">
+                          <span
+                            className={`px-2 py-0.5 rounded border font-mono text-[9px] font-black ${
+                              isCouplePrototype
+                                ? 'bg-rose-500/20 border-rose-400/45 text-rose-100'
+                                : isCollectiveUnitPrototype
+                                ? 'bg-emerald-500/20 border-emerald-400/45 text-emerald-100'
+                                : 'bg-purple-500/20 border-purple-400/40 text-purple-200'
+                            }`}
+                          >
                             Era: {star.decadeBreakdown.favoriteDecade.label}
                           </span>
                         )}
@@ -2438,7 +3611,13 @@ export default function WalkOfFameDossierModal({
                                 <span className="w-16 text-zinc-300 font-bold shrink-0">{dec.label}</span>
                                 <div className="flex-1 h-2 rounded-full bg-zinc-800 overflow-hidden">
                                   <div
-                                    className="h-full rounded-full bg-gradient-to-r from-purple-400 to-sky-400"
+                                    className={`h-full rounded-full bg-gradient-to-r ${
+                                      isCouplePrototype
+                                        ? 'from-rose-400 to-amber-300'
+                                        : isCollectiveUnitPrototype
+                                        ? 'from-emerald-400 to-amber-300'
+                                        : 'from-purple-400 to-sky-400'
+                                    }`}
                                     style={{ width: `${Math.max(10, widthPct)}%` }}
                                   />
                                 </div>
@@ -2526,20 +3705,24 @@ export default function WalkOfFameDossierModal({
                 </div>
               </div>
             ) : (
-            <div className="rounded-2xl bg-zinc-900/70 border border-zinc-800 p-4">
+            <div
+              className={`rounded-2xl border p-4 ${themedSectionPanel('bg-zinc-900/70 border-zinc-800')}`}
+            >
               <div className="flex items-center justify-between gap-2 border-b border-zinc-800 pb-3 mb-4 flex-wrap">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <button
                     type="button"
                     onClick={() => setFilmTab('watched')}
                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                       (isDublador ? 'watched' : filmTab) === 'watched'
-                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                        ? isCouplePrototype
+                          ? 'bg-rose-500/20 text-rose-200 border border-rose-400/50'
+                          : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                         : 'bg-zinc-950 text-zinc-400 border border-zinc-800 hover:text-zinc-200'
                     }`}
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>Assistidos no Catálogo ({star.watchedFilms.length})</span>
+                    <span>Assistidos no Catálogo ({enrichedWatchedFilms.length})</span>
                   </button>
                   {!isDublador && (
                     <button
@@ -2552,17 +3735,155 @@ export default function WalkOfFameDossierModal({
                       }`}
                     >
                       <Lock className="w-3.5 h-3.5" />
-                      <span>Para Completar ({star.pendingFilms.length})</span>
+                      <span>Para Completar ({enrichedPendingFilms.length})</span>
                     </button>
                   )}
                 </div>
+
+                {((isCollectiveUnitPrototype || (!isDirector && !isDublador && !isComposer && !isCouplePrototype && groupMembers.length >= 2))) && (() => {
+                  const activeList = (isDublador ? 'watched' : filmTab) === 'watched' ? enrichedWatchedFilms : enrichedPendingFilms;
+                  const jointFilmsCount = activeList.filter(
+                    (f) => Array.isArray(f.memberNames) && f.memberNames.length >= 2
+                  ).length;
+                  const showPerMemberPills = isCollectiveUnitPrototype;
+                  if (!showPerMemberPills && jointFilmsCount === 0) return null;
+                  return (
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {[
+                        {
+                          id: 'all',
+                          label: `Todos (${activeList.length})`,
+                          kind: 'all',
+                        },
+                        {
+                          id: 'joint',
+                          label: `🤝 Juntos (${jointFilmsCount})`,
+                          kind: 'joint',
+                        },
+                        ...(showPerMemberPills
+                          ? collectiveMembersList.map((gm) => {
+                              const cnt = activeList.filter(
+                                (f) => Array.isArray(f.memberNames) && f.memberNames.includes(gm.name)
+                              ).length;
+                              return {
+                                id: gm.name,
+                                label: `${gm.name.split(' ')[0]} (${cnt})`,
+                                kind: 'member',
+                              };
+                            })
+                          : []),
+                      ].map((pill) => (
+                        <button
+                          key={pill.id}
+                          type="button"
+                          onClick={() => setCollectiveFilmFilter(pill.id)}
+                          className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border cursor-pointer transition-colors ${
+                            collectiveFilmFilter === pill.id
+                              ? pill.kind === 'joint'
+                                ? 'bg-emerald-500/25 border-emerald-400 text-emerald-100 shadow-[0_0_12px_rgba(16,185,129,0.2)]'
+                                : 'bg-amber-400/25 border-amber-300 text-amber-100'
+                              : pill.kind === 'joint' && jointFilmsCount > 0
+                              ? 'bg-emerald-950/35 border-emerald-500/35 text-emerald-200/85 hover:border-emerald-400/70'
+                              : 'bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-zinc-200'
+                          }`}
+                        >
+                          {pill.label}
+                        </button>
+                      ))}
+                    </div>
+                  );
+                })()}
+
+                {isCouplePrototype && (isDublador ? 'watched' : filmTab) === 'watched' && coupleChemistry && (
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {[
+                      { id: 'all', label: `Todos (${enrichedWatchedFilms.length})` },
+                      {
+                        id: 'joint',
+                        label: `${isSpecialCouple ? '👨‍👩‍👧‍👦' : '💑'} Juntos (${coupleChemistry.jointWatched.length})`,
+                      },
+                      {
+                        id: 'left',
+                        label: `🎬 ${coupleChemistry.left?.name?.split(' ')[0]} (${coupleChemistry.leftSoloWatched.length})`,
+                      },
+                      {
+                        id: 'right',
+                        label: `🎬 ${coupleChemistry.right?.name?.split(' ')[0]} (${coupleChemistry.rightSoloWatched.length})`,
+                      },
+                      ...(isSpecialCouple
+                        ? [
+                            {
+                              id: 'children',
+                              label: `👶 Filhos (${coupleChemistry.childrenSoloWatched?.length || 0})`,
+                            },
+                          ]
+                        : []),
+                    ].map((pill) => (
+                      <button
+                        key={pill.id}
+                        type="button"
+                        onClick={() => setCoupleFilmFilter(pill.id)}
+                        className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border cursor-pointer transition-colors ${
+                          coupleFilmFilter === pill.id
+                            ? 'bg-rose-500/25 border-rose-400 text-rose-100'
+                            : 'bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-zinc-200'
+                        }`}
+                      >
+                        {pill.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
-              {(isDublador ? 'watched' : filmTab) === 'watched' ? (
-                star.watchedFilms.length === 0 ? (
+              {(isDublador ? 'watched' : filmTab) === 'watched' ? (() => {
+                const isGroupHighlightStar = Boolean(
+                  !isDirector && !isDublador && !isComposer && !isCouplePrototype && groupMembers.length >= 2
+                );
+                const childMemberNames = new Set(groupMembers.slice(2).map((m) => m?.name).filter(Boolean));
+                const visibleWatched = isGroupHighlightStar && collectiveFilmFilter !== 'all'
+                  ? collectiveFilmFilter === 'joint'
+                    ? enrichedWatchedFilms.filter(
+                        (f) => Array.isArray(f.memberNames) && f.memberNames.length >= 2
+                      )
+                    : enrichedWatchedFilms.filter(
+                        (f) => Array.isArray(f.memberNames) && f.memberNames.includes(collectiveFilmFilter)
+                      )
+                  : !isCouplePrototype || coupleFilmFilter === 'all'
+                    ? enrichedWatchedFilms
+                    : coupleFilmFilter === 'joint'
+                    ? enrichedWatchedFilms.filter(
+                        (f) => Array.isArray(f.memberNames) && f.memberNames.length >= 2
+                      )
+                    : coupleFilmFilter === 'left'
+                    ? enrichedWatchedFilms.filter(
+                        (f) =>
+                          Array.isArray(f.memberNames) &&
+                          f.memberNames.includes(coupleChemistry?.left?.name) &&
+                          f.memberNames.length < 2
+                      )
+                    : coupleFilmFilter === 'children'
+                    ? enrichedWatchedFilms.filter(
+                        (f) =>
+                          Array.isArray(f.memberNames) &&
+                          f.memberNames.length < 2 &&
+                          f.memberNames.some((n) => childMemberNames.has(n))
+                      )
+                    : enrichedWatchedFilms.filter(
+                        (f) =>
+                          Array.isArray(f.memberNames) &&
+                          f.memberNames.includes(coupleChemistry?.right?.name) &&
+                          f.memberNames.length < 2
+                      );
+
+                return visibleWatched.length === 0 ? (
                   <div className="text-center py-8 text-zinc-400 text-sm">
                     {isDublador ? (
                       'Nenhum filme deste dublador encontrado no seu catálogo ainda. Ao cadastrar novos filmes ou sincronizar a API do Fandom, eles aparecerão aqui.'
+                    ) : (isCouplePrototype && coupleFilmFilter !== 'all') || (isGroupHighlightStar && collectiveFilmFilter !== 'all') ? (
+                      collectiveFilmFilter === 'joint'
+                        ? 'Nenhum filme assistido com 2 ou mais integrantes juntos ainda.'
+                        : 'Nenhum filme assistido nessa filtragem ainda.'
                     ) : (
                       <>
                         Nenhum filme desta estrela encontrado no seu catálogo ainda. Veja a aba{' '}
@@ -2579,10 +3900,22 @@ export default function WalkOfFameDossierModal({
                   </div>
                 ) : (
                   <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                    {star.watchedFilms.map((film) => (
+                    {visibleWatched.map((film) => {
+                      const jointMemberCount = Array.isArray(film.memberNames)
+                        ? film.memberNames.length
+                        : 0;
+                      const isCoupleJoint = isCouplePrototype && jointMemberCount >= 2;
+                      const isGroupJoint = isGroupHighlightStar && jointMemberCount >= 2;
+                      return (
                       <div
                         key={film.movieId}
-                        className="rounded-xl overflow-hidden bg-zinc-950 border border-zinc-800/90 flex flex-col"
+                        className={`rounded-xl overflow-hidden bg-zinc-950 border flex flex-col ${
+                          isCoupleJoint
+                            ? 'border-rose-400/65 shadow-[0_0_16px_rgba(244,63,94,0.18)]'
+                            : isGroupJoint
+                            ? 'border-emerald-400/75 shadow-[0_0_18px_rgba(16,185,129,0.22)]'
+                            : 'border-zinc-800/90'
+                        }`}
                       >
                         <div className="relative aspect-[2/3] bg-zinc-900">
                           {film.posterUrl ? (
@@ -2595,6 +3928,29 @@ export default function WalkOfFameDossierModal({
                             <div className="w-full h-full flex items-center justify-center text-2xl text-zinc-600">
                               🎬
                             </div>
+                          )}
+                          {film.isShort && (
+                            <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-sky-950/90 border border-sky-400/55 text-sky-200 text-[9.5px] font-black shadow">
+                              🎞️ Curta
+                            </span>
+                          )}
+                          {isCoupleJoint && (
+                            <span
+                              className={`absolute ${
+                                film.isShort ? 'bottom-1.5 left-1.5' : 'top-1.5 left-1.5'
+                              } px-1.5 py-0.5 rounded bg-rose-600/95 border border-rose-300/60 text-white text-[9px] font-black shadow`}
+                            >
+                              💑 Juntos
+                            </span>
+                          )}
+                          {isGroupJoint && (
+                            <span
+                              className={`absolute ${
+                                film.isShort ? 'bottom-1.5 left-1.5' : 'top-1.5 left-1.5'
+                              } px-1.5 py-0.5 rounded bg-emerald-600/95 border border-emerald-300/70 text-white text-[9px] font-black shadow`}
+                            >
+                              🤝 {jointMemberCount} Juntos
+                            </span>
                           )}
                           {film.userRating !== null && (
                             <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/80 border border-amber-500/40 text-amber-300 font-mono text-[10px] font-black">
@@ -2615,20 +3971,52 @@ export default function WalkOfFameDossierModal({
                           }
                         />
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
-                )
-              ) : (
+                );
+              })() : (() => {
+                const isGroupHighlightStar = Boolean(
+                  !isDirector && !isDublador && !isComposer && !isCouplePrototype && groupMembers.length >= 2
+                );
+                const visiblePending =
+                  isGroupHighlightStar && collectiveFilmFilter !== 'all'
+                    ? collectiveFilmFilter === 'joint'
+                      ? enrichedPendingFilms.filter(
+                          (f) => Array.isArray(f.memberNames) && f.memberNames.length >= 2
+                        )
+                      : enrichedPendingFilms.filter(
+                          (f) =>
+                            Array.isArray(f.memberNames) &&
+                            f.memberNames.includes(collectiveFilmFilter)
+                        )
+                    : enrichedPendingFilms;
+                return visiblePending.length === 0 ? (
+                  <div className="text-center py-8 text-zinc-400 text-sm">
+                    {collectiveFilmFilter === 'joint'
+                      ? 'Nenhum filme pendente com 2 ou mais integrantes juntos.'
+                      : 'Nenhum filme pendente nessa filtragem.'}
+                  </div>
+                ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                  {star.pendingFilms.map((film, idx) => (
+                  {visiblePending.map((film, idx) => {
+                    const jointMemberCount = Array.isArray(film.memberNames)
+                      ? film.memberNames.length
+                      : 0;
+                    const isGroupJoint = isGroupHighlightStar && jointMemberCount >= 2;
+                    return (
                     <div
                       key={`${film.title}_${idx}`}
-                      className="rounded-xl overflow-hidden bg-zinc-950 border border-zinc-800/80 flex flex-col group"
+                      className={`rounded-xl overflow-hidden bg-zinc-950 border flex flex-col group ${
+                        isGroupJoint
+                          ? 'border-emerald-400/75 shadow-[0_0_18px_rgba(16,185,129,0.2)]'
+                          : 'border-zinc-800/80'
+                      }`}
                     >
                       <div className="relative aspect-[2/3] bg-zinc-900">
                         {film.posterUrl ? (
                           <img
-                            src={film.posterUrl}
+                            src={resolveWalkMediaUrl(film.posterUrl)}
                             alt={film.title}
                             className="w-full h-full object-cover grayscale opacity-75 group-hover:grayscale-0 group-hover:opacity-100 transition-all"
                           />
@@ -2639,6 +4027,20 @@ export default function WalkOfFameDossierModal({
                               {film.title}
                             </span>
                           </div>
+                        )}
+                        {film.isShort && (
+                          <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-sky-950/90 border border-sky-400/55 text-sky-200 text-[9.5px] font-black shadow">
+                            🎞️ Curta
+                          </span>
+                        )}
+                        {isGroupJoint && (
+                          <span
+                            className={`absolute ${
+                              film.isShort ? 'top-7 left-1.5' : 'top-1.5 left-1.5'
+                            } px-1.5 py-0.5 rounded bg-emerald-600/95 border border-emerald-300/70 text-white text-[9px] font-black shadow`}
+                          >
+                            🤝 {jointMemberCount} Juntos
+                          </span>
                         )}
                         {onAddMovie && (
                           <button
@@ -2664,14 +4066,91 @@ export default function WalkOfFameDossierModal({
                         }
                       />
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
-              )}
+                );
+              })()}
             </div>
             )}
           </div>
         </div>
       </div>
+      {isPortraitLightboxOpen && fullResLightboxUrl && (
+        <div
+          className="fixed inset-0 z-[75] flex flex-col bg-black/95 backdrop-blur-md animate-fadeIn"
+          onClick={(e) => {
+            e.stopPropagation();
+            setIsPortraitLightboxOpen(false);
+          }}
+        >
+          <div
+            className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3 border-b border-white/10 bg-zinc-950/90 shrink-0"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-2 min-w-0 flex-wrap">
+              <span className="text-xs sm:text-sm font-black text-white truncate">
+                {isCollectiveCustomCoverView
+                  ? `Capa do Dossiê — ${displayName}`
+                  : displayName}
+              </span>
+              {crispPortrait.width && crispPortrait.height && (
+                <span className="px-2 py-0.5 rounded bg-white/10 border border-white/15 font-mono text-[10px] font-bold text-amber-200">
+                  {crispPortrait.width} × {crispPortrait.height} px
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setLightboxActualSize((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
+                  lightboxActualSize
+                    ? 'bg-amber-400 text-zinc-950 border-amber-200'
+                    : 'bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border-zinc-700'
+                }`}
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span>{lightboxActualSize ? 'Ajustar na Tela' : 'Tamanho Real (100%)'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsPortraitLightboxOpen(false)}
+                className="p-2 rounded-full bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 hover:text-white cursor-pointer"
+                title="Fechar visualização ampliada"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <div
+            className={`flex-1 flex p-4 sm:p-6 ${
+              lightboxActualSize
+                ? 'overflow-auto items-start justify-center'
+                : 'overflow-hidden items-center justify-center'
+            }`}
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsPortraitLightboxOpen(false);
+            }}
+          >
+            <img
+              src={fullResLightboxUrl}
+              alt={displayName}
+              onClick={(e) => {
+                e.stopPropagation();
+                setLightboxActualSize((prev) => !prev);
+              }}
+              className={`rounded-2xl shadow-2xl border border-white/15 bg-zinc-950 ${
+                lightboxActualSize
+                  ? 'max-w-none w-auto h-auto cursor-zoom-out'
+                  : 'max-w-[92vw] max-h-[82vh] w-auto h-auto object-contain cursor-zoom-in'
+              }`}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

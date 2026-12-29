@@ -711,7 +711,9 @@ export default function Dashboard({ onLockApp = null }) {
     if (nextTab === 'walk_of_fame') {
       if (nextScope) {
         setWalkOfFameScope(
-          ['directors', 'dubladores', 'composers'].includes(nextScope) ? nextScope : 'actors'
+          ['directors', 'dubladores', 'composers', 'casais', 'grupos'].includes(nextScope)
+            ? nextScope
+            : 'actors'
         );
       }
       setHomeSubTab('walk_of_fame');
@@ -812,6 +814,14 @@ export default function Dashboard({ onLockApp = null }) {
         setActiveTab('home');
       } else if (h === '#compositores' || h === '#composers') {
         setWalkOfFameScope('composers');
+        setHomeSubTab('walk_of_fame');
+        setActiveTab('home');
+      } else if (h === '#casais') {
+        setWalkOfFameScope('casais');
+        setHomeSubTab('walk_of_fame');
+        setActiveTab('home');
+      } else if (h === '#elencos' || h === '#grupos') {
+        setWalkOfFameScope('grupos');
         setHomeSubTab('walk_of_fame');
         setActiveTab('home');
       } else if (h === '#album' || h === '#walk_of_fame') {

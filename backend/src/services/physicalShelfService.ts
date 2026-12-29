@@ -1824,6 +1824,14 @@ function enrichItem(
   };
 }
 
+const jpeg = require('jpeg-js') as {
+  decode: (buffer: Buffer | Uint8Array, opts?: { useTArray?: boolean; maxResolutionInMP?: number }) => {
+    width: number;
+    height: number;
+    data: Uint8Array;
+  };
+};
+
 let physicalShelfTableEnsured = false;
 
 const VALID_MEDIA_CATEGORIES: Set<PhysicalMediaCategory> = new Set([
@@ -1847,6 +1855,166 @@ const DEFAULT_SPINE_PALETTES: Array<{ bg: string; accent: string }> = [
   { bg: '#27131d', accent: '#fb7185' },
   { bg: '#172030', accent: '#60a5fa' },
 ];
+
+function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
+  const rn = r / 255;
+  const gn = g / 255;
+  const bn = b / 255;
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const d = max - min;
+  const l = (max + min) / 2;
+  if (d === 0) return [0, 0, l];
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  let h = 0;
+  if (max === rn) h = (gn - bn) / d + (gn < bn ? 6 : 0);
+  else if (max === gn) h = (bn - rn) / d + 2;
+  else h = (rn - gn) / d + 4;
+  return [h * 60, s, l];
+}
+
+function hslToHex(hDeg: number, s: number, l: number): string {
+  const h = ((hDeg % 360) + 360) % 360;
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = l - c / 2;
+  let rn = 0;
+  let gn = 0;
+  let bn = 0;
+  if (h < 60) [rn, gn, bn] = [c, x, 0];
+  else if (h < 120) [rn, gn, bn] = [x, c, 0];
+  else if (h < 180) [rn, gn, bn] = [0, c, x];
+  else if (h < 240) [rn, gn, bn] = [0, x, c];
+  else if (h < 300) [rn, gn, bn] = [x, 0, c];
+  else [rn, gn, bn] = [c, 0, x];
+
+  const toHex = (v: number) =>
+    Math.max(0, Math.min(255, Math.round((v + m) * 255)))
+      .toString(16)
+      .padStart(2, '0');
+  return `#${toHex(rn)}${toHex(gn)}${toHex(bn)}`;
+}
+
+/**
+ * Baixa a miniatura da capa do filme (w92 no TMDB, ~4KB) e extrai a cor vibrante predominante
+ * com brilho calibrado para leitura nítida no letreiro da lombada escura/P&B.
+ */
+export async function extractPosterPalette(
+  posterUrl?: string | null
+): Promise<{ bg: string; accent: string; colorSource: 'poster' } | null> {
+  const cleanUrl = String(posterUrl || '').trim();
+  if (!cleanUrl || !/^https?:\/\//i.test(cleanUrl)) return null;
+
+  const smallUrl = cleanUrl.replace(/\/t\/p\/(?:original|w\d+)\//i, '/t/p/w92/');
+
+  try {
+    const res = await axios.get<ArrayBuffer>(smallUrl, {
+      responseType: 'arraybuffer',
+      timeout: 8000,
+    });
+    const decoded = jpeg.decode(Buffer.from(res.data), {
+      useTArray: true,
+      maxResolutionInMP: 8,
+    });
+    const { width, height, data } = decoded;
+    if (!width || !height || !data?.length) return null;
+
+    const minX = Math.floor(width * 0.06);
+    const maxX = Math.ceil(width * 0.94);
+    const minY = Math.floor(height * 0.06);
+    const maxY = Math.ceil(height * 0.94);
+
+    // 18 setores de matiz (20° cada) x 2 bandas de luminosidade
+    const NUM_BINS = 36;
+    const bins = Array.from({ length: NUM_BINS }, () => ({
+      weight: 0,
+      rSum: 0,
+      gSum: 0,
+      bSum: 0,
+    }));
+    let fallbackMaxSat = { sat: 0, r: 228, g: 228, b: 231 };
+
+    for (let y = minY; y < maxY; y += 1) {
+      for (let x = minX; x < maxX; x += 1) {
+        const idx = (y * width + x) * 4;
+        const r = data[idx];
+        const g = data[idx + 1];
+        const b = data[idx + 2];
+        const [h, s, l] = rgbToHsl(r, g, b);
+
+        if (l < 0.08 || l > 0.94) continue;
+        if (s > fallbackMaxSat.sat && l > 0.14 && l < 0.88) {
+          fallbackMaxSat = { sat: s, r, g, b };
+        }
+        if (s < 0.16) continue;
+
+        const hueSector = Math.min(17, Math.floor(h / 20));
+        const lightBand = l >= 0.48 ? 1 : 0;
+        const bin = bins[hueSector * 2 + lightBand];
+        const weight = 0.35 + s * 1.65;
+        bin.weight += weight;
+        bin.rSum += r * weight;
+        bin.gSum += g * weight;
+        bin.bSum += b * weight;
+      }
+    }
+
+    let bestBin = bins[0];
+    for (const bin of bins) {
+      if (bin.weight > bestBin.weight) bestBin = bin;
+    }
+
+    if (bestBin.weight <= 0) {
+      if (fallbackMaxSat.sat >= 0.1) {
+        const [fh, fs, fl] = rgbToHsl(fallbackMaxSat.r, fallbackMaxSat.g, fallbackMaxSat.b);
+        return {
+          bg: hslToHex(fh, Math.min(fs, 0.55), 0.1),
+          accent: hslToHex(fh, Math.max(fs, 0.55), Math.min(0.72, Math.max(0.58, fl))),
+          colorSource: 'poster',
+        };
+      }
+      // Pôster genuinamente monocromático (ex: preto & branco): prata claro legível
+      return { bg: '#18181b', accent: '#e4e4e7', colorSource: 'poster' };
+    }
+
+    const avgR = bestBin.rSum / bestBin.weight;
+    const avgG = bestBin.gSum / bestBin.weight;
+    const avgB = bestBin.bSum / bestBin.weight;
+    const [bh, bs, bl] = rgbToHsl(avgR, avgG, avgB);
+
+    const accentSat = Math.min(0.95, Math.max(bs, 0.62));
+    const accentLight = Math.min(0.72, Math.max(0.58, bl));
+    const bgSat = Math.min(0.65, Math.max(bs * 0.6, 0.25));
+
+    return {
+      bg: hslToHex(bh, bgSat, 0.09),
+      accent: hslToHex(bh, accentSat, accentLight),
+      colorSource: 'poster',
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function resolveSpineStyleWithPosterColor(
+  category: PhysicalMediaCategory,
+  title: string,
+  posterUrl?: string | null,
+  customSpine?: { bg?: string; accent?: string; text?: string } | null
+): Promise<{ bg: string; accent: string; text?: string; colorSource?: string }> {
+  if (customSpine && customSpine.bg && customSpine.accent) {
+    return {
+      ...resolveSpineStyleInput(category, title, customSpine),
+      colorSource: 'manual',
+    };
+  }
+  const extracted = await extractPosterPalette(posterUrl);
+  if (extracted) return extracted;
+  return {
+    ...resolveSpineStyleInput(category, title, null),
+    colorSource: 'fallback',
+  };
+}
 
 function resolveSpineStyleInput(
   category: PhysicalMediaCategory,
@@ -1968,6 +2136,44 @@ export async function ensurePhysicalShelfTableAndSeed(): Promise<void> {
       ]
     );
     existingIds.add(seed.id);
+  }
+
+  // Preenche uma vez no banco a cor vibrante extraída da capa para itens que ainda não têm colorSource
+  const missingColorRes = await query(
+    `SELECT id, spine_style_json, films_json
+     FROM physical_shelf_items
+     WHERE COALESCE(spine_style_json->>'colorSource', '') NOT IN ('poster', 'manual')`
+  );
+  const missingRows = missingColorRes.rows || [];
+  if (missingRows.length > 0) {
+    let cur = 0;
+    const workers = Math.min(6, missingRows.length);
+    await Promise.all(
+      Array.from({ length: workers }, async () => {
+        while (cur < missingRows.length) {
+          const row = missingRows[cur++];
+          const filmsArr: any[] =
+            typeof row.films_json === 'string' ? JSON.parse(row.films_json) : row.films_json || [];
+          const primaryPoster = filmsArr[0]?.posterUrl || null;
+          const currentSpine =
+            typeof row.spine_style_json === 'string'
+              ? JSON.parse(row.spine_style_json)
+              : row.spine_style_json || {};
+          const extracted = await extractPosterPalette(primaryPoster);
+          if (!extracted) continue;
+          const nextSpine = {
+            ...currentSpine,
+            bg: extracted.bg,
+            accent: extracted.accent,
+            colorSource: 'poster',
+          };
+          await query(`UPDATE physical_shelf_items SET spine_style_json = $1::jsonb WHERE id = $2`, [
+            JSON.stringify(nextSpine),
+            String(row.id),
+          ]);
+        }
+      })
+    );
   }
 
   physicalShelfTableEnsured = true;
@@ -2342,7 +2548,12 @@ export async function createPhysicalShelfItem(
 
   const existingIds = new Set(existingItems.map((it) => it.id));
   const id = buildPhysicalItemSlug(category, filmSeed.title, filmSeed.releaseYear, existingIds);
-  const spineStyle = resolveSpineStyleInput(category, filmSeed.title, input.spineStyle);
+  const spineStyle = await resolveSpineStyleWithPosterColor(
+    category,
+    filmSeed.title,
+    filmSeed.posterUrl,
+    input.spineStyle
+  );
   const editionLabel = input.editionLabel ? String(input.editionLabel).trim().slice(0, 120) : undefined;
 
   const newSeed: PhysicalShelfItemSeed = {
@@ -2477,7 +2688,12 @@ export async function createPhysicalShelfItemsBatch(
     if (tmdbKey) occupiedKeys.add(tmdbKey);
     occupiedKeys.add(titleKey);
 
-    const spineStyle = resolveSpineStyleInput(category, film.title, entry.input.spineStyle);
+    const spineStyle = await resolveSpineStyleWithPosterColor(
+      category,
+      film.title,
+      film.posterUrl,
+      entry.input.spineStyle
+    );
     const editionLabel = entry.input.editionLabel
       ? String(entry.input.editionLabel).trim().slice(0, 120)
       : null;
@@ -2617,6 +2833,86 @@ export async function attachPhysicalShelfToMovies<T extends Record<string, any>>
       physical_shelf_item_ids: itemIds,
     };
   });
+}
+
+export interface PhysicalShelfCatalogMatchInfo {
+  matched: boolean;
+  suggestedAudioType: 'Dublado';
+  suggestedPlatform: 'Blu Ray' | 'DVD' | null;
+  availablePlatforms: Array<'Blu Ray' | 'DVD'>;
+  matches: Array<{
+    itemId: string;
+    displayTitle: string;
+    category: PhysicalMediaCategory;
+    categoryLabel: string;
+    platform: 'Blu Ray' | 'DVD';
+  }>;
+}
+
+function mapPhysicalCategoryToCatalogPlatform(category: PhysicalMediaCategory): {
+  platform: 'Blu Ray' | 'DVD';
+  categoryLabel: string;
+  priority: number;
+} {
+  if (category === 'dvd_original') {
+    return { platform: 'DVD', categoryLabel: 'DVD Original', priority: 2 };
+  }
+  if (category === 'bluray_alternativo') {
+    return { platform: 'Blu Ray', categoryLabel: 'Blu-ray Alternativo', priority: 1 };
+  }
+  return { platform: 'Blu Ray', categoryLabel: 'Blu-ray Original', priority: 0 };
+}
+
+/**
+ * Consulta se um filme puxado via TMDB no cadastro do Catálogo já pertence à Estante Física,
+ * retornando o tipo de áudio ("Dublado") e a plataforma ("Blu Ray" ou "DVD").
+ */
+export async function resolvePhysicalShelfMatchForCatalogDraft(params: {
+  tmdbId?: number | null;
+  title?: string | null;
+  originalTitle?: string | null;
+  releaseYear?: number | null;
+}): Promise<PhysicalShelfCatalogMatchInfo> {
+  await ensurePhysicalShelfTableAndSeed();
+  const shelfItems = await loadAllPhysicalShelfItems();
+  const index = buildShelfMovieMatchIndex(shelfItems);
+  const rawMatches = findMatchingShelfEntries(index, params);
+
+  if (rawMatches.length === 0) {
+    return {
+      matched: false,
+      suggestedAudioType: 'Dublado',
+      suggestedPlatform: null,
+      availablePlatforms: [],
+      matches: [],
+    };
+  }
+
+  const ordered = [...rawMatches].sort((a, b) => {
+    const pa = mapPhysicalCategoryToCatalogPlatform(a.item.category).priority;
+    const pb = mapPhysicalCategoryToCatalogPlatform(b.item.category).priority;
+    return pa - pb;
+  });
+
+  const matches = ordered.map((m) => {
+    const meta = mapPhysicalCategoryToCatalogPlatform(m.item.category);
+    return {
+      itemId: m.item.id,
+      displayTitle: m.item.displayTitle,
+      category: m.item.category,
+      categoryLabel: meta.categoryLabel,
+      platform: meta.platform,
+    };
+  });
+
+  const availablePlatforms = Array.from(new Set(matches.map((m) => m.platform)));
+  return {
+    matched: true,
+    suggestedAudioType: 'Dublado',
+    suggestedPlatform: availablePlatforms[0] || null,
+    availablePlatforms,
+    matches,
+  };
 }
 
 /**

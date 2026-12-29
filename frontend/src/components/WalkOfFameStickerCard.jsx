@@ -1,18 +1,124 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { Lock, Sparkles, Star, Layers, Clock, RefreshCw, Users, Heart } from 'lucide-react';
 import {
+  buildCrispImagePreviewUrl,
+  computeCoupleChemistry,
+  getCoupleRomanceData,
   getRisingStarTheme,
   getThemeForTier,
   IMMORTAL_AURA_PRESETS,
+  isCollectiveUnitShowcaseStar,
+  isCoupleStar,
   isDirectorStar,
   isDubladorStar,
   isComposerStar,
+  isSameOriginCanvasReadableUrl,
+  resolveCollectiveMemberPhotoUrl,
+  resolveCollectiveMvpMember,
+  resolveCoupleCardTitle,
   resolveEffectiveImmortalAura,
   resolveUnlocksForPct,
   resolveWalkAutographName,
   resolveWalkMediaUrl,
   resolveWalkRpgRank,
+  resolveWalkRpgRankFromTier,
 } from '../utils/walkOfFameStickers';
+
+function CoupleMirrorPortraitStage({
+  members = [],
+  star,
+  displayPhotoUrl,
+  romanceData = null,
+  compact = false,
+}) {
+  const left = members[0];
+  const right = members[1];
+  const hasCustomSkin = Boolean(star?.selectedSkinUrl && displayPhotoUrl);
+
+  if (hasCustomSkin) {
+    return (
+      <img
+        src={displayPhotoUrl}
+        alt={star.name}
+        loading="lazy"
+        decoding="async"
+        className="w-full h-full object-cover object-top"
+      />
+    );
+  }
+
+  const leftPhoto = resolveWalkMediaUrl(left?.photoUrl);
+  const rightPhoto = resolveWalkMediaUrl(right?.photoUrl);
+
+  return (
+    <div className="relative w-full h-full grid grid-cols-2 bg-zinc-900 overflow-hidden">
+      <div className="relative h-full overflow-hidden">
+        {leftPhoto ? (
+          <img
+            src={leftPhoto}
+            alt={left?.name || star?.name}
+            loading="lazy"
+            decoding="async"
+            className="w-full h-full object-cover object-top"
+          />
+        ) : (
+          <div className="w-full h-full flex items-center justify-center text-2xl bg-zinc-900">
+            {star?.icon || '💑'}
+          </div>
+        )}
+        {!compact && romanceData?.leftTag && (
+          <span className="absolute top-8 left-1.5 z-10 px-1.5 py-[2px] rounded-full bg-rose-950/85 border border-rose-400/55 text-[8px] font-black text-rose-100 shadow">
+            {romanceData.leftTag}
+          </span>
+        )}
+      </div>
+
+      <div className="relative h-full overflow-hidden">
+        {rightPhoto ? (
+          <img
+            src={rightPhoto}
+            alt={right?.name || star?.name}
+            loading="lazy"
+            decoding="async"
+            className="w-full h-full object-cover object-top"
+          />
+        ) : (
+          <div className="w-full h-full flex items-center justify-center text-2xl bg-zinc-900">
+            {star?.icon || '💑'}
+          </div>
+        )}
+        {!compact && romanceData?.rightTag && (
+          <span className="absolute top-8 right-1.5 z-10 px-1.5 py-[2px] rounded-full bg-rose-950/85 border border-rose-400/55 text-[8px] font-black text-rose-100 shadow">
+            {romanceData.rightTag}
+          </span>
+        )}
+      </div>
+
+      {/* Fusão fotográfica suave com coração central unindo o casal (sem risca vertical) */}
+      {!compact && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-rose-950/30 via-transparent to-rose-950/40"
+        />
+      )}
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 bg-gradient-to-r from-transparent via-black/45 to-transparent ${
+          compact ? 'w-3' : 'w-6'
+        }`}
+      />
+      <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+        <div
+          className={`rounded-full bg-gradient-to-br from-rose-500 via-pink-500 to-rose-600 border border-white/90 shadow-[0_0_16px_rgba(244,63,94,0.9)] flex items-center justify-center ${
+            compact ? 'w-5 h-5' : 'w-8 h-8'
+          }`}
+        >
+          <Heart className={`text-white fill-white ${compact ? 'w-2.5 h-2.5' : 'w-4 h-4'}`} />
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function getRankBadgeClass(rank) {
   switch (rank) {
@@ -249,7 +355,7 @@ function FourPointGlint({ top, left, size, delay, dur, color }) {
   );
 }
 
-function FoilEffectOverlays({ effectId, pointer, cleanComposerMode = false }) {
+export function FoilEffectOverlays({ effectId, pointer, cleanComposerMode = false }) {
   const glowPos = `${pointer.x}% ${pointer.y}%`;
 
   return (
@@ -925,6 +1031,7 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
   onOpenTimeline,
   onOpenDirectorVerdict,
   onSelectProtagonist,
+  overviewGroupCard = false,
 }) {
   const [pointer, setPointer] = useState({ x: 50, y: 35, rx: 0, ry: 0, active: false });
   const [isFlipped, setIsFlipped] = useState(false);
@@ -932,13 +1039,17 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
   const isDirectorCard = isDirectorStar(star);
   const isDubladorCard = !isDirectorCard && isDubladorStar(star);
   const isComposerCard = !isDirectorCard && !isDubladorCard && isComposerStar(star);
+  const groupMembers = Array.isArray(star.groupMembers) ? star.groupMembers : [];
   const hasSideRails = isDirectorCard || isDubladorCard;
   const isNewEraVisionary = Boolean(star.isNewEraVisionary);
+  const isCollectiveShowcase = isCollectiveUnitShowcaseStar(star);
   const unlockFloor = isDirectorCard ? (isNewEraVisionary ? 40 : 20) : 15;
   const effectivePct = overridePct !== null ? overridePct : Number(star.percentage || 0);
   const unlocks =
-    star.unlocks ||
-    resolveUnlocksForPct(effectivePct, isDirectorCard, isNewEraVisionary, isDubladorCard);
+    overridePct !== null
+      ? resolveUnlocksForPct(effectivePct, isDirectorCard, isNewEraVisionary, isDubladorCard, isCollectiveShowcase)
+      : star.unlocks ||
+        resolveUnlocksForPct(effectivePct, isDirectorCard, isNewEraVisionary, isDubladorCard, isCollectiveShowcase);
 
   const hasPendingPack = Boolean(
     !overrideTierKey &&
@@ -1015,23 +1126,70 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
     : unlocks.immortalUnlocked
     ? auraPreset.shadow
     : visualTheme.boxShadow;
+  const isCouplePrototypeCard = isCoupleStar(star) && groupMembers.length >= 2;
+  const isCoupleAny = isCoupleStar(star);
+  const cardDisplayName = isCoupleAny ? resolveCoupleCardTitle(star) : star.name;
   const signatureFilm =
-    unlocks.galaUnlocked ||
-    unlocks.immortalUnlocked ||
-    (isComposerCard && unlocks.timelineUnlocked)
+    !isCouplePrototypeCard &&
+    (unlocks.galaUnlocked ||
+      unlocks.immortalUnlocked ||
+      (isComposerCard && unlocks.timelineUnlocked))
       ? star.signatureFilm
       : null;
 
-  const displayPhotoUrl = resolveWalkMediaUrl(
-    unlocks.skinsUnlocked && star.activePhotoUrl ? star.activePhotoUrl : star.photoUrl
+  const collectiveMvp = isCollectiveShowcase ? resolveCollectiveMvpMember(groupMembers) : null;
+  const chosenCustomPhoto = star.customSkinUrl || star.selectedSkinUrl || null;
+  const collectiveUploadedPhoto =
+    isCollectiveShowcase && (unlocks.skinsUnlocked || Boolean(chosenCustomPhoto))
+      ? chosenCustomPhoto
+      : null;
+  const collectiveMvpPhoto = resolveCollectiveMemberPhotoUrl(collectiveMvp);
+  const rawDisplayPhotoUrl = resolveWalkMediaUrl(
+    isCollectiveShowcase
+      ? collectiveUploadedPhoto || collectiveMvpPhoto || star.activePhotoUrl || star.photoUrl
+      : unlocks.skinsUnlocked && star.activePhotoUrl
+      ? star.activePhotoUrl
+      : chosenCustomPhoto && star.activePhotoUrl === chosenCustomPhoto
+      ? chosenCustomPhoto
+      : star.photoUrl
   );
-  const rpgRank =
+  const [crispDisplayPhotoUrl, setCrispDisplayPhotoUrl] = useState(rawDisplayPhotoUrl);
+  useEffect(() => {
+    setCrispDisplayPhotoUrl(rawDisplayPhotoUrl);
+    if (!rawDisplayPhotoUrl || !isSameOriginCanvasReadableUrl(rawDisplayPhotoUrl)) {
+      return undefined;
+    }
+    let cancelled = false;
+    buildCrispImagePreviewUrl(rawDisplayPhotoUrl, 520).then((res) => {
+      if (!cancelled && res?.previewUrl) {
+        setCrispDisplayPhotoUrl(res.previewUrl);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [rawDisplayPhotoUrl]);
+  const displayPhotoUrl = crispDisplayPhotoUrl || rawDisplayPhotoUrl;
+  const liveRpgRank =
     star.rpgRank ||
     resolveWalkRpgRank(effectivePct, extraStars, isDirectorCard, isNewEraVisionary);
-  const rpgClassLabel = star.rpgClassLabel || star.rpgTitle || star.tagline;
-  const groupMembers = Array.isArray(star.groupMembers) ? star.groupMembers : [];
+  const rpgRank =
+    overrideTierKey || hasPendingOverlayUpgrade
+      ? resolveWalkRpgRankFromTier(
+          displayedTierKey,
+          extraStars,
+          isDirectorCard,
+          isNewEraVisionary
+        )
+      : liveRpgRank;
+  const coupleRomanceData = isCoupleAny ? getCoupleRomanceData(star) : null;
+  const coupleDurationLabel = coupleRomanceData?.duration?.cardLabel || null;
+  const rpgClassLabel = isCoupleAny
+    ? coupleDurationLabel
+    : star.rpgClassLabel || star.rpgTitle || star.tagline;
+  const coupleChemistry = isCouplePrototypeCard ? computeCoupleChemistry(star) : null;
   const isGroupSelectable = Boolean(
-    isUnlocked && groupMembers.length > 1 && onSelectProtagonist && !demoBadge
+    !isCouplePrototypeCard && isUnlocked && groupMembers.length > 1 && onSelectProtagonist && !demoBadge
   );
   const hasAvgRating = typeof star.avgUserRating === 'number';
   const rawCeiling = Number(star.ceiling || 0);
@@ -1116,12 +1274,22 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
           title: 'Ator / Atriz',
           className: 'bg-amber-950/85 border-amber-400/45',
         };
+  const hasLargeCastBadge = groupMembers.length > 2;
   const kindBadge = isDirectorCard ? null : (
     <span
-      className={`inline-flex items-center justify-center px-[3px] py-[2px] rounded border text-[8.5px] leading-none shadow-sm shrink-0 ${kindBadgeConfig.className}`}
-      title={kindBadgeConfig.title}
+      className={`inline-flex items-center justify-center gap-0.5 px-[3px] py-[2px] rounded border text-[8.5px] leading-none shadow-sm shrink-0 ${kindBadgeConfig.className}`}
+      title={
+        hasLargeCastBadge
+          ? `${kindBadgeConfig.title} (${groupMembers.length} no elenco)`
+          : kindBadgeConfig.title
+      }
     >
-      {kindBadgeConfig.icon}
+      <span>{kindBadgeConfig.icon}</span>
+      {hasLargeCastBadge && (
+        <span className="font-mono font-black text-[7.5px] leading-none opacity-95">
+          {groupMembers.length}
+        </span>
+      )}
     </span>
   );
   const oscarWins = Number(star.oscarWins || 0);
@@ -1131,10 +1299,10 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
   const oscarBadge =
     isOscarWinner || isOscarNominee ? (
       <span
-        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[9px] font-mono font-bold tracking-wider leading-none ${
+        className={`inline-flex items-center gap-[2px] px-1 py-[2px] rounded border text-[8px] font-mono font-semibold leading-none shrink-0 ${
           isOscarWinner
-            ? 'bg-amber-950/85 border-amber-400/55 text-amber-300'
-            : 'bg-blue-950/85 border-blue-400/55 text-blue-300'
+            ? 'bg-black/60 border-amber-400/35 text-amber-200/90'
+            : 'bg-black/60 border-sky-400/30 text-sky-200/80'
         }`}
         title={
           isOscarWinner
@@ -1142,9 +1310,8 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
             : `${oscarNominations} ${oscarNominations === 1 ? 'indicação' : 'indicações'} ao Oscar`
         }
       >
-        {isOscarWinner
-          ? `🏆 ${oscarWins} ${oscarWins === 1 ? 'VITÓRIA' : 'VITÓRIAS'} / ${oscarNominations} IND.`
-          : `🎬 ${oscarNominations} IND. AO OSCAR`}
+        <span>{isOscarWinner ? '🏆' : '🎬'}</span>
+        <span>{isOscarWinner ? oscarWins : oscarNominations}</span>
       </span>
     ) : null;
 
@@ -1202,6 +1369,7 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
             </span>
             {flagBadge}
             {kindBadge}
+            {oscarBadge}
             <RankBadge
               rank={rpgRank}
               isRisingStar={isDirectorCard && isNewEraVisionary}
@@ -1232,21 +1400,20 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
           <div className="w-full px-1">
             <p
               className={`${
-                isLongName ? 'text-[11px]' : 'text-xs'
+                String(cardDisplayName || '').length > 22 ? 'text-[11px]' : 'text-xs'
               } font-black text-zinc-200 group-hover:text-white leading-tight break-words`}
               title={star.name}
             >
-              {star.name}
+              {cardDisplayName}
             </p>
             {rpgClassLabel && (
-              <p className="text-[9.5px] text-amber-300/80 font-semibold leading-tight break-words mt-0.5">
+              <p className={`text-[9.5px] font-semibold leading-tight break-words mt-0.5 ${isCoupleAny ? 'text-rose-200/95' : 'text-amber-300/80'}`}>
                 {rpgClassLabel}
               </p>
             )}
-            {(oscarBadge || directorRoleBadge || searchMatchBadge) && (
+            {(directorRoleBadge || searchMatchBadge) && (
               <div className="mt-1 flex flex-col items-center gap-1">
                 {searchMatchBadge}
-                {oscarBadge}
                 {directorRoleBadge}
               </div>
             )}
@@ -1273,7 +1440,9 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
         </div>
 
         <span className="text-[10px] font-bold text-zinc-500 group-hover:text-amber-300 transition-colors">
-          Figurinha Bloqueada • Ver Dossiê →
+          {overviewGroupCard
+            ? 'Figurinha Bloqueada • Ver na Aba →'
+            : 'Figurinha Bloqueada • Ver Dossiê →'}
         </span>
       </button>
       </div>
@@ -1310,6 +1479,7 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
                 </span>
                 {flagBadge}
                 {kindBadge}
+                {oscarBadge}
                 <RankBadge
                   rank={rpgRank}
                   isRisingStar={isDirectorCard && isNewEraVisionary}
@@ -1344,7 +1514,15 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
                 style={{ background: visualTheme.frameBackground }}
               >
                 <div className="w-full h-full rounded-[10px] overflow-hidden bg-zinc-900">
-                  {displayPhotoUrl ? (
+                  {isCouplePrototypeCard ? (
+                    <CoupleMirrorPortraitStage
+                      members={groupMembers}
+                      star={star}
+                      displayPhotoUrl={displayPhotoUrl}
+                      romanceData={coupleRomanceData}
+                      compact
+                    />
+                  ) : displayPhotoUrl ? (
                     <img
                       src={displayPhotoUrl}
                       alt={star.name}
@@ -1360,19 +1538,20 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
               <div className="w-full px-1">
                 <p
                   className={`${
-                    isLongName ? 'text-[11px]' : 'text-xs'
+                    String(cardDisplayName || '').length > 22 ? 'text-[11px]' : 'text-xs'
                   } font-black text-white leading-tight break-words`}
                   title={star.name}
                 >
-                  {star.name}
+                  {cardDisplayName}
                 </p>
-                <p className="text-[9.5px] text-amber-300/95 font-semibold leading-tight break-words mt-0.5">
-                  {rpgClassLabel}
-                </p>
-                {(oscarBadge || directorRoleBadge || searchMatchBadge) && (
+                {rpgClassLabel && (
+                  <p className={`text-[9.5px] font-semibold leading-tight break-words mt-0.5 ${isCoupleAny ? 'text-rose-200/95' : 'text-amber-300/95'}`}>
+                    {rpgClassLabel}
+                  </p>
+                )}
+                {(directorRoleBadge || searchMatchBadge) && (
                   <div className="mt-1 flex flex-col items-center gap-1">
                     {searchMatchBadge}
-                    {oscarBadge}
                     {directorRoleBadge}
                   </div>
                 )}
@@ -1481,7 +1660,9 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
               } ${justStuck ? 'ring-4 ring-amber-300/80' : ''}`}
               style={{
                 background: activeFrameBackground,
-                boxShadow: activeBoxShadow,
+                boxShadow: isCouplePrototypeCard
+                  ? `${activeBoxShadow}, 0 0 24px rgba(244, 63, 94, 0.34)`
+                  : activeBoxShadow,
               }}
             >
             {isDirectorCard && (
@@ -1503,11 +1684,20 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
                 borderColor:
                   unlocks.immortalUnlocked && !useCustomShowcaseFrame
                     ? `${auraPreset.accent}aa`
+                    : isCouplePrototypeCard
+                    ? 'rgba(251, 113, 133, 0.65)'
                     : visualTheme.innerTrimColor,
               }}
             >
               <div className="relative flex-1 min-h-0 w-full overflow-hidden flex flex-col">
-                {isComposerCard ? (
+                {isCouplePrototypeCard ? (
+                  <CoupleMirrorPortraitStage
+                    members={groupMembers}
+                    star={star}
+                    displayPhotoUrl={displayPhotoUrl}
+                    romanceData={coupleRomanceData}
+                  />
+                ) : isComposerCard ? (
                   <ComposerVinylPortraitStage
                     displayPhotoUrl={displayPhotoUrl}
                     starName={star.name}
@@ -1590,6 +1780,7 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
                   )}
                   {flagBadge}
                   {kindBadge}
+                  {oscarBadge}
                   {star.id === 'cf_greys_anatomy' && (
                     <span
                       className="px-1 py-[2px] rounded bg-gradient-to-r from-emerald-500/85 via-sky-500/85 to-fuchsia-500/85 border border-white/35 font-mono text-[8px] leading-none font-black text-white shadow shrink-0"
@@ -1701,28 +1892,34 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
                 </div>
               </div>
 
-              {/* Placa Inferior: Autógrafo (somente Atores/Vozes/Casais) OU Selo Corte Final (Diretores) */}
+              {/* Placa Inferior: Autógrafo (centralizado c/ tema em Casal) OU Selo Corte Final (Diretores) */}
               <div className="absolute bottom-0 left-0 right-0 p-2.5 z-10 flex flex-col gap-1">
                 {!isDirectorCard && unlocks.immortalUnlocked && signatureMode !== 'hidden' && (
                   <div
                     key={signatureMode === 'writing' ? 'sig-writing' : 'sig-normal'}
-                    className="pointer-events-none flex justify-end mb-0.5"
+                    className={`pointer-events-none flex mb-0.5 ${
+                      isCouplePrototypeCard ? 'justify-center' : 'justify-end'
+                    }`}
                   >
                     <div
-                      className="relative inline-block max-w-full text-right select-none -rotate-3"
+                      className={`relative inline-block max-w-full select-none ${
+                        isCouplePrototypeCard ? 'text-center px-1' : 'text-right -rotate-3'
+                      }`}
                       style={{
-                        textShadow: `0 0 12px ${auraPreset.accent}, 0 2px 6px rgba(0,0,0,0.98)`,
+                        textShadow: isCouplePrototypeCard
+                          ? `0 0 14px #fb7185, 0 0 10px ${auraPreset.accent}, 0 2px 6px rgba(0,0,0,0.98)`
+                          : `0 0 12px ${auraPreset.accent}, 0 2px 6px rgba(0,0,0,0.98)`,
                       }}
                     >
                       <span
                         className={`${
                           isLongAutograph ? 'text-xs sm:text-[13px]' : 'text-base sm:text-[17px]'
-                        } italic font-semibold tracking-wide block leading-none pr-1 truncate ${
-                          signatureMode === 'writing' ? 'autograph-write-text' : ''
-                        }`}
+                        } italic font-semibold tracking-wide block leading-none truncate ${
+                          isCouplePrototypeCard ? 'px-1' : 'pr-1'
+                        } ${signatureMode === 'writing' ? 'autograph-write-text' : ''}`}
                         style={{
                           fontFamily: "'Brush Script MT', 'Segoe Script', 'Snell Roundhand', Georgia, serif",
-                          color: '#fef08a',
+                          color: isCouplePrototypeCard ? '#fecdd3' : '#fef08a',
                         }}
                       >
                         {autographName}
@@ -1737,11 +1934,14 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
                           }}
                         />
                       )}
-                      <svg viewBox="0 0 120 10" className="w-24 h-2 ml-auto opacity-95">
+                      <svg
+                        viewBox="0 0 120 10"
+                        className={`w-24 h-2 opacity-95 ${isCouplePrototypeCard ? 'mx-auto' : 'ml-auto'}`}
+                      >
                         <path
                           d="M4 7 Q 55 1, 116 5"
                           fill="none"
-                          stroke={auraPreset.accent}
+                          stroke={isCouplePrototypeCard ? '#fb7185' : auraPreset.accent}
                           strokeWidth="1.7"
                           strokeLinecap="round"
                           className={signatureMode === 'writing' ? 'autograph-write-line' : ''}
@@ -1767,7 +1967,7 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
 
                 {signatureFilm && (
                   <div
-                    className="px-2 py-0.5 rounded-md bg-black/85 border text-[9px] font-bold text-amber-200 flex items-center justify-between gap-1 truncate shadow"
+                    className="px-1.5 py-0.5 rounded-md bg-black/85 border text-[8.5px] leading-[1.2] font-bold text-amber-200 flex items-center justify-between gap-1 shadow"
                     style={{
                       borderColor: `${
                         unlocks.immortalUnlocked && !useCustomShowcaseFrame
@@ -1781,7 +1981,7 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
                         : `Obra-Prima Favorita: ${signatureFilm.title}`
                     }
                   >
-                    <span className="truncate">
+                    <span className="break-words min-w-0">
                       {isComposerCard ? '💿' : '🏆'} {signatureFilm.title}
                     </span>
                     {typeof signatureFilm.userRating === 'number' && (
@@ -1824,36 +2024,76 @@ const WalkOfFameStickerCard = React.memo(function WalkOfFameStickerCard({
                   </div>
                 </div>
 
-                <h3
-                  className={`${
-                    isLongName ? 'text-[11px] sm:text-xs' : 'text-xs sm:text-sm'
-                  } font-black text-white leading-tight break-words drop-shadow`}
-                  title={star.name}
-                >
-                  {star.name}
-                </h3>
-
-                {(oscarBadge || directorRoleBadge || searchMatchBadge) && (
-                  <div className="flex flex-col items-start gap-1">
-                    {searchMatchBadge}
-                    {oscarBadge}
-                    {directorRoleBadge}
-                  </div>
-                )}
-
-                <div className="flex items-end justify-between gap-1.5 text-[9.5px] leading-[1.15] text-zinc-300/90">
-                  <span className="font-sans font-semibold text-amber-200/95 break-words min-w-0">
-                    {rpgClassLabel}
-                  </span>
-                  {!demoBadge && (
+                <div className="flex items-baseline justify-between gap-1.5">
+                  <h3
+                    className={`${
+                      String(cardDisplayName || '').length > 22 ? 'text-[11px] sm:text-xs' : 'text-xs sm:text-sm'
+                    } font-black text-white leading-tight break-words drop-shadow min-w-0`}
+                    title={star.name}
+                  >
+                    {cardDisplayName}
+                  </h3>
+                  {isCoupleAny && !demoBadge && (
                     <span
-                      className="font-mono font-semibold shrink-0 whitespace-nowrap"
+                      className="font-mono text-[9.5px] font-semibold text-zinc-300/90 shrink-0 whitespace-nowrap"
                       title={filmCountTitle}
                     >
                       {filmCountLabel}
                     </span>
                   )}
                 </div>
+
+                {(directorRoleBadge || searchMatchBadge) && (
+                  <div className="flex flex-col items-start gap-1">
+                    {searchMatchBadge}
+                    {directorRoleBadge}
+                  </div>
+                )}
+
+                {isCoupleAny ? (
+                  rpgClassLabel && (
+                    <p
+                      title={coupleRomanceData?.duration?.dossierLabel || rpgClassLabel}
+                      className="text-[9px] leading-tight font-sans font-semibold text-rose-200/95 break-words"
+                    >
+                      {rpgClassLabel}
+                    </p>
+                  )
+                ) : (
+                  (rpgClassLabel || !demoBadge) && (
+                    <div className="flex items-end justify-between gap-1.5 text-[9.5px] leading-[1.15] text-zinc-300/90">
+                      {rpgClassLabel ? (
+                        <span className="font-sans font-semibold break-words min-w-0 text-amber-200/95">
+                          {rpgClassLabel}
+                        </span>
+                      ) : (
+                        <span />
+                      )}
+                      {!demoBadge && (
+                        <span
+                          className="font-mono font-semibold shrink-0 whitespace-nowrap"
+                          title={filmCountTitle}
+                        >
+                          {filmCountLabel}
+                        </span>
+                      )}
+                    </div>
+                  )
+                )}
+
+                {isCouplePrototypeCard && coupleChemistry && (
+                  <div className="grid grid-cols-3 gap-1 pt-0.5 text-center text-[8px] font-bold">
+                    <span className="rounded bg-rose-500/20 border border-rose-400/45 py-[2px] text-rose-200 truncate">
+                      💑 {coupleChemistry.jointWatched.length} juntos
+                    </span>
+                    <span className="rounded bg-black/75 border border-zinc-800 py-[2px] text-zinc-300 truncate">
+                      {coupleChemistry.leftSoloWatched.length} {coupleChemistry.left?.name?.split(' ')[0]}
+                    </span>
+                    <span className="rounded bg-black/75 border border-zinc-800 py-[2px] text-zinc-300 truncate">
+                      {coupleChemistry.rightSoloWatched.length} {coupleChemistry.right?.name?.split(' ')[0]}
+                    </span>
+                  </div>
+                )}
               </div>
               </div>
             </div>

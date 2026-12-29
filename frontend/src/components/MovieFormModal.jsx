@@ -3,6 +3,7 @@ import {
   X,
   Search,
   Film,
+  Disc3,
   Globe,
   Star,
   Sparkles,
@@ -28,6 +29,7 @@ import { computeMovieStatGains } from '../utils/analyticsEngine';
 import { UN_COUNTRIES_195, HISTORICAL_TERRITORIES } from '../data/unCountries195';
 import { triggerApiRefreshToast } from './ApiRefreshToastContainer';
 import { stopUniverseMusicPlayer } from '../utils/universeAudio';
+import { primeTrophyAudioContext } from '../utils/trophyAudio';
 import { API_BASE_URL, resolveBackendAssetUrl } from '../utils/apiConfig';
 import { dispatchHarlequinWorldEvent } from '../utils/harlequinEvents';
 import CountryFlag from './CountryFlag';
@@ -210,6 +212,8 @@ export default function MovieFormModal({
   const [tagSearchQuery, setTagSearchQuery] = useState('');
   const [apiSuggestedTags, setApiSuggestedTags] = useState([]);
   const autoSuggestedTagsRef = useRef([]);
+  const [physicalShelfMatch, setPhysicalShelfMatch] = useState(null);
+  const autoAppliedShelfRef = useRef(false);
 
   // Carrega países ativos ao abrir
   const loadActiveCountries = async () => {
@@ -324,6 +328,8 @@ export default function MovieFormModal({
       setIsGhostMode(false);
       setApiSuggestedTags([]);
       autoSuggestedTagsRef.current = [];
+      setPhysicalShelfMatch(null);
+      autoAppliedShelfRef.current = false;
 
       if (movie) {
         setFormData({
@@ -480,6 +486,9 @@ export default function MovieFormModal({
         const suggested = Array.isArray(d.suggested_tags) ? d.suggested_tags : [];
         setApiSuggestedTags(suggested);
 
+        const shelfMatch = !isEditMode && d.physical_shelf_match?.matched ? d.physical_shelf_match : null;
+        setPhysicalShelfMatch(shelfMatch);
+
         setFormData(prev => {
           let nextTags = prev.tags || [];
           if (!isEditMode) {
@@ -493,6 +502,19 @@ export default function MovieFormModal({
             }
             nextTags = merged;
             autoSuggestedTagsRef.current = suggested;
+          }
+
+          let nextAudioType = prev.audio_type;
+          let nextPlatform = prev.platform;
+          if (!isEditMode) {
+            if (shelfMatch) {
+              nextAudioType = shelfMatch.suggestedAudioType || 'Dublado';
+              nextPlatform = shelfMatch.suggestedPlatform || prev.platform;
+              autoAppliedShelfRef.current = true;
+            } else if (autoAppliedShelfRef.current) {
+              nextPlatform = '';
+              autoAppliedShelfRef.current = false;
+            }
           }
 
           return {
@@ -519,6 +541,8 @@ export default function MovieFormModal({
             studios: d.studios ? d.studios.join(', ') : '',
             distributor: d.distributor || (isEditMode ? prev.distributor : '') || '',
             tags: nextTags,
+            audio_type: nextAudioType,
+            platform: nextPlatform,
           };
         });
       }
@@ -531,6 +555,9 @@ export default function MovieFormModal({
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
+    if (name === 'platform') {
+      autoAppliedShelfRef.current = false;
+    }
     setFormData(prev => ({ ...prev, [name]: value }));
   };
 
@@ -570,6 +597,7 @@ export default function MovieFormModal({
       }
       return next;
     });
+    autoAppliedShelfRef.current = false;
     setFormData((prev) => ({ ...prev, platform: clean }));
     setCustomPlatformInput('');
     setIsAddingCustomPlatform(false);
@@ -710,6 +738,7 @@ export default function MovieFormModal({
   // Submit do formulário usando FormData para Multer
   const handleSubmit = async (e) => {
     e.preventDefault();
+    primeTrophyAudioContext();
 
     if (!formData.title.trim()) {
       alert('O título do filme é obrigatório.');
@@ -1720,6 +1749,7 @@ export default function MovieFormModal({
                               key={plat}
                               type="button"
                               onClick={() => {
+                                autoAppliedShelfRef.current = false;
                                 setFormData((prev) => ({ ...prev, platform: plat }));
                                 setIsPlatformDropdownOpen(false);
                               }}
@@ -1776,6 +1806,45 @@ export default function MovieFormModal({
                   )}
                 </div>
               </div>
+
+              {!isEditMode && physicalShelfMatch?.matched && (
+                <div className="rounded-xl border border-sky-400/40 bg-sky-500/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <div className="flex items-center gap-2 text-sky-100 min-w-0">
+                    <Disc3 className="w-4 h-4 text-sky-300 shrink-0" />
+                    <span>
+                      Encontrado na <strong className="text-white">Estante Física</strong> (
+                      {physicalShelfMatch.matches?.[0]?.categoryLabel}) → preenchido automaticamente{' '}
+                      <strong className="text-amber-300">Dublado</strong> e{' '}
+                      <strong className="text-sky-200">{formData.platform || physicalShelfMatch.suggestedPlatform}</strong>.
+                    </span>
+                  </div>
+                  {physicalShelfMatch.availablePlatforms?.length > 1 && (
+                    <div className="flex items-center gap-1 shrink-0">
+                      {physicalShelfMatch.availablePlatforms.map((platOpt) => (
+                        <button
+                          key={platOpt}
+                          type="button"
+                          onClick={() => {
+                            autoAppliedShelfRef.current = false;
+                            setFormData((prev) => ({
+                              ...prev,
+                              audio_type: 'Dublado',
+                              platform: platOpt,
+                            }));
+                          }}
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-black cursor-pointer transition ${
+                            formData.platform === platOpt
+                              ? 'bg-sky-400 text-slate-950'
+                              : 'bg-black/40 border border-white/15 text-zinc-200 hover:border-sky-300/60'
+                          }`}
+                        >
+                          {platOpt}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Minha Crítica / Observações */}
               <div className="flex flex-col gap-1.5">

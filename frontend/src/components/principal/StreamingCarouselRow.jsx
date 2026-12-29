@@ -1,6 +1,6 @@
 import React, { useRef } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
-import { getAccentStyle } from './streamingHelpers';
+import { getAccentStyle, getStreamingPinKey } from './streamingHelpers';
 import StreamingPosterCard from './StreamingPosterCard';
 
 export default function StreamingCarouselRow({
@@ -12,6 +12,8 @@ export default function StreamingCarouselRow({
   onRegisterMovie = () => {},
   onEditMovie = () => {},
   onNavigateTab = () => {},
+  onTogglePin = null,
+  pinningKeys = null,
 }) {
   const scrollRef = useRef(null);
 
@@ -22,6 +24,7 @@ export default function StreamingCarouselRow({
   const accentStyle = getAccentStyle(row.accent);
 
   const scrollRow = (direction) => {
+    onSetActiveHoverKey(null);
     if (!scrollRef.current) return;
     const { clientWidth } = scrollRef.current;
     scrollRef.current.scrollBy({
@@ -62,12 +65,13 @@ export default function StreamingCarouselRow({
       </div>
 
       {/* Carrossel Horizontal */}
-      <div className="relative w-full">
+      <div data-carousel-track="1" className="relative w-full">
         <button
           type="button"
+          onMouseEnter={() => onSetActiveHoverKey(null)}
           onClick={() => scrollRow('left')}
           aria-label={`Rolar ${row.title} para esquerda`}
-          className="hidden sm:flex absolute left-1 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-zinc-950/90 hover:bg-amber-500 hover:text-slate-950 text-zinc-200 border border-white/15 items-center justify-center shadow-xl opacity-0 group-hover/row:opacity-100 transition cursor-pointer backdrop-blur-md"
+          className="hidden sm:flex absolute left-1 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full bg-zinc-950/90 hover:bg-amber-500 hover:text-slate-950 text-zinc-200 border border-white/20 items-center justify-center shadow-xl opacity-70 group-hover/row:opacity-100 transition cursor-pointer backdrop-blur-md"
         >
           <ChevronLeft className="w-5 h-5" />
         </button>
@@ -78,6 +82,7 @@ export default function StreamingCarouselRow({
         >
           {row.items.map((item) => {
             const hoverKey = `${row.id}::${item.uid}`;
+            const pinKey = getStreamingPinKey(item);
             return (
               <div
                 key={hoverKey}
@@ -93,6 +98,8 @@ export default function StreamingCarouselRow({
                   onRegisterMovie={onRegisterMovie}
                   onEditMovie={onEditMovie}
                   onNavigateTab={onNavigateTab}
+                  onTogglePin={onTogglePin}
+                  isPinning={Boolean(pinningKeys?.has(pinKey))}
                 />
               </div>
             );
@@ -101,9 +108,10 @@ export default function StreamingCarouselRow({
 
         <button
           type="button"
+          onMouseEnter={() => onSetActiveHoverKey(null)}
           onClick={() => scrollRow('right')}
           aria-label={`Rolar ${row.title} para direita`}
-          className="hidden sm:flex absolute right-1 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-zinc-950/90 hover:bg-amber-500 hover:text-slate-950 text-zinc-200 border border-white/15 items-center justify-center shadow-xl opacity-0 group-hover/row:opacity-100 transition cursor-pointer backdrop-blur-md"
+          className="hidden sm:flex absolute right-1 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full bg-zinc-950/90 hover:bg-amber-500 hover:text-slate-950 text-zinc-200 border border-white/20 items-center justify-center shadow-xl opacity-70 group-hover/row:opacity-100 transition cursor-pointer backdrop-blur-md"
         >
           <ChevronRight className="w-5 h-5" />
         </button>

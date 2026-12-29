@@ -2146,8 +2146,25 @@ export function cleanCapsuleYmd(raw) {
   return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null;
 }
 
+/**
+ * Retorna a data YYYY-MM-DD correspondente a `monthsBack` meses atrás, respeitando o último dia do mês alvo.
+ */
+function getMonthsAgoYmdClient(now, monthsBack) {
+  const firstOfTarget = new Date(now.getFullYear(), now.getMonth() - monthsBack, 1);
+  const lastDay = new Date(
+    firstOfTarget.getFullYear(),
+    firstOfTarget.getMonth() + 1,
+    0
+  ).getDate();
+  const safeDay = Math.min(now.getDate(), lastDay);
+  return getLocalTodayYmdClient(
+    new Date(firstOfTarget.getFullYear(), firstOfTarget.getMonth(), safeDay)
+  );
+}
+
 export function resolveCapsuleVaultEraClient(releaseDate, releaseYear, now = new Date()) {
   const todayYmd = getLocalTodayYmdClient(now);
+  const twoMonthsAgoYmd = getMonthsAgoYmdClient(now, 2);
   const currentYear = now.getFullYear();
   const cleanDate = cleanCapsuleYmd(releaseDate);
   const yrNum =
@@ -2159,7 +2176,7 @@ export function resolveCapsuleVaultEraClient(releaseDate, releaseYear, now = new
 
   if (cleanDate) {
     if (cleanDate > todayYmd) return 'future';
-    if (Number(cleanDate.slice(0, 4)) === currentYear) return 'present';
+    if (cleanDate >= twoMonthsAgoYmd) return 'present';
     return 'past';
   }
 

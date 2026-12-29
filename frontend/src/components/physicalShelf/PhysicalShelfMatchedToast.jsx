@@ -20,6 +20,11 @@ export default function PhysicalShelfMatchedToast({ onOpenShelfCase = () => {} }
         setMatchedInfo(detail.matched);
         return;
       }
+      if (detail.completedItemId) {
+        setMatchedInfo((prev) =>
+          prev?.primary?.itemId === detail.completedItemId ? null : prev
+        );
+      }
       if (typeof detail.pendingCount === 'number' && detail.pendingCount === 0) {
         setMatchedInfo(null);
       }

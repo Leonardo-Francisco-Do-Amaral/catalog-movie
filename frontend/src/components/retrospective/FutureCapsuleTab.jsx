@@ -291,7 +291,6 @@ export default function FutureCapsuleTab({
   );
 
   const vaultSections = useMemo(() => {
-    const currentYear = new Date().getFullYear();
     const pastList = [];
     const presentList = [];
     const futureList = [];
@@ -313,7 +312,7 @@ export default function FutureCapsuleTab({
         icon: '📼',
         kicker: 'PASSADO • ESTREIAS ANTERIORES',
         title: 'Relicário do Passado — Já Disponíveis',
-        desc: 'Filmes de anos anteriores já lançados — só falta apertar o play e romper o selo.',
+        desc: 'Filmes lançados há mais de 2 meses — só falta apertar o play e romper o selo.',
         wrapperCls:
           'border-emerald-500/30 bg-gradient-to-br from-emerald-950/20 via-zinc-950/90 to-black',
         badgeCls: 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200',
@@ -325,9 +324,9 @@ export default function FutureCapsuleTab({
       {
         id: 'present',
         icon: '🔥',
-        kicker: `PRESENTE • SAFRA ${currentYear} EM CARTAZ`,
+        kicker: 'PRESENTE • ÚLTIMOS 2 MESES',
         title: 'Janela do Agora — Já Dá Pra Ver',
-        desc: `Estreias de ${currentYear} cuja data já chegou e estão disponíveis para sua sessão real.`,
+        desc: 'Estreias dos últimos 2 meses cuja data já chegou e estão disponíveis para sua sessão real.',
         wrapperCls:
           'border-amber-400/35 bg-gradient-to-br from-amber-950/25 via-zinc-950/90 to-black',
         badgeCls: 'border-amber-400/45 bg-amber-500/15 text-amber-200',

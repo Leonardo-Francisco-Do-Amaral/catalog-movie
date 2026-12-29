@@ -20,9 +20,11 @@ import {
   X,
   BarChart3,
   ChevronDown,
+  Users,
 } from 'lucide-react';
 import WalkOfFameDossierModal from '../components/WalkOfFameDossierModal';
 import WalkOfFameStickerCard from '../components/WalkOfFameStickerCard';
+import WalkOfFameCollectiveShowcase from '../components/WalkOfFameCollectiveShowcase';
 import WalkOfFamePackModal from '../components/WalkOfFamePackModal';
 import WalkOfFameTimelineModal from '../components/WalkOfFameTimelineModal';
 import WalkOfFameDirectorVerdictModal from '../components/WalkOfFameDirectorVerdictModal';
@@ -35,9 +37,13 @@ import {
   WALK_RANK_DISPLAY_META,
   getThemeForTier,
   WALK_UNLOCK_ROADMAP,
+  COUPLE_UNLOCK_ROADMAP,
   DUBLADOR_UNLOCK_ROADMAP,
   DIRECTOR_UNLOCK_ROADMAP,
   getUnlockRoadmapForStar,
+  getCoupleRomanceData,
+  isCollectiveUnitShowcaseStar,
+  isCoupleStar,
   isDirectorStar,
   isDubladorStar,
   isComposerStar,
@@ -216,6 +222,51 @@ const RISING_STAR_TEST_MILESTONE_PRESETS = [
   { label: 'Rank X+ (60%+80%)', pct: 80, badge: '80%' },
   { label: 'Rank X++ (Tudo)', pct: 100, badge: '100%' },
   { label: '100% +★', pct: 100, badge: '100%+★' },
+];
+
+const COUPLE_TEST_MILESTONE_PRESETS = [
+  { label: 'Dados Reais', pct: null, badge: 'Real' },
+  { label: 'Bloqueada', pct: 0, badge: '0%' },
+  { label: 'Frase Casal', pct: 15, badge: '15%' },
+  { label: 'Curiosidade', pct: 30, badge: '30%' },
+  { label: '5 Skins + Foto', pct: 45, badge: '45%' },
+  { label: 'História Casal', pct: 60, badge: '60%' },
+  { label: 'Linha do Tempo', pct: 75, badge: '75%' },
+  { label: 'Ed. Assinada', pct: 90, badge: '90%' },
+  { label: '100% +★', pct: 100, badge: '100%+★' },
+];
+
+const COLLECTIVE_TEST_MILESTONE_PRESETS = [
+  { label: 'Dados Reais', pct: null, badge: 'Real' },
+  { label: 'Bloqueada', pct: 0, badge: '0%' },
+  { label: 'Frase Aliança', pct: 15, badge: '15%' },
+  { label: 'Capa PC (Rank C)', pct: 30, badge: '30%' },
+  { label: 'Curiosidade (Rank B)', pct: 45, badge: '45%' },
+  { label: 'Síntese & Radar (Rank A)', pct: 60, badge: '60%' },
+  { label: 'Linha do Tempo', pct: 75, badge: '75%' },
+  { label: 'Ed. Assinada', pct: 90, badge: '90%' },
+  { label: '100% +★', pct: 100, badge: '100%+★' },
+];
+
+const COLLECTIVE_PACK_TEST_PRESETS = [
+  { key: 'lock_15', label: '15% Aliança', desc: 'Marco 15%: Frase + Elenco (+20 XP)', fromTier: null, toTier: 'bronze', fromPct: 0, toPct: 15, extraStarsUnlocked: 0, packType: 'new_sticker' },
+  { key: 'lock_30', label: '30% Capa PC', desc: 'Marco 30%: Foto do PC na Capa (+30 XP)', fromTier: 'bronze', toTier: 'silver', fromPct: 15, toPct: 30, extraStarsUnlocked: 0, packType: 'rarity_up' },
+  { key: 'lock_45', label: '45% Curiosidade', desc: 'Marco 45%: Curiosidade do Elenco (+40 XP)', fromTier: 'silver', toTier: 'epic', fromPct: 30, toPct: 45, extraStarsUnlocked: 0, packType: 'rarity_up' },
+  { key: 'lock_60', label: '60% Síntese', desc: 'Marco 60%: Síntese & Radar (+55 XP)', fromTier: 'epic', toTier: 'gold', fromPct: 45, toPct: 60, extraStarsUnlocked: 0, packType: 'rarity_up' },
+  { key: 'lock_75', label: '75% Timeline', desc: 'Marco 75%: Linha do Tempo (+75 XP)', fromTier: 'gold', toTier: 'mythic', fromPct: 60, toPct: 75, extraStarsUnlocked: 0, packType: 'rarity_up' },
+  { key: 'lock_90', label: '90% Assinada', desc: 'Marco 90%: Assinatura + Auras (+105 XP)', fromTier: 'mythic', toTier: 'diamond', fromPct: 75, toPct: 90, extraStarsUnlocked: 0, packType: 'rarity_up' },
+  { key: 'all_6', label: 'Jornada 15→90%', desc: 'Sequência (+385 XP)', fromTier: null, toTier: 'diamond', fromPct: 0, toPct: 90, extraStarsUnlocked: 1, packType: 'new_sticker' },
+  { key: 'extra_star', label: '★ Estrela Bônus', desc: 'Nova Aura (+60 XP)', fromTier: 'diamond', toTier: 'diamond', fromPct: 90, toPct: 100, extraStarsUnlocked: 1, packType: 'extra_star' },
+];
+
+const COUPLE_PACK_TEST_PRESETS = [
+  { key: 'lock_15', label: '15% Frase Casal', desc: 'Marco 15%: Frase do Casal (+20 XP)', fromTier: null, toTier: 'bronze', fromPct: 0, toPct: 15, extraStarsUnlocked: 0, packType: 'new_sticker' },
+  { key: 'lock_30', label: '30% Curiosidade', desc: 'Marco 30%: Curios. do Casal (+30 XP)', fromTier: 'bronze', toTier: 'silver', fromPct: 15, toPct: 30, extraStarsUnlocked: 0, packType: 'rarity_up' },
+  { key: 'lock_45', label: '45% Skins Casal', desc: 'Marco 45%: 5 Skins (+40 XP)', fromTier: 'silver', toTier: 'epic', fromPct: 30, toPct: 45, extraStarsUnlocked: 0, packType: 'rarity_up' },
+  { key: 'lock_60', label: '60% História Casal', desc: 'Marco 60%: História & Amor (+55 XP)', fromTier: 'epic', toTier: 'gold', fromPct: 45, toPct: 60, extraStarsUnlocked: 0, packType: 'rarity_up' },
+  { key: 'lock_75', label: '75% Timeline', desc: 'Marco 75%: Timeline (+75 XP)', fromTier: 'gold', toTier: 'mythic', fromPct: 60, toPct: 75, extraStarsUnlocked: 0, packType: 'rarity_up' },
+  { key: 'lock_90', label: '90% Assinada', desc: 'Marco 90%: Tema Assinado (+105 XP)', fromTier: 'mythic', toTier: 'diamond', fromPct: 75, toPct: 90, extraStarsUnlocked: 0, packType: 'rarity_up' },
+  { key: 'all_6', label: 'Jornada 15→90%', desc: 'Sequência (+385 XP)', fromTier: null, toTier: 'diamond', fromPct: 0, toPct: 90, extraStarsUnlocked: 1, packType: 'new_sticker' },
 ];
 
 const DIRECTOR_FILTER_TABS = [
@@ -456,7 +507,7 @@ const VINGADORES_MCU_IDS = new Set([
   'cf_zendaya_holland',
   'cf_michael_keaton',
   'cf_idris_elba',
-  'cf_andy_serkis',
+  'cf_mestres_transformacao',
   'cf_owen_wilson',
   'cf_christian_bale',
   'cf_pedro_pascal',
@@ -478,7 +529,7 @@ const VINGADORES_MCU_IDS = new Set([
   'cf_florence_pugh',
   'cf_casal_warren',
   'cf_stranger_things_kids',
-  'cf_ethan_hawke',
+  'cf_ethan_maya_hawke',
   'cf_lupita_nyongo',
   'cf_mads_mikkelsen',
   'cf_daniel_kaluuya',
@@ -492,9 +543,14 @@ const VINGADORES_MCU_IDS = new Set([
   'cf_matt_damon',
   'cf_sigourney_weaver',
   'cf_denzel_washington',
-  'cf_futuro_fora_eua',
+  'cf_nova_onda_britanica',
   'cf_trio_prisma_lgbt',
   'cf_aliados_autobots',
+  'cf_ben_kingsley',
+  'cf_kevin_bacon_kyra_sedgwick',
+  'cf_onda_coreana',
+  'cf_da_rima_telonas',
+  'cf_infancia_sombria',
 ]);
 
 const XMEN_MUTANTES_IDS = new Set([
@@ -505,7 +561,7 @@ const XMEN_MUTANTES_IDS = new Set([
   'cf_nova_era_mutante_2028',
   'cf_reynolds_lively',
   'cf_anya_taylor_joy',
-  'cf_futuro_fora_eua',
+  'cf_nova_onda_britanica',
   'cf_stranger_things_kids',
   'cf_heartstopper_nelson_truham',
   'cf_trio_prisma_lgbt',
@@ -530,7 +586,8 @@ const SUPER_HEROIS_HQ_IDS = new Set([
   'cf_dwayne_johnson',
   'cf_will_smith',
   'cf_supernatural_trio',
-  'cf_infancia_ouro_br',
+  'cf_cavaleiros_de_berk',
+  'cf_estrelas_teen_br',
   'cf_jack_dylan_grazer',
   'cf_ben_affleck',
   'cf_matt_damon',
@@ -556,6 +613,12 @@ const SUPER_HEROIS_HQ_IDS = new Set([
   'cf_danny_trejo',
   'cf_irmandade_ninja',
   'cf_esquadrao_morfar',
+  'cf_logan_lerman',
+  'cf_colman_raul_domingo',
+  'cf_lily_tomlin_jane_wagner',
+  'cf_paul_dano_zoe_kazan',
+  'cf_divas_microfone_oscar',
+  'cf_infancia_sessao_tarde',
 ]);
 
 const LGBTQ_PRIDE_IDS = new Set([
@@ -577,7 +640,15 @@ const LGBTQ_PRIDE_IDS = new Set([
   'cf_pilares_tela_verde_amarela',
   'cf_lendas_mansao_x_2000',
   'cf_trio_prisma_lgbt',
-  'cf_jodie_foster',
+  'cf_jodie_foster_hedison',
+  'cf_colman_raul_domingo',
+  'cf_lily_tomlin_jane_wagner',
+  'cf_andrew_rannells_tuc_watkins',
+  'cf_nathan_lane_devlin_elliott',
+  'cf_george_brad_takei',
+  'cf_divas_microfone_oscar',
+  'cf_da_rima_telonas',
+  'cf_infancia_sessao_tarde',
   'cf_jaboukie_young_white',
   'cf_tilda_swinton',
   'cf_nova_era_mutante_2028',
@@ -591,7 +662,7 @@ const TERROR_SUSPENSE_IDS = new Set([
   'cf_casal_warren',
   'cf_supernatural_trio',
   'cf_toni_collette',
-  'cf_ethan_hawke',
+  'cf_ethan_maya_hawke',
   'cf_milla_jovovich',
   'cf_anya_taylor_joy',
   'cf_jack_dylan_grazer',
@@ -617,7 +688,7 @@ const TERROR_SUSPENSE_IDS = new Set([
   'cf_matt_damon',
   'cf_tilda_swinton',
   'cf_benedict_wong',
-  'cf_jodie_foster',
+  'cf_jodie_foster_hedison',
   'cf_anthony_hopkins',
   'cf_jake_gyllenhaal',
   'cf_charlize_theron',
@@ -658,7 +729,11 @@ const TERROR_SUSPENSE_IDS = new Set([
   'cf_michael_keaton',
   'cf_bradley_cooper',
   'cf_gabriel_leone',
-  'cf_futuro_fora_eua',
+  'cf_noah_jupe',
+  'cf_nova_onda_britanica',
+  'cf_cavaleiros_de_berk',
+  'cf_herois_de_hyrule',
+  'cf_pequenos_pesadelos',
   'cf_alice_sonia_braga',
   'cf_culkin_wood',
   'cf_familia_russell_hawn',
@@ -677,6 +752,20 @@ const TERROR_SUSPENSE_IDS = new Set([
   'cf_esquadrao_morfar',
   'cf_realeza_espanha',
   'cf_meninos_nunca_crescem',
+  'cf_ben_kingsley',
+  'cf_logan_lerman',
+  'cf_colman_raul_domingo',
+  'cf_nathan_lane_devlin_elliott',
+  'cf_gellar_prinze',
+  'cf_paul_dano_zoe_kazan',
+  'cf_kevin_bacon_kyra_sedgwick',
+  'cf_dupla_cornetto',
+  'cf_mestres_transformacao',
+  'cf_onda_coreana',
+  'cf_mascara_jason',
+  'cf_da_rima_telonas',
+  'cf_infancia_sombria',
+  'cf_infancia_sessao_tarde',
 ]);
 
 const COMEDIA_ANIMACAO_IDS = new Set([
@@ -698,6 +787,7 @@ const COMEDIA_ANIMACAO_IDS = new Set([
   'cf_realeza_novelas_br',
   'cf_pilares_tela_verde_amarela',
   'cf_infancia_ouro_br',
+  'cf_estrelas_teen_br',
   'cf_familia_russell_hawn',
   'cf_michael_keaton',
   'cf_tom_hanks',
@@ -763,7 +853,9 @@ const COMEDIA_ANIMACAO_IDS = new Set([
   'cf_tilda_swinton',
   'cf_benedict_wong',
   'cf_charlize_theron',
-  'cf_futuro_fora_eua',
+  'cf_cavaleiros_de_berk',
+  'cf_nova_onda_britanica',
+  'cf_herois_de_hyrule',
   'cf_culkin_wood',
   'cf_heartstopper_nelson_truham',
   'cf_lendas_mansao_x_2000',
@@ -785,6 +877,19 @@ const COMEDIA_ANIMACAO_IDS = new Set([
   'cf_esquadrao_morfar',
   'cf_realeza_espanha',
   'cf_meninos_nunca_crescem',
+  'cf_ben_kingsley',
+  'cf_logan_lerman',
+  'cf_lily_tomlin_jane_wagner',
+  'cf_andrew_rannells_tuc_watkins',
+  'cf_nathan_lane_devlin_elliott',
+  'cf_gellar_prinze',
+  'cf_george_brad_takei',
+  'cf_ethan_maya_hawke',
+  'cf_dupla_cornetto',
+  'cf_divas_microfone_oscar',
+  'cf_da_rima_telonas',
+  'cf_infancia_sombria',
+  'cf_infancia_sessao_tarde',
 ]);
 
 const ACTOR_THEME_TABS = [
@@ -837,6 +942,7 @@ const ACTOR_THEME_TABS = [
       'bg-gradient-to-r from-emerald-500/25 via-teal-500/20 to-lime-500/20 border-emerald-400/60 text-emerald-100 shadow-[0_0_14px_rgba(16,185,129,0.2)]',
     match: (s) =>
       s.id === 'cf_infancia_ouro_br' ||
+      s.id === 'cf_pequenos_pesadelos' ||
       (!s.isDeceased && typeof s.age === 'number' && s.age < 30) ||
       (Array.isArray(s.groupMembers) &&
         s.groupMembers.some((m) => !m.isDeceased && typeof m.age === 'number' && m.age < 30)),
@@ -909,6 +1015,56 @@ const ACTOR_THEME_TABS = [
   },
 ];
 
+const COUPLE_DURATION_FILTER_TABS = [
+  {
+    id: 'all',
+    label: 'Todos',
+    icon: '💑',
+    desc: 'Exibe todos os casais da aba',
+    match: () => true,
+  },
+  {
+    id: 'up_to_10',
+    label: 'Até 10 anos juntos',
+    icon: '💕',
+    desc: 'Casais com até 10 anos de história juntos',
+    match: (s) => {
+      const d = getCoupleRomanceData(s)?.duration;
+      return Boolean(d && d.totalYears <= 10);
+    },
+  },
+  {
+    id: '11_to_19',
+    label: '11 a 19 anos juntos',
+    icon: '🥂',
+    desc: 'Casais entre 11 e 19 anos juntos',
+    match: (s) => {
+      const d = getCoupleRomanceData(s)?.duration;
+      return Boolean(d && d.totalYears >= 11 && d.totalYears <= 19);
+    },
+  },
+  {
+    id: '20_plus',
+    label: '20+ anos juntos',
+    icon: '👑',
+    desc: 'Histórias de duas décadas ou mais juntos',
+    match: (s) => {
+      const d = getCoupleRomanceData(s)?.duration;
+      return Boolean(d && d.totalYears >= 20);
+    },
+  },
+  {
+    id: 'with_children',
+    label: 'Com Filhos',
+    icon: '👶',
+    desc: 'Casais com filhos',
+    match: (s) => {
+      const d = getCoupleRomanceData(s)?.duration;
+      return Boolean(d && d.childrenCount > 0);
+    },
+  },
+];
+
 function buildSimulatedWalkXpGain(pack) {
   const toPct = Number(pack?.toPct ?? pack?.toPercentage ?? 15);
   const fromPct = Number(pack?.fromPct ?? pack?.fromPercentage ?? 0);
@@ -953,6 +1109,25 @@ function buildSimulatedWalkXpGain(pack) {
   };
 }
 
+function normalizeWalkInitialScope(rawScope) {
+  if (rawScope === 'directors' || rawScope === 'dubladores' || rawScope === 'composers') {
+    return { scope: rawScope, category: null };
+  }
+  if (rawScope === 'casais') {
+    return { scope: 'actors', category: 'casais' };
+  }
+  if (rawScope === 'duplas') {
+    return { scope: 'actors', category: 'duplas' };
+  }
+  if (rawScope === 'trios') {
+    return { scope: 'actors', category: 'trios' };
+  }
+  if (rawScope === 'grupos' || rawScope === 'elencos') {
+    return { scope: 'actors', category: 'elencos' };
+  }
+  return { scope: 'actors', category: null };
+}
+
 export default function WalkOfFamePage({
   albumScope = 'actors',
   initialScope,
@@ -960,25 +1135,43 @@ export default function WalkOfFamePage({
   onOpenAddMovieForStar,
   onPacksChanged,
 }) {
-  const [activeScope, setActiveScope] = useState(
-    initialScope || albumScope || 'actors'
-  );
-  useEffect(() => {
-    const next = initialScope || albumScope;
-    if (next && next !== activeScope) {
-      setActiveScope(next);
-    }
-  }, [initialScope, albumScope]);
+  const initialScopeState = normalizeWalkInitialScope(initialScope || albumScope || 'actors');
+  const [activeScope, setActiveScope] = useState(initialScopeState.scope);
+  const [selectedAlameda, setSelectedAlameda] = useState(initialScopeState.category || 'all');
+  const [focusedShowcaseId, setFocusedShowcaseId] = useState(null);
 
   const isDirectorsPage = activeScope === 'directors';
   const isDubladoresPage = activeScope === 'dubladores';
   const isComposersPage = activeScope === 'composers';
+  const isActorsAlbumPage = !isDirectorsPage && !isDubladoresPage && !isComposersPage;
+  const showCategoryBar = !isActorsAlbumPage;
+
+  useEffect(() => {
+    const resolved = normalizeWalkInitialScope(initialScope || albumScope || 'actors');
+    setActiveScope((curr) => (curr === resolved.scope ? curr : resolved.scope));
+    if (resolved.category) {
+      setSelectedAlameda(resolved.category);
+    }
+    if (
+      (initialScope === 'casais' ||
+        initialScope === 'duplas' ||
+        initialScope === 'trios' ||
+        initialScope === 'grupos' ||
+        initialScope === 'elencos') &&
+      onScopeChange
+    ) {
+      onScopeChange('actors');
+    }
+  }, [initialScope, albumScope, onScopeChange]);
+
   const handleSwitchScope = useCallback(
     (nextScope) => {
       if (nextScope === activeScope) return;
       setActiveScope(nextScope);
       setSelectedAlameda('all');
+      setFocusedShowcaseId(null);
       setSelectedTheme('all');
+      setCoupleDurationFilter('all');
       setStatusFilter('all');
       setSearchQuery('');
       setTestStarId('');
@@ -994,10 +1187,14 @@ export default function WalkOfFamePage({
   const [error, setError] = useState(null);
   const [prefError, setPrefError] = useState(null);
 
-  const [selectedAlameda, setSelectedAlameda] = useState('all');
   const [selectedTheme, setSelectedTheme] = useState('all');
+  const [coupleDurationFilter, setCoupleDurationFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [showCategoryRankMatrix, setShowCategoryRankMatrix] = useState(false);
+  const [collapsedShowcaseIds, setCollapsedShowcaseIds] = useState({});
+  const toggleShowcaseCollapsed = useCallback((id) => {
+    setCollapsedShowcaseIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  }, []);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('progress');
   const [selectedDossier, setSelectedDossier] = useState(null);
@@ -1280,13 +1477,17 @@ export default function WalkOfFamePage({
         : isComposersPage
         ? allComposerStars
         : allActorStars,
-    [isDirectorsPage, isDubladoresPage, isComposersPage, allDirectorStars, allDubladorStars, allComposerStars, allActorStars]
+    [
+      isDirectorsPage,
+      isDubladoresPage,
+      isComposersPage,
+      allDirectorStars,
+      allDubladorStars,
+      allComposerStars,
+      allActorStars,
+    ]
   );
 
-  const alamedas = useMemo(() => {
-    if (isDirectorsPage || isDubladoresPage || isComposersPage) return [];
-    return (payload?.alamedas || []).filter((a) => a.id !== 'diretores' && a.id !== 'vozes' && a.id !== 'compositores');
-  }, [payload, isDirectorsPage, isDubladoresPage, isComposersPage]);
 
   const pendingPacks = useMemo(() => payload?.pendingPacks || [], [payload]);
 
@@ -1395,6 +1596,36 @@ export default function WalkOfFamePage({
 
   const selectedStar = useMemo(() => {
     if (!selectedDossier?.starId) return null;
+    if (selectedDossier.simulatedStar && selectedDossier.simulatedStar.id === selectedDossier.starId) {
+      const simBase = selectedDossier.simulatedStar;
+      const ov = simOverridesByStar[simBase.id];
+      if (!ov) return simBase;
+      const nextCustomUrl = ov.customSkinUrl !== undefined ? ov.customSkinUrl : simBase.customSkinUrl || null;
+      const nextCustomLabel = ov.customSkinLabel !== undefined ? ov.customSkinLabel : simBase.customSkinLabel || null;
+      const nextSelUrl = ov.selectedSkinUrl !== undefined ? ov.selectedSkinUrl : simBase.selectedSkinUrl || null;
+      const nextSelLabel = ov.selectedSkinLabel !== undefined ? ov.selectedSkinLabel : simBase.selectedSkinLabel || null;
+      const nextAura = ov.immortalAura !== undefined ? ov.immortalAura : simBase.immortalAura || 'prism';
+      const nextSigId = ov.signatureMovieId !== undefined ? ov.signatureMovieId : simBase.signatureMovieId;
+      const nextSigFilm =
+        ov.signatureMovieId !== undefined && Array.isArray(simBase.watchedFilms)
+          ? simBase.watchedFilms.find((f) => Number(f.movieId) === Number(ov.signatureMovieId)) ||
+            simBase.signatureFilm
+          : simBase.signatureFilm;
+      return {
+        ...simBase,
+        customSkinUrl: nextCustomUrl,
+        customSkinLabel: nextCustomLabel,
+        selectedSkinUrl: nextSelUrl,
+        selectedSkinLabel: nextSelLabel,
+        immortalAura: nextAura,
+        signatureMovieId: nextSigId,
+        signatureFilm: nextSigFilm,
+        activePhotoUrl:
+          simBase.unlocks?.skinsUnlocked && (nextSelUrl || nextCustomUrl)
+            ? nextSelUrl || nextCustomUrl
+            : simBase.photoUrl,
+      };
+    }
     if (selectedDossier.fromLab && testStarSimulated && testStarSimulated.id === selectedDossier.starId) {
       return testStarSimulated;
     }
@@ -1403,10 +1634,13 @@ export default function WalkOfFamePage({
       (payload?.stars || []).find((s) => s.id === selectedDossier.starId) ||
       null
     );
-  }, [selectedDossier, testStarSimulated, displayStars, payload]);
+  }, [selectedDossier, simOverridesByStar, testStarSimulated, displayStars, payload]);
 
   const activeTimelineStar = useMemo(() => {
     if (!timelineStar?.starId) return null;
+    if (timelineStar.simulatedStar && timelineStar.simulatedStar.id === timelineStar.starId) {
+      return timelineStar.simulatedStar;
+    }
     if (timelineStar.fromLab && testStarSimulated && testStarSimulated.id === timelineStar.starId) {
       return testStarSimulated;
     }
@@ -1434,6 +1668,10 @@ export default function WalkOfFamePage({
   }, [directorVerdictStar, testStarSimulated, displayStars, payload]);
 
   const isRisingBase = Boolean(testBaseStar?.kind === 'director' && testBaseStar?.isNewEraVisionary);
+  const isCoupleLabBase = Boolean(isActorsAlbumPage && testBaseStar && isCoupleStar(testBaseStar));
+  const isCollectiveLabBase = Boolean(
+    isActorsAlbumPage && testBaseStar && isCollectiveUnitShowcaseStar(testBaseStar)
+  );
   const activeLabPackPresets = isDirectorsPage
     ? isRisingBase
       ? RISING_STAR_PACK_TEST_PRESETS
@@ -1442,6 +1680,10 @@ export default function WalkOfFamePage({
     ? DUBLADOR_PACK_TEST_PRESETS
     : isComposersPage
     ? COMPOSER_PACK_TEST_PRESETS
+    : isCoupleLabBase
+    ? COUPLE_PACK_TEST_PRESETS
+    : isCollectiveLabBase
+    ? COLLECTIVE_PACK_TEST_PRESETS
     : PACK_TEST_PRESETS;
   const activeLabMilestonePresets = isDirectorsPage
     ? isRisingBase
@@ -1451,6 +1693,10 @@ export default function WalkOfFamePage({
     ? DUBLADOR_TEST_MILESTONE_PRESETS
     : isComposersPage
     ? COMPOSER_TEST_MILESTONE_PRESETS
+    : isCoupleLabBase
+    ? COUPLE_TEST_MILESTONE_PRESETS
+    : isCollectiveLabBase
+    ? COLLECTIVE_TEST_MILESTONE_PRESETS
     : TEST_MILESTONE_PRESETS;
   const activeLabRoadmap = testStarSimulated
     ? getUnlockRoadmapForStar(testStarSimulated)
@@ -1458,6 +1704,8 @@ export default function WalkOfFamePage({
     ? DIRECTOR_UNLOCK_ROADMAP
     : isDubladoresPage
     ? DUBLADOR_UNLOCK_ROADMAP
+    : isCoupleLabBase
+    ? COUPLE_UNLOCK_ROADMAP
     : WALK_UNLOCK_ROADMAP;
 
   const showPrefError = useCallback((msg) => {
@@ -1502,10 +1750,24 @@ export default function WalkOfFamePage({
     async (starId, { file = null, url = '', label = 'Foto Personalizada' }, isSimulated = false) => {
       setPrefError(null);
       if (isSimulated || (simApplyToGrid && simPct != null)) {
-        const localUrl = file ? URL.createObjectURL(file) : String(url || '').trim();
+        let localUrl = String(url || '').trim();
+        if (file) {
+          localUrl = await new Promise((resolve) => {
+            try {
+              const reader = new FileReader();
+              reader.onload = () =>
+                resolve(typeof reader.result === 'string' ? reader.result : URL.createObjectURL(file));
+              reader.onerror = () => resolve(URL.createObjectURL(file));
+              reader.readAsDataURL(file);
+            } catch {
+              resolve(URL.createObjectURL(file));
+            }
+          });
+        }
         if (!localUrl) {
-          showPrefError('Selecione uma imagem ou informe um link válido.');
-          return;
+          const msg = 'Selecione uma imagem ou informe um link válido.';
+          showPrefError(msg);
+          return { ok: false, error: msg };
         }
         const cleanLabel = String(label || 'Minha Foto').trim() || 'Minha Foto';
         setSimOverridesByStar((prev) => ({
@@ -1518,7 +1780,7 @@ export default function WalkOfFamePage({
             selectedSkinLabel: cleanLabel,
           },
         }));
-        return;
+        return { ok: true, localUrl };
       }
 
       try {
@@ -1540,13 +1802,16 @@ export default function WalkOfFamePage({
         }
         if (res.data?.success && res.data?.data) {
           applyPayload(res.data.data);
+          return { ok: true };
         } else {
-          showPrefError(res.data?.error || 'Não foi possível salvar a foto personalizada.');
+          const msg = res.data?.error || 'Não foi possível salvar a foto personalizada.';
+          showPrefError(msg);
+          return { ok: false, error: msg };
         }
       } catch (err) {
-        showPrefError(
-          err?.response?.data?.error || err.message || 'Erro ao enviar foto personalizada.'
-        );
+        const msg = err?.response?.data?.error || err.message || 'Erro ao enviar foto personalizada.';
+        showPrefError(msg);
+        return { ok: false, error: msg };
       }
     },
     [applyPayload, showPrefError, simApplyToGrid, simPct]
@@ -1555,12 +1820,16 @@ export default function WalkOfFamePage({
   const resetAlbumFilters = useCallback(() => {
     setSelectedAlameda('all');
     setSelectedTheme('all');
+    setCoupleDurationFilter('all');
     setStatusFilter('all');
     setSearchQuery('');
   }, []);
 
+  const isCouplesFilterActive = isActorsAlbumPage && selectedAlameda === 'casais';
+
   const hasActiveAlbumFilters =
     selectedAlameda !== 'all' ||
+    (isCouplesFilterActive && coupleDurationFilter !== 'all') ||
     selectedTheme !== 'all' ||
     statusFilter !== 'all' ||
     Boolean(searchQuery.trim());
@@ -1574,21 +1843,58 @@ export default function WalkOfFamePage({
         id: 'all',
         icon: '🌐',
         label: 'Todas',
-        subtitle: 'Exibe todas as figurinhas do álbum',
+        subtitle: 'Visualização completa #001–#168 — clique em Duplas, Trios ou Elencos para abrir sua página',
         match: () => true,
       },
-      ...alamedas.map((a) => ({
-        id: a.id,
-        icon: a.icon,
-        label: a.label,
-        subtitle:
-          a.id === 'brasil'
-            ? 'Artistas solo, casais e elencos brasileiros (inclui composições em Casais e Elencos & Duplas)'
-            : a.subtitle,
-        match: a.id === 'brasil' ? isBrazilianWalkStar : (s) => s.alameda === a.id,
-      })),
+      {
+        id: 'solo',
+        icon: '🌟',
+        label: 'Solo',
+        subtitle: 'Atores e atrizes apenas em cartas solo',
+        match: (s) => !isCoupleStar(s) && s.alameda !== 'grupos',
+      },
+      {
+        id: 'casais',
+        icon: '💑',
+        label: 'Casais',
+        subtitle: 'Duplas românticas na vida real e nas telas',
+        match: (s) => isCoupleStar(s),
+      },
+      {
+        id: 'duplas',
+        icon: '🎭',
+        label: 'Duplas',
+        subtitle: 'Duplas icônicas (2 integrantes • Junto & Separado)',
+        match: (s) =>
+          !isCoupleStar(s) &&
+          s.alameda === 'grupos' &&
+          Array.isArray(s.groupMembers) &&
+          s.groupMembers.length === 2,
+      },
+      {
+        id: 'trios',
+        icon: '⚜️',
+        label: 'Trios',
+        subtitle: 'Trios icônicos (3 integrantes • Junto & Separado)',
+        match: (s) =>
+          !isCoupleStar(s) &&
+          s.alameda === 'grupos' &&
+          Array.isArray(s.groupMembers) &&
+          s.groupMembers.length === 3,
+      },
+      {
+        id: 'elencos',
+        icon: '👥',
+        label: 'Elencos',
+        subtitle: 'Elencos completos (4+ integrantes • Junto & Separado)',
+        match: (s) =>
+          !isCoupleStar(s) &&
+          s.alameda === 'grupos' &&
+          Array.isArray(s.groupMembers) &&
+          s.groupMembers.length >= 4,
+      },
     ];
-  }, [isDirectorsPage, isDubladoresPage, isComposersPage, alamedas]);
+  }, [isDirectorsPage, isDubladoresPage, isComposersPage]);
 
   const activeCategoryDef = useMemo(
     () => categoryDefinitions.find((c) => c.id === selectedAlameda) || categoryDefinitions[0],
@@ -1606,6 +1912,20 @@ export default function WalkOfFamePage({
     }
     return map;
   }, [alamedaScopedStars]);
+
+  const coupleDurationCountsById = useMemo(() => {
+    const map = {};
+    if (!isCouplesFilterActive) return map;
+    for (const dur of COUPLE_DURATION_FILTER_TABS) {
+      map[dur.id] = alamedaScopedStars.filter(dur.match).length;
+    }
+    return map;
+  }, [alamedaScopedStars, isCouplesFilterActive]);
+
+  const activeCoupleDurationTab = useMemo(
+    () => COUPLE_DURATION_FILTER_TABS.find((d) => d.id === coupleDurationFilter) || COUPLE_DURATION_FILTER_TABS[0],
+    [coupleDurationFilter]
+  );
 
   const activeActorTheme = useMemo(() => {
     if (isDirectorsPage || isDubladoresPage || isComposersPage) return null;
@@ -1687,6 +2007,9 @@ function findStarSearchMatch(star, normalizedQuery) {
     const q = normalizeWalkSearchText(deferredSearchQuery);
     const hintMap = {};
     const themeAndSearchList = displayStars.filter((s) => {
+      if (isCouplesFilterActive && activeCoupleDurationTab && activeCoupleDurationTab.id !== 'all' && !activeCoupleDurationTab.match(s)) {
+        return false;
+      }
       if (activeActorTheme && activeActorTheme.id !== 'all' && !activeActorTheme.match(s)) {
         return false;
       }
@@ -1756,6 +2079,8 @@ function findStarSearchMatch(star, normalizedQuery) {
     categoryDefinitions,
     activeCategoryDef,
     activeActorTheme,
+    isCouplesFilterActive,
+    activeCoupleDurationTab,
     statusFilter,
     deferredSearchQuery,
     sortBy,
@@ -1798,6 +2123,37 @@ function findStarSearchMatch(star, normalizedQuery) {
 
   const isSimGridActive = Boolean(simApplyToGrid && simPct != null);
 
+  const isShowcaseCategoryActive =
+    isActorsAlbumPage &&
+    (selectedAlameda === 'duplas' || selectedAlameda === 'trios' || selectedAlameda === 'elencos');
+
+  const showcaseGroupStars = useMemo(
+    () => (isShowcaseCategoryActive ? filteredStars.filter((s) => isCollectiveUnitShowcaseStar(s)) : []),
+    [isShowcaseCategoryActive, filteredStars]
+  );
+
+  const gridStars = useMemo(
+    () => (isShowcaseCategoryActive ? filteredStars.filter((s) => !isCollectiveUnitShowcaseStar(s)) : filteredStars),
+    [isShowcaseCategoryActive, filteredStars]
+  );
+
+  useEffect(() => {
+    if (!focusedShowcaseId) return undefined;
+    const scrollTimer = setTimeout(() => {
+      const el = document.getElementById(`walk-showcase-${focusedShowcaseId}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 60);
+    const clearTimer = setTimeout(() => {
+      setFocusedShowcaseId(null);
+    }, 2400);
+    return () => {
+      clearTimeout(scrollTimer);
+      clearTimeout(clearTimer);
+    };
+  }, [focusedShowcaseId, selectedAlameda, filteredStars.length]);
+
   const handleGridStick = useCallback(
     (id) => (isSimGridActive ? triggerCardPasteAnim(id) : handleStick(id)),
     [isSimGridActive, triggerCardPasteAnim, handleStick]
@@ -1810,12 +2166,37 @@ function findStarSearchMatch(star, normalizedQuery) {
   );
 
   const handleGridSelect = useCallback(
-    (s) => setSelectedDossier({ starId: s.id, fromLab: isSimGridActive }),
-    [isSimGridActive]
+    (s) => {
+      if (
+        isActorsAlbumPage &&
+        selectedAlameda === 'all' &&
+        isCollectiveUnitShowcaseStar(s)
+      ) {
+        const count = Array.isArray(s.groupMembers) ? s.groupMembers.length : 0;
+        const nextCat = count === 2 ? 'duplas' : count === 3 ? 'trios' : 'elencos';
+        setSelectedAlameda(nextCat);
+        setCollapsedShowcaseIds((prev) =>
+          prev[s.id] ? { ...prev, [s.id]: false } : prev
+        );
+        setFocusedShowcaseId(s.id);
+        return;
+      }
+      setSelectedDossier({
+        starId: s.id,
+        fromLab: Boolean(s.isSimulated || isSimGridActive),
+        simulatedStar: s.isSimulated ? s : null,
+      });
+    },
+    [isActorsAlbumPage, selectedAlameda, isSimGridActive]
   );
 
   const handleGridOpenTimeline = useCallback(
-    (s) => setTimelineStar({ starId: s.id, fromLab: isSimGridActive }),
+    (s) =>
+      setTimelineStar({
+        starId: s.id,
+        fromLab: Boolean(s.isSimulated || isSimGridActive),
+        simulatedStar: s.isSimulated ? s : null,
+      }),
     [isSimGridActive]
   );
 
@@ -1847,7 +2228,8 @@ function findStarSearchMatch(star, normalizedQuery) {
     const simulatedStar = applySimulatedMilestoneToStar(
       base,
       effToPct,
-      preset.extraStarsUnlocked ?? 0
+      preset.extraStarsUnlocked ?? 0,
+      simOverridesByStar[base.id] || null
     );
     const packXp = Math.max(
       0,
@@ -1896,7 +2278,7 @@ function findStarSearchMatch(star, normalizedQuery) {
         <div className="absolute -bottom-24 left-12 w-72 h-72 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none" />
 
         <div className="relative z-10 flex flex-col gap-4">
-          {/* Seletor unificado interno (3 álbuns): Atores vs Dubladores vs Diretores */}
+          {/* Seletor unificado interno (4 álbuns): Atores, Casais & Elencos | Diretores | Compositores | Dubladores */}
           <div className="flex flex-wrap items-center gap-2 pb-1">
             {[
               {
@@ -1965,17 +2347,73 @@ function findStarSearchMatch(star, normalizedQuery) {
             })}
           </div>
 
+          {isActorsAlbumPage && (
+            <div className="flex flex-wrap items-center gap-2 pb-1">
+              {categoryDefinitions.map((cat) => {
+                const counts = categoryCountsById[cat.id] || {
+                  total: 0,
+                  matchingStatus: 0,
+                  unlocked: 0,
+                };
+                const active = selectedAlameda === cat.id;
+                const showFilteredRatio =
+                  statusFilter !== 'all' || selectedTheme !== 'all' || Boolean(searchQuery.trim());
+                const countText = showFilteredRatio
+                  ? `${counts.matchingStatus}/${counts.total}`
+                  : `${counts.total}`;
+                const activeTone =
+                  cat.id === 'casais'
+                    ? 'bg-rose-500/20 border-rose-400 text-rose-100 shadow-[0_0_16px_rgba(244,63,94,0.22)] ring-1 ring-rose-400/40'
+                    : cat.id === 'duplas' || cat.id === 'trios'
+                    ? 'bg-purple-500/20 border-purple-400 text-purple-100 shadow-[0_0_16px_rgba(168,85,247,0.22)] ring-1 ring-purple-400/40'
+                    : cat.id === 'elencos'
+                    ? 'bg-emerald-500/20 border-emerald-400 text-emerald-100 shadow-[0_0_16px_rgba(16,185,129,0.22)] ring-1 ring-emerald-400/40'
+                    : 'bg-amber-500/25 border-amber-400 text-amber-100 shadow-[0_0_16px_rgba(245,158,11,0.22)] ring-1 ring-amber-400/40';
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => {
+                      const nextCat = active && cat.id !== 'all' ? 'all' : cat.id;
+                      setSelectedAlameda(nextCat);
+                      setFocusedShowcaseId(null);
+                      if (nextCat !== 'casais') setCoupleDurationFilter('all');
+                    }}
+                    title={`${cat.subtitle || cat.label} • ${counts.unlocked}/${counts.total} liberadas`}
+                    className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+                      active
+                        ? activeTone
+                        : showFilteredRatio && counts.matchingStatus === 0
+                        ? 'bg-zinc-900/50 border-zinc-800/70 text-zinc-600 opacity-60 hover:opacity-90'
+                        : 'bg-zinc-900/80 border-zinc-800 text-zinc-300 hover:text-white hover:bg-zinc-800/70 hover:border-zinc-700'
+                    }`}
+                  >
+                    <span className="text-sm leading-none">{cat.icon}</span>
+                    <span className="tracking-wide font-extrabold">{cat.label}</span>
+                    <span
+                      className={`text-[10px] font-mono font-black px-1.5 py-0.5 rounded-md ${
+                        active ? 'bg-black/35 text-white' : 'bg-zinc-950 text-zinc-400'
+                      }`}
+                    >
+                      {countText}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/35 text-amber-300 font-mono">
                   {isDirectorsPage
-                    ? `CALÇADA DA FAMA • DIRETORES & ROTEIRISTAS #001–#${String(stars.length || 81).padStart(3, '0')}`
+                    ? `CALÇADA DA FAMA • DIRETORES & ROTEIRISTAS #001–#${String(stars.length || 85).padStart(3, '0')}`
                     : isDubladoresPage
                     ? `CALÇADA DA FAMA • DUBLADORES #001–#${String(stars.length || 32).padStart(3, '0')}`
                     : isComposersPage
                     ? `CALÇADA DA FAMA • COMPOSITORES & TRILHAS #001–#${String(stars.length || 30).padStart(3, '0')}`
-                    : `CALÇADA DA FAMA • ATORES, CASAIS & ELENCOS #001–#${String(stars.length || 148).padStart(3, '0')}`}
+                    : `CALÇADA DA FAMA • ATORES, CASAIS & ELENCOS #001–#${String(stars.length || 168).padStart(3, '0')}`}
                 </span>
                 {isDubladoresPage ? (
                   <span className="text-[10px] font-mono text-zinc-400">
@@ -2142,8 +2580,8 @@ function findStarSearchMatch(star, normalizedQuery) {
                   <div className="text-xs text-zinc-400 flex items-center gap-2">
                     <Gift className="w-4 h-4 text-zinc-500 shrink-0" />
                     <span>
-                      Todo pacotinho lacrado (de atores, dubladores, diretores ou compositores!) aparece como pacote misterioso na aba{' '}
-                      <strong className="text-amber-300">Atores, Casais &amp; Elencos</strong> para manter a surpresa ao abrir.
+                      Todo pacotinho lacrado (de atores, casais, elencos, dubladores, diretores ou compositores!) aparece como pacote misterioso na aba{' '}
+                      <strong className="text-amber-300">Atores / Casais / Elencos</strong> para manter a surpresa ao abrir.
                     </span>
                   </div>
                 )
@@ -2277,7 +2715,7 @@ function findStarSearchMatch(star, normalizedQuery) {
                 <option value="progress">Ordenar: Maior %</option>
                 <option value="watched">Ordenar: Mais Filmes</option>
                 <option value="album">
-                  Ordenar: Nº (#001–#{String(stars.length || (isDirectorsPage ? 81 : isDubladoresPage ? 32 : isComposersPage ? 30 : 148)).padStart(3, '0')})
+                  Ordenar: Nº (#001–#{String(stars.length || (isDirectorsPage ? 85 : isDubladoresPage ? 32 : isComposersPage ? 30 : 168)).padStart(3, '0')})
                 </option>
                 <option value="az">Ordenar: A–Z</option>
               </select>
@@ -2333,6 +2771,8 @@ function findStarSearchMatch(star, normalizedQuery) {
                     ? 'Lab Diretores'
                     : isComposersPage
                     ? 'Lab Compositores'
+                    : isCouplesFilterActive
+                    ? 'Lab Casais'
                     : 'Lab de Testes'}
                 </span>
               </button>
@@ -2421,71 +2861,125 @@ function findStarSearchMatch(star, normalizedQuery) {
             </div>
           )}
 
-          {/* Linha 2: Categorias (Alamedas/Escopos) + Universos Inline (sem duplicata) */}
+          {/* Linha 2: Categorias (somente Diretores/Dubladores/Compositores) OU Universos Inline */}
           <div className="pt-2.5 border-t border-zinc-800/75 flex flex-col gap-2">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
+            {(showCategoryBar || hasActiveAlbumFilters) && (
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                {showCategoryBar ? (
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-zinc-500 mr-1">
+                      Categoria:
+                    </span>
+                    {categoryDefinitions.map((cat) => {
+                      const counts = categoryCountsById[cat.id] || {
+                        total: 0,
+                        matchingStatus: 0,
+                        unlocked: 0,
+                      };
+                      const active = selectedAlameda === cat.id;
+                      const showFilteredRatio =
+                        statusFilter !== 'all' || selectedTheme !== 'all' || Boolean(searchQuery.trim());
+                      const countText = showFilteredRatio
+                        ? `${counts.matchingStatus}/${counts.total}`
+                        : `${counts.total}`;
+                      const activeTone = isDirectorsPage
+                        ? 'bg-cyan-500/20 border-cyan-400/60 text-cyan-100'
+                        : !isDubladoresPage && cat.id === 'brasil'
+                        ? 'bg-gradient-to-r from-emerald-500/25 via-amber-500/20 to-emerald-500/25 border-emerald-400/60 text-emerald-100 shadow-[0_0_12px_rgba(16,185,129,0.2)]'
+                        : !isDubladoresPage && cat.id === 'casais'
+                        ? 'bg-rose-500/20 border-rose-400/60 text-rose-100 shadow-[0_0_12px_rgba(244,63,94,0.18)]'
+                        : !isDubladoresPage && (cat.id === 'elencos' || cat.id === 'dupla_trio')
+                        ? 'bg-purple-500/20 border-purple-400/60 text-purple-100 shadow-[0_0_12px_rgba(168,85,247,0.18)]'
+                        : 'bg-amber-500/20 border-amber-500/50 text-amber-200';
+                      return (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onClick={() => {
+                            const nextCat = active && cat.id !== 'all' ? 'all' : cat.id;
+                            setSelectedAlameda(nextCat);
+                            if (nextCat !== 'casais') setCoupleDurationFilter('all');
+                          }}
+                          title={`${cat.subtitle || cat.desc || cat.label} • ${counts.unlocked}/${counts.total} liberadas`}
+                          className={`px-2.5 py-1 rounded-xl text-xs font-bold border transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                            active
+                              ? activeTone
+                              : showFilteredRatio && counts.matchingStatus === 0
+                              ? 'bg-zinc-900/50 border-zinc-800/70 text-zinc-600 opacity-60 hover:opacity-90'
+                              : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200'
+                          }`}
+                        >
+                          <span>{cat.icon}</span>
+                          <span>{cat.label}</span>
+                          <span
+                            className={`text-[10px] font-mono font-black px-1.5 py-0.2 rounded-md ${
+                              active ? 'bg-black/30 text-white' : 'bg-zinc-950 text-zinc-400'
+                            }`}
+                          >
+                            {countText}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div />
+                )}
+
+                {hasActiveAlbumFilters && (
+                  <button
+                    type="button"
+                    onClick={resetAlbumFilters}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[11px] font-bold text-amber-200 hover:text-white transition-colors cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                    Limpar filtros ({filteredStars.length}/{displayStars.length})
+                  </button>
+                )}
+              </div>
+            )}
+
+            {isCouplesFilterActive && (
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-[10px] font-black uppercase tracking-wider text-zinc-500 mr-1">
-                  Categoria:
+                <span className="text-[10px] font-black uppercase tracking-wider text-rose-300/85 mr-1">
+                  Tempo Juntos:
                 </span>
-                {categoryDefinitions.map((cat) => {
-                  const counts = categoryCountsById[cat.id] || {
-                    total: 0,
-                    matchingStatus: 0,
-                    unlocked: 0,
-                  };
-                  const active = selectedAlameda === cat.id;
-                  const showFilteredRatio =
-                    statusFilter !== 'all' || selectedTheme !== 'all' || Boolean(searchQuery.trim());
-                  const countText = showFilteredRatio
-                    ? `${counts.matchingStatus}/${counts.total}`
-                    : `${counts.total}`;
-                  const activeTone = isDirectorsPage
-                    ? 'bg-cyan-500/20 border-cyan-400/60 text-cyan-100'
-                    : !isDubladoresPage && cat.id === 'brasil'
-                    ? 'bg-gradient-to-r from-emerald-500/25 via-amber-500/20 to-emerald-500/25 border-emerald-400/60 text-emerald-100 shadow-[0_0_12px_rgba(16,185,129,0.2)]'
-                    : 'bg-amber-500/20 border-amber-500/50 text-amber-200';
+                {COUPLE_DURATION_FILTER_TABS.filter((d) => d.id !== 'all').map((dur) => {
+                  const count = coupleDurationCountsById[dur.id] ?? 0;
+                  const active = coupleDurationFilter === dur.id;
                   return (
                     <button
-                      key={cat.id}
+                      key={dur.id}
                       type="button"
-                      onClick={() =>
-                        setSelectedAlameda(active && cat.id !== 'all' ? 'all' : cat.id)
-                      }
-                      title={`${cat.subtitle || cat.desc || cat.label} • ${counts.unlocked}/${counts.total} liberadas`}
-                      className={`px-2.5 py-1 rounded-xl text-xs font-bold border transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                      title={dur.desc}
+                      onClick={() => setCoupleDurationFilter(active ? 'all' : dur.id)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
                         active
-                          ? activeTone
-                          : showFilteredRatio && counts.matchingStatus === 0
-                          ? 'bg-zinc-900/50 border-zinc-800/70 text-zinc-600 opacity-60 hover:opacity-90'
-                          : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200'
+                          ? 'bg-gradient-to-r from-rose-500/25 via-pink-500/20 to-amber-500/20 border-rose-400/65 text-rose-100 shadow-[0_0_12px_rgba(244,63,94,0.2)]'
+                          : count === 0
+                          ? 'bg-zinc-950/60 border-zinc-800/60 text-zinc-600 opacity-50 hover:opacity-80'
+                          : 'bg-zinc-900/75 border-zinc-800 text-zinc-300 hover:border-rose-400/45 hover:text-white'
                       }`}
                     >
-                      <span>{cat.icon}</span>
-                      <span>{cat.label}</span>
+                      <span>{dur.icon}</span>
+                      <span>{dur.label}</span>
                       <span
-                        className={`text-[10px] font-mono font-black px-1.5 py-0.2 rounded-md ${
-                          active ? 'bg-black/30 text-white' : 'bg-zinc-950 text-zinc-400'
+                        className={`px-1 rounded text-[10px] font-mono font-black ${
+                          active ? 'bg-black/30 text-white' : 'bg-zinc-950/90 text-zinc-400'
                         }`}
                       >
-                        {countText}
+                        {count}
                       </span>
                     </button>
                   );
                 })}
+                {activeCoupleDurationTab && activeCoupleDurationTab.id !== 'all' && (
+                  <span className="text-[10px] text-rose-200/80 italic ml-1">
+                    {activeCoupleDurationTab.desc}
+                  </span>
+                )}
               </div>
-
-              {hasActiveAlbumFilters && (
-                <button
-                  type="button"
-                  onClick={resetAlbumFilters}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[11px] font-bold text-amber-200 hover:text-white transition-colors cursor-pointer"
-                >
-                  <X className="w-3 h-3" />
-                  Limpar filtros ({filteredStars.length}/{displayStars.length})
-                </button>
-              )}
-            </div>
+            )}
 
             {!isDirectorsPage && !isDubladoresPage && !isComposersPage && (
               <div className="flex items-center gap-1.5 flex-wrap">
@@ -2565,23 +3059,25 @@ function findStarSearchMatch(star, normalizedQuery) {
                     {journeySummary.unlocked}
                   </span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setShowCategoryRankMatrix((o) => !o)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer inline-flex items-center gap-1 ${
-                    showCategoryRankMatrix
-                      ? 'bg-amber-500/20 border-amber-400/60 text-amber-100'
-                      : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600'
-                  }`}
-                >
-                  <BarChart3 className="w-3.5 h-3.5" />
-                  <span>Por Categoria</span>
-                  <ChevronDown
-                    className={`w-3 h-3 transition-transform ${
-                      showCategoryRankMatrix ? 'rotate-180' : ''
+                {showCategoryBar && (
+                  <button
+                    type="button"
+                    onClick={() => setShowCategoryRankMatrix((o) => !o)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer inline-flex items-center gap-1 ${
+                      showCategoryRankMatrix
+                        ? 'bg-amber-500/20 border-amber-400/60 text-amber-100'
+                        : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600'
                     }`}
-                  />
-                </button>
+                  >
+                    <BarChart3 className="w-3.5 h-3.5" />
+                    <span>Por Categoria</span>
+                    <ChevronDown
+                      className={`w-3 h-3 transition-transform ${
+                        showCategoryRankMatrix ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+                )}
               </div>
             </div>
 
@@ -2663,7 +3159,7 @@ function findStarSearchMatch(star, normalizedQuery) {
             </div>
 
             {/* Matriz Categoria × Rank (expandível com 1 clique) */}
-            {showCategoryRankMatrix && categoryRankMatrix.length > 0 && (
+            {showCategoryBar && showCategoryRankMatrix && categoryRankMatrix.length > 0 && (
               <div className="mt-1 rounded-xl bg-zinc-900/70 border border-zinc-800/90 p-2.5 overflow-x-auto">
                 <table className="w-full text-left border-collapse text-[11px]">
                   <thead>
@@ -3505,7 +4001,7 @@ function findStarSearchMatch(star, normalizedQuery) {
       )}
 
       {/* =====================================================================
-          GRADE PRINCIPAL DO ÁLBUM (#001 – #023)
+          GRADE PRINCIPAL DO ÁLBUM + DUPLAS, TRIOS & ELENCOS (JUNTO & SEPARADO)
          ===================================================================== */}
       {loading ? (
         <div className="rounded-3xl bg-zinc-950/90 border border-zinc-800 p-12 flex flex-col items-center justify-center gap-3 text-center">
@@ -3542,31 +4038,134 @@ function findStarSearchMatch(star, normalizedQuery) {
             </button>
           )}
         </div>
-      ) : (
-        <div className="grid gap-4 grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-          {filteredStars.map((star) => (
-            <WalkOfFameStickerCard
-              key={star.id}
-              star={star}
-              searchMatchLabel={searchMatchHintById[star.id] || null}
-              isStuck={Boolean(star.isStuck || (previewAllStickers && star.isStickerUnlocked))}
-              justStuck={justStuckId === star.id}
-              forceUnlocked={Boolean(
-                previewAllStickers ||
-                  (simApplyToGrid &&
-                    simPct != null &&
-                    simPct >= (isDirectorsPage ? (star.isNewEraVisionary ? 40 : 20) : 15))
-              )}
-              onStick={handleGridStick}
-              onUnstick={isSimGridActive ? undefined : handleUnstick}
-              onSelectProtagonist={handleGridSelectProtagonist}
-              onSelect={handleGridSelect}
-              onOpenTimeline={!isDirectorsPage ? handleGridOpenTimeline : undefined}
-              onOpenDirectorVerdict={isDirectorsPage ? handleGridOpenDirectorVerdict : undefined}
-            />
-          ))}
+      ) : isShowcaseCategoryActive && showcaseGroupStars.length > 0 ? (
+        <div className="flex flex-col gap-4">
+          <div className="flex items-center justify-between gap-2 flex-wrap px-1">
+            <span className="text-xs font-black uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
+              <Users className="w-4 h-4 text-emerald-400" />
+              <span>
+                {selectedAlameda === 'duplas'
+                  ? `Duplas Legendárias (2 integrantes) • ${showcaseGroupStars.length}`
+                  : selectedAlameda === 'trios'
+                  ? `Trios Icônicos (3 integrantes) • ${showcaseGroupStars.length}`
+                  : `Elencos Completos (Junto & Separado) • ${showcaseGroupStars.length}`}
+              </span>
+            </span>
+            {showcaseGroupStars.length > 1 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const allCollapsed = showcaseGroupStars.every((s) => collapsedShowcaseIds[s.id]);
+                  const next = {};
+                  showcaseGroupStars.forEach((s) => {
+                    next[s.id] = !allCollapsed;
+                  });
+                  setCollapsedShowcaseIds((prev) => ({ ...prev, ...next }));
+                }}
+                className="px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[11px] font-bold text-zinc-300 hover:text-white cursor-pointer transition-colors"
+              >
+                {showcaseGroupStars.every((s) => collapsedShowcaseIds[s.id])
+                  ? 'Expandir todos'
+                  : 'Recolher figurinhas de todos'}
+              </button>
+            )}
+          </div>
+          <div
+            className={
+              selectedAlameda === 'duplas'
+                ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-stretch'
+                : selectedAlameda === 'trios'
+                ? 'grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch'
+                : 'flex flex-col gap-4'
+            }
+          >
+            {showcaseGroupStars.map((protoStar) => {
+              const ov = simOverridesByStar[protoStar.id];
+              const syncedCustomUrl =
+                ov?.customSkinUrl !== undefined
+                  ? ov.customSkinUrl
+                  : ov?.selectedSkinUrl !== undefined
+                  ? ov.selectedSkinUrl
+                  : protoStar.customSkinUrl || protoStar.selectedSkinUrl || null;
+              const syncedCustomLabel =
+                ov?.customSkinLabel !== undefined
+                  ? ov.customSkinLabel
+                  : protoStar.customSkinLabel || protoStar.selectedSkinLabel || null;
+              const matchedPendingPack = pendingPacks.find((p) => p.star?.id === protoStar.id) || null;
+              return (
+                <WalkOfFameCollectiveShowcase
+                  key={protoStar.id}
+                  sectionId={`walk-showcase-${protoStar.id}`}
+                  highlighted={focusedShowcaseId === protoStar.id}
+                  star={protoStar}
+                  collapsed={Boolean(collapsedShowcaseIds[protoStar.id])}
+                  onToggleCollapse={() => toggleShowcaseCollapsed(protoStar.id)}
+                  onSelectStar={handleGridSelect}
+                  onStick={handleGridStick}
+                  onUnstick={isSimGridActive ? undefined : handleUnstick}
+                  onOpenPendingPack={matchedPendingPack ? () => openSinglePackModal(matchedPendingPack) : undefined}
+                  uploadedPhotoUrl={syncedCustomUrl}
+                  uploadedPhotoLabel={syncedCustomLabel}
+                  uploadError={prefError}
+                  onUploadCustomPhoto={handleUploadCustomSkin}
+                  onClearCustomPhoto={(starId, isSim) =>
+                    handleUpdatePreferences(
+                      starId,
+                      {
+                        customSkinUrl: null,
+                        customSkinLabel: null,
+                        selectedSkinUrl: null,
+                        selectedSkinLabel: null,
+                      },
+                      isSim
+                    )
+                  }
+                  isStuckOverride={Boolean(
+                    protoStar.isStuck || (previewAllStickers && protoStar.isStickerUnlocked)
+                  )}
+                  justStuck={justStuckId === protoStar.id}
+                  forceUnlocked={Boolean(
+                    previewAllStickers ||
+                      (simApplyToGrid && simPct != null && simPct >= 15)
+                  )}
+                />
+              );
+            })}
+          </div>
         </div>
-      )}
+      ) : gridStars.length > 0 ? (
+        <div className="grid gap-4 grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+          {gridStars.map((star) => {
+            const isOverviewGroupCard = Boolean(
+              isActorsAlbumPage &&
+                selectedAlameda === 'all' &&
+                isCollectiveUnitShowcaseStar(star)
+            );
+            return (
+              <WalkOfFameStickerCard
+                key={star.id}
+                star={star}
+                overviewGroupCard={isOverviewGroupCard}
+                searchMatchLabel={searchMatchHintById[star.id] || null}
+                isStuck={Boolean(star.isStuck || (previewAllStickers && star.isStickerUnlocked))}
+                justStuck={justStuckId === star.id}
+                forceUnlocked={Boolean(
+                  previewAllStickers ||
+                    (simApplyToGrid &&
+                      simPct != null &&
+                      simPct >= (isDirectorsPage ? (star.isNewEraVisionary ? 40 : 20) : 15))
+                )}
+                onStick={handleGridStick}
+                onUnstick={isSimGridActive ? undefined : handleUnstick}
+                onSelectProtagonist={isOverviewGroupCard ? undefined : handleGridSelectProtagonist}
+                onSelect={handleGridSelect}
+                onOpenTimeline={!isDirectorsPage && !isOverviewGroupCard ? handleGridOpenTimeline : undefined}
+                onOpenDirectorVerdict={isDirectorsPage ? handleGridOpenDirectorVerdict : undefined}
+              />
+            );
+          })}
+        </div>
+      ) : null}
 
       {/* Legenda Oficial dos Marcos */}
       <footer className="rounded-2xl bg-zinc-950/70 border border-zinc-800/80 p-4 flex flex-wrap items-center justify-center gap-2.5 text-xs">
@@ -3744,8 +4343,8 @@ function findStarSearchMatch(star, normalizedQuery) {
       <WalkOfFameDossierModal
         star={selectedStar}
         onClose={() => setSelectedDossier(null)}
-        onStick={isSimGridActive ? undefined : handleStick}
-        onUnstick={isSimGridActive ? undefined : handleUnstick}
+        onStick={isSimGridActive || selectedStar?.isSimulated ? undefined : handleStick}
+        onUnstick={isSimGridActive || selectedStar?.isSimulated ? undefined : handleUnstick}
         onAddMovie={(title, year) => {
           setSelectedDossier(null);
           onOpenAddMovieForStar?.(title, year);
@@ -3785,7 +4384,18 @@ function findStarSearchMatch(star, normalizedQuery) {
       />
 
       <WalkOfFamePackModal
-        pack={activePackModal}
+        pack={
+          activePackModal
+            ? {
+                ...activePackModal,
+                star:
+                  (!activePackModal.isDemo &&
+                    activePackModal.star?.id &&
+                    displayStars.find((s) => s.id === activePackModal.star.id)) ||
+                  activePackModal.star,
+              }
+            : null
+        }
         onStickPack={handleStickPack}
         onSaveForLater={handleSavePackForLater}
         onClose={() => setActivePackModal(null)}

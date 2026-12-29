@@ -4,7 +4,9 @@ import {
   Calendar,
   Clock,
   Film,
+  Globe,
   Lock,
+  Pin,
   Play,
   Plus,
   Star,
@@ -25,6 +27,7 @@ export default function StreamingMovieDetailModal({
   onRegisterMovie = () => {},
   onEditMovie = () => {},
   onNavigateTab = () => {},
+  onTogglePin = null,
 }) {
   const [trailerState, setTrailerState] = useState({ loading: false, data: null });
   const [playTrailer, setPlayTrailer] = useState(false);
@@ -62,6 +65,15 @@ export default function StreamingMovieDetailModal({
   const synopsisText = isLocked
     ? null
     : item.synopsis || trailerState.data?.overview || null;
+  const detailRuntime = !isLocked ? item.runtime ?? trailerState.data?.runtime ?? null : null;
+  const detailCountries = !isLocked
+    ? Array.isArray(item.countries) && item.countries.length > 0
+      ? item.countries
+      : Array.isArray(trailerState.data?.countries)
+        ? trailerState.data.countries
+        : []
+    : [];
+  const isShortFilm = !isLocked && Boolean(item.isShort || trailerState.data?.isShort || (detailRuntime != null && detailRuntime > 0 && detailRuntime <= 40));
   const youtubeKey = isLocked ? null : trailerState.data?.youtubeKey || null;
   const embedUrl =
     playTrailer && youtubeKey
@@ -181,22 +193,41 @@ export default function StreamingMovieDetailModal({
                     <span>{item.releaseYear}</span>
                   </span>
                 )}
-                {!isLocked && item.runtime && (
+                {!isLocked && detailRuntime && (
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-900 border border-white/10">
                     <Clock className="w-3.5 h-3.5 text-zinc-400" />
-                    <span>{item.runtime} min</span>
+                    <span>{detailRuntime} min</span>
+                  </span>
+                )}
+                {!isLocked && isShortFilm && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-500/20 border border-sky-400/45 text-sky-200 font-black">
+                    <span>🎞️ Curta</span>
+                  </span>
+                )}
+                {!isLocked && detailCountries.length > 0 && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 font-bold">
+                    <Globe className="w-3.5 h-3.5" />
+                    <span>{detailCountries.join(', ')}</span>
                   </span>
                 )}
               </div>
 
-              {!isLocked && item.genres?.length > 0 && (
+              {!isLocked && (item.genres?.length > 0 || item.tags?.length > 0) && (
                 <div className="flex flex-wrap gap-1.5">
-                  {item.genres.map((g) => (
+                  {(item.genres || []).map((g) => (
                     <span
                       key={g}
                       className="px-2 py-0.5 rounded-md bg-white/5 border border-white/10 text-[10px] font-bold uppercase tracking-wider text-zinc-300"
                     >
                       {g}
+                    </span>
+                  ))}
+                  {(item.tags || []).map((t) => (
+                    <span
+                      key={`tag_${t}`}
+                      className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-400/35 text-[10px] font-bold uppercase tracking-wider text-amber-200"
+                    >
+                      🏷️ {t}
                     </span>
                   ))}
                 </div>
@@ -293,6 +324,31 @@ export default function StreamingMovieDetailModal({
           )}
 
           <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-white/10">
+            {onTogglePin && !item.watched && (
+              item.pinnedByChimera ? (
+                <span
+                  title="Fixado lá nas Quimeras — para desafixar, acesse a aba Quimeras"
+                  className="px-4 py-2.5 rounded-xl border border-emerald-400/50 bg-emerald-500/20 text-emerald-100 text-xs font-black uppercase tracking-wider inline-flex items-center gap-1.5 cursor-default"
+                >
+                  <Pin className="w-4 h-4 fill-emerald-200 text-emerald-200" />
+                  <span>Fixado na Quimera (desafixe em Quimeras)</span>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onTogglePin(item)}
+                  className={`px-4 py-2.5 rounded-xl border text-xs font-black uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer transition ${
+                    item.isPinned
+                      ? 'bg-amber-400 hover:bg-amber-300 border-amber-200 text-slate-950'
+                      : 'border-white/15 bg-white/5 hover:bg-amber-500/20 hover:border-amber-400/50 text-zinc-200 hover:text-amber-200'
+                  }`}
+                >
+                  <Pin className={`w-4 h-4 ${item.isPinned ? 'fill-slate-950' : ''}`} />
+                  <span>{item.isPinned ? 'Fixado em Assistir Hoje' : 'Fixar p/ Assistir Hoje'}</span>
+                </button>
+              )
+            )}
+
             <button
               type="button"
               onClick={onClose}

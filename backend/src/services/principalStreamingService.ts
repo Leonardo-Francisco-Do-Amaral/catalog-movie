@@ -1,4 +1,5 @@
-import axios from 'axios';
+import https from 'node:https';
+import axios, { AxiosInstance, AxiosRequestConfig } from 'axios';
 import { query } from '../config/database';
 import {
   ensureSecretDrawTables,
@@ -26,6 +27,13 @@ import {
   buildWalkOfFameSummaryPayload,
   minFilmsForWalkPct,
 } from './walkOfFameService';
+import {
+  ensureTmdbMetaBatch,
+  getCachedTmdbMetaMap,
+  isLikelySpecialOrVideoRaw,
+  TmdbMovieMetaEntry,
+  upsertTmdbMetaFromApiData,
+} from './tmdbMetaCacheService';
 
 const TMDB_IMG_W500 = 'https://image.tmdb.org/t/p/w500';
 const TMDB_IMG_W1280 = 'https://image.tmdb.org/t/p/w1280';
@@ -108,9 +116,11 @@ export interface StreamingConnectionBadge {
     | 'universe'
     | 'world_195'
     | 'time_machine'
+    | 'physical_shelf'
     | 'walk_of_fame'
     | 'boulevard'
     | 'birthday'
+    | 'tag'
     | 'taste'
     | 'catalog';
   label: string;
@@ -137,6 +147,7 @@ export interface StreamingCapsuleMeta {
 
 export interface StreamingAlbumMatch {
   starId: string;
+  targetStarId?: string;
   name: string;
   kind: WalkStarKind;
   roleLabel: string;
@@ -151,6 +162,7 @@ export interface StreamingAlbumMatch {
   isStickerUnlocked?: boolean;
   isStuck?: boolean;
   statusTierKey?: string | null;
+  groupName?: string | null;
 }
 
 export interface StreamingMovieItem {
@@ -161,6 +173,7 @@ export interface StreamingMovieItem {
   originalTitle: string | null;
   releaseYear: number | null;
   runtime: number | null;
+  isShort?: boolean;
   posterUrl: string | null;
   backdropUrl: string | null;
   synopsis: string | null;
@@ -185,10 +198,15 @@ export interface StreamingMovieItem {
     | 'secret_pick'
     | 'secret_pool'
     | 'chimera'
+    | 'physical_shelf'
     | 'observatory'
     | 'universe'
     | 'world_wishlist'
     | 'time_machine_wishlist'
+    | 'high_rated_similar'
+    | 'walk_of_fame'
+    | 'tag_discovery'
+    | 'meu_dna'
     | 'taste_tmdb'
     | 'brazil_tmdb'
     | 'country_discovery'
@@ -202,6 +220,11 @@ export interface StreamingMovieItem {
   albumMatches?: StreamingAlbumMatch[];
   secretDrawCardPayload?: any;
   catalogMovieRaw?: any;
+  dnaMystery?: boolean;
+  isPinned?: boolean;
+  pinnedByChimera?: boolean;
+  pinKey?: string;
+  pinnedAt?: string | null;
 }
 
 export interface StreamingHeroSlide {
@@ -469,6 +492,7 @@ const CATALOG_DISTRIBUTORS: DistributorCatalogDef[] = [
     id: 'a24',
     name: 'A24',
     query: 'A24',
+    fixedIds: [41077],
     tagline: 'Cinema autoral, terror elevado e favoritos de festival',
     icon: '🎬',
     accent: 'rose',
@@ -567,13 +591,174 @@ const CATALOG_DISTRIBUTORS: DistributorCatalogDef[] = [
 
 const distributorCompanyIdCache = new Map<string, number[]>();
 
+interface StreamingTagCatalogDef {
+  tag: string;
+  icon: string;
+  keywordIds: number[];
+  accent: string;
+}
+
+const STREAMING_TAG_DEFS: StreamingTagCatalogDef[] = [
+  { tag: 'Personagem LGBT', icon: '🏳️‍🌈', keywordIds: [158718, 363345, 264386, 250606], accent: 'fuchsia' },
+  { tag: 'Super Poder', icon: '⚡', keywordIds: [9715, 33637], accent: 'amber' },
+  { tag: 'Demônio', icon: '😈', keywordIds: [15001, 2626, 161261], accent: 'rose' },
+  { tag: 'Aliens', icon: '👽', keywordIds: [9951, 9739], accent: 'emerald' },
+  { tag: 'Bruxo', icon: '🧙', keywordIds: [616, 177912, 40931], accent: 'purple' },
+  { tag: 'Vampiro', icon: '🧛', keywordIds: [3133, 261274], accent: 'rose' },
+  { tag: 'Fantasma', icon: '👻', keywordIds: [162846, 3358, 3350], accent: 'indigo' },
+  { tag: 'Viagem no Tempo', icon: '⏳', keywordIds: [4379, 10854], accent: 'cyan' },
+  { tag: 'Zumbi', icon: '🧟', keywordIds: [12377, 186565], accent: 'emerald' },
+  { tag: 'Lobisomem', icon: '🐺', keywordIds: [12564], accent: 'amber' },
+  { tag: 'Dragão', icon: '🐉', keywordIds: [12554], accent: 'rose' },
+  { tag: 'Natal', icon: '🎄', keywordIds: [207317, 1991], accent: 'rose' },
+  { tag: 'Halloween', icon: '🎃', keywordIds: [3335], accent: 'amber' },
+  { tag: 'Dystopia/Apocalipse', icon: '☢️', keywordIds: [4565, 359337], accent: 'amber' },
+  { tag: 'Robô', icon: '🤖', keywordIds: [14544, 679, 803], accent: 'sky' },
+  { tag: 'Espaço', icon: '🚀', keywordIds: [252634, 1612, 3801], accent: 'indigo' },
+  { tag: 'Multiverso', icon: '🌀', keywordIds: [336874, 243230], accent: 'purple' },
+  { tag: 'Animais Antropomórficos', icon: '🦊', keywordIds: [11477, 267848], accent: 'emerald' },
+  { tag: 'Colégio/Escola', icon: '🎒', keywordIds: [6270, 10873], accent: 'sky' },
+  { tag: 'Sequestro', icon: '🪢', keywordIds: [1930, 1562], accent: 'rose' },
+  { tag: 'Serial Killer', icon: '🔪', keywordIds: [10714, 12339], accent: 'rose' },
+  { tag: 'Vírus / Epidemia', icon: '🦠', keywordIds: [188957, 188973, 9744], accent: 'emerald' },
+  { tag: 'Fatos Reais', icon: '📜', keywordIds: [9672], accent: 'amber' },
+  { tag: 'Crime Real', icon: '🕵️', keywordIds: [33722], accent: 'amber' },
+  { tag: 'Baseado em Anime', icon: '⛩️', keywordIds: [13141, 210024], accent: 'fuchsia' },
+  { tag: 'Baseado em Jogo', icon: '🎮', keywordIds: [41645], accent: 'cyan' },
+  { tag: 'Baseado em Livro', icon: '📖', keywordIds: [818], accent: 'amber' },
+  { tag: 'Paródia', icon: '🤡', keywordIds: [9755, 11931], accent: 'fuchsia' },
+  { tag: 'Remake', icon: '🎞️', keywordIds: [9714], accent: 'sky' },
+  { tag: 'Preto e Branco', icon: '🎬', keywordIds: [12999], accent: 'indigo' },
+  { tag: 'Religião', icon: '⛪', keywordIds: [11001, 6158], accent: 'amber' },
+  { tag: 'Preconceito', icon: '⚖️', keywordIds: [12425, 186782, 1013], accent: 'cyan' },
+  { tag: 'Stephen King', icon: '📚', keywordIds: [373809], accent: 'rose' },
+  { tag: 'Marvel', icon: '🦸', keywordIds: [180547], accent: 'rose' },
+  { tag: 'DC', icon: '🦇', keywordIds: [229266], accent: 'sky' },
+  { tag: 'X-Men', icon: '✖️', keywordIds: [388964, 1852], accent: 'amber' },
+];
+
+interface MeuDnaTmdbThemeDef {
+  id: string;
+  label: string;
+  maxPage: number;
+  params: Record<string, string | number | boolean>;
+}
+
+const MEU_DNA_TMDB_THEMES: MeuDnaTmdbThemeDef[] = [
+  {
+    id: 'lgbt_youth',
+    label: 'LGBT+ Jovem',
+    maxPage: 3,
+    params: { with_keywords: '247821|325223|333976|315665|289844|282251', 'vote_count.gte': 15 },
+  },
+  {
+    id: 'lgbt_family',
+    label: 'Casamento & Adoção LGBT+',
+    maxPage: 1,
+    params: { with_keywords: '15130|186621', 'vote_count.gte': 10 },
+  },
+  {
+    id: 'lgbt_brazil',
+    label: 'LGBT+ no Brasil',
+    maxPage: 2,
+    params: { with_keywords: '158718|363345|264386|250606', with_origin_country: 'BR', 'vote_count.gte': 5 },
+  },
+  {
+    id: 'coming_of_age',
+    label: 'Amadurecimento',
+    maxPage: 3,
+    params: { with_keywords: '10683|381664', 'vote_count.gte': 40 },
+  },
+  {
+    id: 'childhood_resilience',
+    label: 'Infância & Superação',
+    maxPage: 3,
+    params: { with_keywords: '516|163117|232106|972', 'vote_count.gte': 25 },
+  },
+  {
+    id: 'creepy_child',
+    label: 'Criança Misteriosa',
+    maxPage: 3,
+    params: { with_keywords: '177201|210458|375749', 'vote_count.gte': 30 },
+  },
+  {
+    id: 'multiple_perspectives',
+    label: 'Múltiplas Perspectivas',
+    maxPage: 1,
+    params: { with_keywords: '180635|327412', 'vote_count.gte': 25 },
+  },
+  {
+    id: 'multiverse_parallel',
+    label: 'Multiverso & Mundo Paralelo',
+    maxPage: 3,
+    params: { with_keywords: '336874|33465|243230', 'vote_count.gte': 25 },
+  },
+  {
+    id: 'a24',
+    label: 'A24',
+    maxPage: 3,
+    params: { with_companies: '41077', 'vote_count.gte': 40 },
+  },
+];
+
+const MEU_DNA_BUCKET_QUERIES: MeuDnaTmdbThemeDef[] = [
+  {
+    id: 'bucket_coa_lgbt',
+    label: 'Balde: Amadurecimento + LGBT+',
+    maxPage: 3,
+    params: { with_keywords: '10683,158718', 'vote_count.gte': 25 },
+  },
+  {
+    id: 'bucket_a24_dt',
+    label: 'Balde: A24 Drama/Terror',
+    maxPage: 2,
+    params: { with_companies: '41077', with_genres: '18|27', 'vote_count.gte': 35 },
+  },
+  {
+    id: 'bucket_intense_worlds',
+    label: 'Balde: Superação, Mistério & Mundos',
+    maxPage: 3,
+    params: {
+      with_keywords: '516|972|177201|210458|336874|33465',
+      with_genres: '18|53|27|878',
+      'vote_count.gte': 30,
+    },
+  },
+  {
+    id: 'bucket_rare_themes',
+    label: 'Balde: Combinação Temática Rara',
+    maxPage: 2,
+    params: {
+      with_keywords: '247821|325223|333976|315665|289844|15130|186621|180635',
+      'vote_count.gte': 20,
+    },
+  },
+];
+
+const MEU_DNA_WALK_IDS: string[] = [
+  'cf_futuro_fora_eua',
+  'cf_jack_dylan_grazer',
+  'cf_stranger_things_kids',
+  'cf_jacob_tremblay',
+  'cf_stewart_mckellen',
+  'cf_infancia_ouro_br',
+  'cf_heartstopper_nelson_truham',
+  'cf_trio_de_derry',
+  'cf_james_wan',
+  'cf_shyamalan',
+  'cf_yorgos_lanthimos',
+  'cf_trio_prisma_lgbt',
+];
+
 interface DiscoveryCacheEntry {
   at: number;
   dailySeedKey: string;
   lastMovieId: number | null;
   lastMovieTitle: string | null;
   seedTitle: string | null;
-  tasteDiscoveries: any[];
+  seedRating: number | null;
+  incomplete: boolean;
+  highRatedDiscoveries: any[];
   lastMovieSimilar: any[];
   brazilDiscoveries: any[];
   chosenCountry: { code: string; name: string; region?: string | null; wishlist?: any | null } | null;
@@ -582,18 +767,59 @@ interface DiscoveryCacheEntry {
   yearDiscoveries: any[];
   chosenDistributor: DistributorCatalogDef | null;
   distributorDiscoveries: any[];
+  chosenRowTag: StreamingTagCatalogDef | null;
+  rowTagDiscoveries: any[];
+  chosenHeroTag: StreamingTagCatalogDef | null;
+  heroTagDiscoveries: any[];
+  dnaRowDiscoveries: any[];
+  dnaHeroDiscoveries: any[];
+  partialFlags?: {
+    highRated?: boolean;
+    lastSim?: boolean;
+    country?: boolean;
+    year?: boolean;
+    tags?: boolean;
+    dna?: boolean;
+  };
 }
 
-const TASTE_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const TASTE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const CACHE_INCOMPLETE_RETRY_MS = 2 * 60 * 1000;
+const FEED_RESPONSE_CACHE_MS = 30 * 1000;
+const TMDB_COOLDOWN_MS = 45 * 1000;
 let discoveryCache: DiscoveryCacheEntry | null = null;
+let backgroundDiscoveryInFlight: Promise<void> | null = null;
+const feedResponseCache = new Map<string, { at: number; seedKey: string; payload: any }>();
 let manualShuffleNonce = 0;
-let catalogMutationNonce = 0;
+let heroDailyLockCache: {
+  dailySeedKey: string;
+  lastMovieId: number | null;
+  picksBySlot: Map<string, string>;
+} | null = null;
 let trailerTableEnsured = false;
+let streamingPinsTableEnsured = false;
+let dailyStateTableEnsured = false;
+let tmdbConsecutiveFailures = 0;
+let tmdbCooldownUntil = 0;
 const tmdbSearchQuickCache = new Map<string, { tmdbId: number; posterUrl: string | null; backdropUrl: string | null; overview: string | null; voteAverage: number | null } | null>();
 
+const tmdbKeepAliveAgent = new https.Agent({
+  family: 4,
+  keepAlive: true,
+  maxSockets: 8,
+});
+
+function isTmdbCoolingDown(): boolean {
+  return Date.now() < tmdbCooldownUntil;
+}
+
 export function invalidatePrincipalStreamingCache(): void {
-  catalogMutationNonce += 1;
-  discoveryCache = null;
+  // Mantém dailySeedKey, discoveryCache e Hero fixos até a virada do dia; limpa apenas a resposta em cache para refletir novo filme/fixado/observatório/sagas
+  feedResponseCache.clear();
+}
+
+function invalidatePrincipalStreamingPinsCache(): void {
+  feedResponseCache.clear();
 }
 
 function getTmdbClient() {
@@ -605,8 +831,77 @@ function getTmdbClient() {
       Authorization: `Bearer ${token}`,
       Accept: 'application/json',
     },
-    timeout: 9000,
+    httpsAgent: tmdbKeepAliveAgent,
+    timeout: 8500,
   });
+}
+
+function isRetryableTmdbError(err: any): boolean {
+  const code = String(err?.code || '').toUpperCase();
+  const status = Number(err?.response?.status || 0);
+  if (
+    code === 'ECONNABORTED' ||
+    code === 'ECONNRESET' ||
+    code === 'ETIMEDOUT' ||
+    code === 'EAI_AGAIN' ||
+    code === 'ENOTFOUND' ||
+    code === 'EPIPE'
+  ) {
+    return true;
+  }
+  return status === 429 || status >= 500;
+}
+
+async function tmdbGetSafe<T = any>(
+  tmdb: AxiosInstance,
+  url: string,
+  config?: AxiosRequestConfig,
+  retries = 0
+): Promise<T | null> {
+  if (isTmdbCoolingDown()) return null;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const resp = await tmdb.get<T>(url, config);
+      tmdbConsecutiveFailures = 0;
+      tmdbCooldownUntil = 0;
+      return resp.data;
+    } catch (err: any) {
+      const retryable = isRetryableTmdbError(err);
+      if (retryable) {
+        tmdbConsecutiveFailures += 1;
+        if (tmdbConsecutiveFailures >= 3) {
+          tmdbCooldownUntil = Date.now() + TMDB_COOLDOWN_MS;
+        }
+      }
+      if (attempt < retries && retryable && !isTmdbCoolingDown()) {
+        await new Promise((r) => setTimeout(r, 300 * (attempt + 1)));
+        continue;
+      }
+      console.warn(
+        `[PrincipalStreaming][TMDB] Falha em ${url}: ${err?.code || err?.response?.status || err?.message}`
+      );
+      return null;
+    }
+  }
+  return null;
+}
+
+async function runBounded<T>(
+  tasks: Array<() => Promise<T>>,
+  concurrency = 2
+): Promise<T[]> {
+  if (tasks.length === 0) return [];
+  const results = new Array<T>(tasks.length);
+  let nextIdx = 0;
+  const workerCount = Math.min(Math.max(1, concurrency), tasks.length);
+  const workers = Array.from({ length: workerCount }, async () => {
+    while (nextIdx < tasks.length) {
+      const idx = nextIdx++;
+      results[idx] = await tasks[idx]();
+    }
+  });
+  await Promise.all(workers);
+  return results;
 }
 
 function getSaoPauloDateParts(now = new Date()): {
@@ -742,6 +1037,227 @@ function computeDaysUntilBirthday(
     targetUtc = Date.UTC(todayYear + 1, birthMonth - 1, safeDay);
   }
   return Math.round((targetUtc - todayUtc) / 86400000);
+}
+
+export function buildStreamingPinKey(params: {
+  tmdbId?: number | null;
+  title?: string | null;
+  originalTitle?: string | null;
+  releaseYear?: number | null;
+}): string {
+  const tid = params.tmdbId != null && Number.isFinite(Number(params.tmdbId)) && Number(params.tmdbId) > 0
+    ? Number(params.tmdbId)
+    : null;
+  if (tid) return `tmdb:${tid}`;
+  const norm = normalizeCompareText(params.title || params.originalTitle);
+  const yr =
+    params.releaseYear != null && Number.isFinite(Number(params.releaseYear))
+      ? Number(params.releaseYear)
+      : 'any';
+  return `title:${norm || 'untitled'}:${yr}`;
+}
+
+export async function ensureStreamingPinsTable(): Promise<void> {
+  if (streamingPinsTableEnsured) return;
+  await query(`
+    CREATE TABLE IF NOT EXISTS principal_streaming_pins (
+      id SERIAL PRIMARY KEY,
+      pin_key VARCHAR(220) UNIQUE NOT NULL,
+      tmdb_id INTEGER NULL,
+      title VARCHAR(255) NOT NULL,
+      original_title VARCHAR(255) NULL,
+      release_year INTEGER NULL,
+      poster_url TEXT NULL,
+      backdrop_url TEXT NULL,
+      synopsis TEXT NULL,
+      item_snapshot JSONB NOT NULL DEFAULT '{}'::jsonb,
+      pinned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
+  streamingPinsTableEnsured = true;
+}
+
+async function ensureDailyStateTable(): Promise<void> {
+  if (dailyStateTableEnsured) return;
+  await query(`
+    CREATE TABLE IF NOT EXISTS principal_streaming_daily_state (
+      state_key VARCHAR(40) PRIMARY KEY,
+      today_ymd VARCHAR(16) NOT NULL,
+      shuffle_nonce INTEGER NOT NULL DEFAULT 0,
+      seed_key VARCHAR(64) NOT NULL,
+      discovery_json JSONB NULL,
+      hero_picks_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+      last_movie_id INTEGER NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+  dailyStateTableEnsured = true;
+}
+
+async function loadPersistedDailyState(todayYmd: string): Promise<void> {
+  if (discoveryCache && heroDailyLockCache && heroDailyLockCache.dailySeedKey.startsWith(`${todayYmd}:`)) {
+    return;
+  }
+  await ensureDailyStateTable();
+  const res = await query(
+    `SELECT today_ymd, shuffle_nonce, seed_key, discovery_json, hero_picks_json, last_movie_id
+     FROM principal_streaming_daily_state
+     WHERE state_key = 'active' AND today_ymd = $1
+     LIMIT 1`,
+    [todayYmd]
+  );
+  if (res.rows.length === 0) return;
+  const row = res.rows[0];
+  manualShuffleNonce = Number(row.shuffle_nonce || 0);
+  if (!discoveryCache && row.discovery_json && typeof row.discovery_json === 'object') {
+    discoveryCache = row.discovery_json as DiscoveryCacheEntry;
+  }
+  if (!heroDailyLockCache && row.hero_picks_json && typeof row.hero_picks_json === 'object') {
+    const picksMap = new Map<string, string>();
+    for (const [k, v] of Object.entries(row.hero_picks_json)) {
+      if (typeof v === 'string' && v) picksMap.set(k, v);
+    }
+    heroDailyLockCache = {
+      dailySeedKey: String(row.seed_key || `${todayYmd}:${manualShuffleNonce}`),
+      lastMovieId: row.last_movie_id != null ? Number(row.last_movie_id) : null,
+      picksBySlot: picksMap,
+    };
+  }
+}
+
+async function persistDailyState(todayYmd: string): Promise<void> {
+  await ensureDailyStateTable();
+  const heroObj: Record<string, string> = {};
+  if (heroDailyLockCache) {
+    for (const [k, v] of heroDailyLockCache.picksBySlot.entries()) {
+      heroObj[k] = v;
+    }
+  }
+  const seedKey = `${todayYmd}:${manualShuffleNonce}`;
+  await query(
+    `INSERT INTO principal_streaming_daily_state
+      (state_key, today_ymd, shuffle_nonce, seed_key, discovery_json, hero_picks_json, last_movie_id, updated_at)
+     VALUES ('active', $1, $2, $3, $4::jsonb, $5::jsonb, $6, CURRENT_TIMESTAMP)
+     ON CONFLICT (state_key) DO UPDATE SET
+       today_ymd = EXCLUDED.today_ymd,
+       shuffle_nonce = EXCLUDED.shuffle_nonce,
+       seed_key = EXCLUDED.seed_key,
+       discovery_json = EXCLUDED.discovery_json,
+       hero_picks_json = EXCLUDED.hero_picks_json,
+       last_movie_id = EXCLUDED.last_movie_id,
+       updated_at = CURRENT_TIMESTAMP`,
+    [
+      todayYmd,
+      manualShuffleNonce,
+      seedKey,
+      discoveryCache ? JSON.stringify(discoveryCache) : null,
+      JSON.stringify(heroObj),
+      heroDailyLockCache?.lastMovieId ?? discoveryCache?.lastMovieId ?? null,
+    ]
+  );
+}
+
+export async function togglePrincipalStreamingPin(rawItem: any): Promise<{
+  pinned: boolean;
+  pinnedByChimera?: boolean;
+  pinKey: string;
+}> {
+  await ensureStreamingPinsTable();
+  const title = String(rawItem?.title || '').trim();
+  const originalTitle = rawItem?.originalTitle ? String(rawItem.originalTitle).trim() : null;
+  const releaseYear =
+    rawItem?.releaseYear != null && Number.isFinite(Number(rawItem.releaseYear))
+      ? Number(rawItem.releaseYear)
+      : null;
+  const tmdbId =
+    rawItem?.tmdbId != null && Number.isFinite(Number(rawItem.tmdbId)) && Number(rawItem.tmdbId) > 0
+      ? Number(rawItem.tmdbId)
+      : null;
+
+  if (!title && !tmdbId) {
+    throw new Error('Título ou TMDB ID é obrigatório para fixar o filme.');
+  }
+
+  const pinKey = buildStreamingPinKey({ tmdbId, title, originalTitle, releaseYear });
+
+  // Filmes fixados em Quimeras ativas só podem ser desafixados lá na aba Quimeras
+  const chimeraCheck = await getChimeraStatus(false, { skipOracleHydrate: true }).catch(() => null);
+  const matchesActiveChimeraPin = (chimeraCheck?.activeChimeras || []).some((ch: any) => {
+    const pt = ch?.recipe?.pinnedTarget;
+    if (!pt) return false;
+    if (tmdbId && pt.tmdbId && Number(pt.tmdbId) === tmdbId) return true;
+    const cKey = buildStreamingPinKey({
+      tmdbId: pt.tmdbId ? Number(pt.tmdbId) : null,
+      title: pt.title || null,
+      originalTitle: pt.originalTitle || null,
+      releaseYear: pt.releaseYear ?? null,
+    });
+    return Boolean(cKey && cKey === pinKey);
+  });
+  if (matchesActiveChimeraPin) {
+    return { pinned: true, pinnedByChimera: true, pinKey };
+  }
+
+  const existing = await query(
+    `SELECT id, pin_key FROM principal_streaming_pins
+     WHERE pin_key = $1
+        OR ($2::integer IS NOT NULL AND tmdb_id = $2::integer)
+     LIMIT 1`,
+    [pinKey, tmdbId]
+  );
+
+  if (existing.rows.length > 0) {
+    await query(`DELETE FROM principal_streaming_pins WHERE id = $1`, [existing.rows[0].id]);
+    invalidatePrincipalStreamingPinsCache();
+    return { pinned: false, pinKey: String(existing.rows[0].pin_key || pinKey) };
+  }
+
+  const safeConnections = Array.isArray(rawItem?.connections)
+    ? rawItem.connections.slice(0, 6)
+    : [];
+  const snapshot = {
+    runtime: rawItem?.runtime ?? null,
+    genres: Array.isArray(rawItem?.genres) ? rawItem.genres : [],
+    tags: Array.isArray(rawItem?.tags) ? rawItem.tags : [],
+    countries: Array.isArray(rawItem?.countries) ? rawItem.countries : [],
+    directors: Array.isArray(rawItem?.directors) ? rawItem.directors : [],
+    studios: Array.isArray(rawItem?.studios) ? rawItem.studios : [],
+    voteAverage: rawItem?.voteAverage ?? null,
+    imdbRating: rawItem?.imdbRating ?? null,
+    primarySource: rawItem?.primarySource || 'catalog',
+    actionHint: rawItem?.actionHint || 'Fixado para assistir depois',
+    connections: safeConnections,
+  };
+
+  await query(
+    `INSERT INTO principal_streaming_pins
+      (pin_key, tmdb_id, title, original_title, release_year, poster_url, backdrop_url, synopsis, item_snapshot, pinned_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, CURRENT_TIMESTAMP)
+     ON CONFLICT (pin_key) DO UPDATE SET
+       tmdb_id = COALESCE(EXCLUDED.tmdb_id, principal_streaming_pins.tmdb_id),
+       title = EXCLUDED.title,
+       original_title = COALESCE(EXCLUDED.original_title, principal_streaming_pins.original_title),
+       release_year = COALESCE(EXCLUDED.release_year, principal_streaming_pins.release_year),
+       poster_url = COALESCE(EXCLUDED.poster_url, principal_streaming_pins.poster_url),
+       backdrop_url = COALESCE(EXCLUDED.backdrop_url, principal_streaming_pins.backdrop_url),
+       synopsis = COALESCE(EXCLUDED.synopsis, principal_streaming_pins.synopsis),
+       item_snapshot = EXCLUDED.item_snapshot,
+       pinned_at = CURRENT_TIMESTAMP`,
+    [
+      pinKey,
+      tmdbId,
+      title || 'Filme Fixado',
+      originalTitle,
+      releaseYear,
+      rawItem?.capsuleLocked ? null : rawItem?.posterUrl || null,
+      rawItem?.capsuleLocked ? null : rawItem?.backdropUrl || null,
+      rawItem?.capsuleLocked ? null : rawItem?.synopsis || null,
+      JSON.stringify(snapshot),
+    ]
+  );
+
+  invalidatePrincipalStreamingPinsCache();
+  return { pinned: true, pinKey };
 }
 
 async function ensureTrailerCacheTable(): Promise<void> {
@@ -969,6 +1485,7 @@ export async function getStreamingTrailerForMovie(params: {
   title?: string | null;
   year?: number | null;
   includeLab?: boolean;
+  skipRemoteIfCoolingDown?: boolean;
 }): Promise<{
   lockedByCapsule: boolean;
   capsuleReason?: string | null;
@@ -978,6 +1495,9 @@ export async function getStreamingTrailerForMovie(params: {
   videoLang: string | null;
   overview: string | null;
   backdropUrl: string | null;
+  countries?: string[];
+  runtime?: number | null;
+  isShort?: boolean;
 }> {
   const lockedIndex = await loadLockedCapsulesIndex(Boolean(params.includeLab));
   const initialLock = findMatchingLockedCapsule(
@@ -1051,19 +1571,33 @@ export async function getStreamingTrailerForMovie(params: {
       };
     }
 
+    const resolvedCachedTid = c.tmdb_id ? Number(c.tmdb_id) : cleanTmdbId;
+    let metaHit: TmdbMovieMetaEntry | undefined;
+    if (resolvedCachedTid) {
+      const metaMap = await ensureTmdbMetaBatch([resolvedCachedTid], {
+        maxFetch: 1,
+        budgetMs: 1200,
+        skipIfCoolingDown: params.skipRemoteIfCoolingDown || isTmdbCoolingDown(),
+      }).catch(() => new Map<number, TmdbMovieMetaEntry>());
+      metaHit = metaMap.get(resolvedCachedTid);
+    }
+
     return {
       lockedByCapsule: false,
-      tmdbId: c.tmdb_id ? Number(c.tmdb_id) : cleanTmdbId,
+      tmdbId: resolvedCachedTid,
       youtubeKey: c.youtube_key || null,
       videoName: c.video_name || null,
       videoLang: c.video_lang || null,
       overview: c.overview || null,
       backdropUrl: c.backdrop_url || null,
+      countries: metaHit?.countries || [],
+      runtime: metaHit?.runtime ?? null,
+      isShort: Boolean(metaHit?.isShort),
     };
   }
 
   const tmdb = getTmdbClient();
-  if (!tmdb) {
+  if (!tmdb || (params.skipRemoteIfCoolingDown && isTmdbCoolingDown())) {
     return {
       lockedByCapsule: false,
       tmdbId: cleanTmdbId,
@@ -1077,27 +1611,23 @@ export async function getStreamingTrailerForMovie(params: {
 
   let resolvedTmdbId = cleanTmdbId;
   if (!resolvedTmdbId && cleanTitle) {
-    try {
-      const searchRes = await tmdb.get('/search/movie', {
-        params: {
-          query: cleanTitle,
-          language: 'pt-BR',
-          ...(cleanYear ? { year: cleanYear } : {}),
-        },
+    const searchData = await tmdbGetSafe<any>(tmdb, '/search/movie', {
+      params: {
+        query: cleanTitle,
+        language: 'pt-BR',
+        ...(cleanYear ? { year: cleanYear } : {}),
+      },
+    });
+    const firstHit = (searchData?.results || [])[0];
+    if (firstHit?.id) {
+      resolvedTmdbId = Number(firstHit.id);
+    } else if (cleanYear) {
+      const retryData = await tmdbGetSafe<any>(tmdb, '/search/movie', {
+        params: { query: cleanTitle, language: 'pt-BR' },
       });
-      const firstHit = (searchRes.data?.results || [])[0];
-      if (firstHit?.id) {
-        resolvedTmdbId = Number(firstHit.id);
-      } else if (cleanYear) {
-        const retryRes = await tmdb.get('/search/movie', {
-          params: { query: cleanTitle, language: 'pt-BR' },
-        });
-        if (retryRes.data?.results?.[0]?.id) {
-          resolvedTmdbId = Number(retryRes.data.results[0].id);
-        }
+      if (retryData?.results?.[0]?.id) {
+        resolvedTmdbId = Number(retryData.results[0].id);
       }
-    } catch {
-      resolvedTmdbId = null;
     }
   }
 
@@ -1133,24 +1663,25 @@ export async function getStreamingTrailerForMovie(params: {
   let overview: string | null = null;
   let backdropUrl: string | null = null;
   let chosenVideo: any = null;
+  let metaEntry: TmdbMovieMetaEntry | null = null;
 
   try {
-    const [ptRes, allVideosRes] = await Promise.allSettled([
-      tmdb.get(`/movie/${resolvedTmdbId}`, {
+    const [ptData, allVidData] = await Promise.all([
+      tmdbGetSafe<any>(tmdb, `/movie/${resolvedTmdbId}`, {
         params: {
           language: 'pt-BR',
-          append_to_response: 'videos',
+          append_to_response: 'videos,keywords',
         },
       }),
-      tmdb.get(`/movie/${resolvedTmdbId}/videos`),
+      tmdbGetSafe<any>(tmdb, `/movie/${resolvedTmdbId}/videos`),
     ]);
-
-    const ptData = ptRes.status === 'fulfilled' ? ptRes.value.data : null;
-    const allVidData = allVideosRes.status === 'fulfilled' ? allVideosRes.value.data : null;
 
     if (ptData) {
       overview = ptData.overview ? String(ptData.overview).trim() : null;
       backdropUrl = ptData.backdrop_path ? toTmdbImageUrl(ptData.backdrop_path, 'w1280') : null;
+      if (resolvedTmdbId) {
+        metaEntry = await upsertTmdbMetaFromApiData(resolvedTmdbId, ptData).catch(() => null);
+      }
     }
 
     const ptVideos = Array.isArray(ptData?.videos?.results)
@@ -1219,6 +1750,9 @@ export async function getStreamingTrailerForMovie(params: {
     videoLang: chosenVideo?.__lang || null,
     overview,
     backdropUrl,
+    countries: metaEntry?.countries || [],
+    runtime: metaEntry?.runtime ?? null,
+    isShort: Boolean(metaEntry?.isShort),
   };
 }
 
@@ -1230,6 +1764,7 @@ function mapTmdbRawToItem(
     actionHint: string;
     extraConnections?: StreamingConnectionBadge[];
     countries?: string[];
+    tags?: string[];
   }
 ): StreamingMovieItem {
   const genreIds: number[] = Array.isArray(raw.genre_ids) ? raw.genre_ids : [];
@@ -1249,7 +1784,7 @@ function mapTmdbRawToItem(
     backdropUrl: toTmdbImageUrl(raw.backdrop_path, 'w1280'),
     synopsis: raw.overview ? String(raw.overview).trim() : null,
     genres,
-    tags: [],
+    tags: opts.tags ? [...opts.tags] : [],
     countries: opts.countries ? [...opts.countries] : [],
     directors: [],
     studios: [],
@@ -1311,51 +1846,89 @@ async function quickSearchTmdbBasic(title: string, year?: number | null) {
   const tmdb = getTmdbClient();
   if (!tmdb) return null;
 
-  try {
-    const res = await tmdb.get('/search/movie', {
-      params: {
-        query: cleanTitle,
-        language: 'pt-BR',
-        ...(year ? { year } : {}),
-      },
-    });
-    const hit = (res.data?.results || []).find((r: any) => r?.poster_path) || res.data?.results?.[0];
-    if (!hit) {
-      tmdbSearchQuickCache.set(cacheKey, null);
-      return null;
-    }
-    const val = {
-      tmdbId: Number(hit.id),
-      posterUrl: toTmdbImageUrl(hit.poster_path, 'w500'),
-      backdropUrl: toTmdbImageUrl(hit.backdrop_path, 'w1280'),
-      overview: hit.overview ? String(hit.overview).trim() : null,
-      voteAverage:
-        typeof hit.vote_average === 'number' && hit.vote_average > 0
-          ? Number(hit.vote_average.toFixed(1))
-          : null,
-    };
-    tmdbSearchQuickCache.set(cacheKey, val);
-    return val;
-  } catch {
+  const data = await tmdbGetSafe<any>(tmdb, '/search/movie', {
+    params: {
+      query: cleanTitle,
+      language: 'pt-BR',
+      ...(year ? { year } : {}),
+    },
+  });
+  if (!data) return null;
+  const hit = (data?.results || []).find((r: any) => r?.poster_path) || data?.results?.[0];
+  if (!hit) {
+    tmdbSearchQuickCache.set(cacheKey, null);
     return null;
   }
+  const val = {
+    tmdbId: Number(hit.id),
+    posterUrl: toTmdbImageUrl(hit.poster_path, 'w500'),
+    backdropUrl: toTmdbImageUrl(hit.backdrop_path, 'w1280'),
+    overview: hit.overview ? String(hit.overview).trim() : null,
+    voteAverage:
+      typeof hit.vote_average === 'number' && hit.vote_average > 0
+        ? Number(hit.vote_average.toFixed(1))
+        : null,
+  };
+  tmdbSearchQuickCache.set(cacheKey, val);
+  return val;
+}
+
+function normalizeWalkMemberSlug(name: string): string {
+  return String(name || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/\s+/g, '_');
+}
+
+export interface IndexedAlbumEntry {
+  entryId: string;
+  targetStarId: string;
+  name: string;
+  kind: WalkStarKind;
+  alameda: string;
+  icon: string;
+  albumNumber: number | null;
+  isGroupMember: boolean;
+  parentGroupName: string | null;
+  isPosthumous: boolean;
+  isNewEraVisionary: boolean;
+  tagline: string;
+  photoFallback: string | null;
+  cacheRow: any;
+  fandomRow: any;
+  credits: any[];
+  curatedReqs: any[];
 }
 
 export interface WalkAlbumLookupIndexes {
   walkSummaryById: Map<string, any>;
-  albumStarsByTmdb: Map<number, WalkStarDefinition[]>;
-  albumStarsByNorm: Map<string, WalkStarDefinition[]>;
-  albumStarsByTitleOnly: Map<string, WalkStarDefinition[]>;
+  albumStarsByTmdb: Map<number, IndexedAlbumEntry[]>;
+  albumStarsByNorm: Map<string, IndexedAlbumEntry[]>;
+  albumStarsByTitleOnly: Map<string, IndexedAlbumEntry[]>;
   individualStars: WalkStarDefinition[];
+  indexedEntries: IndexedAlbumEntry[];
   personCacheByKey: Map<string, any>;
   fandomByStarId: Map<string, any>;
 }
 
-export function buildWalkAlbumIndexes(params: {
-  walkSummaryRes: any;
-  walkCacheRows: any[];
-  fandomCacheRows: any[];
-}): WalkAlbumLookupIndexes {
+export function buildWalkAlbumIndexes(
+  params: {
+    walkSummaryRes: any;
+    walkCacheRows: any[];
+    fandomCacheRows: any[];
+  },
+  options: {
+    includeDubladores?: boolean;
+    includeGroupMembers?: boolean;
+  } = {}
+): WalkAlbumLookupIndexes {
+  const includeDubladores = options.includeDubladores !== false;
+  const includeGroupMembers = Boolean(options.includeGroupMembers);
+
   const walkSummaryById = new Map<string, any>();
   if (Array.isArray(params.walkSummaryRes?.stars)) {
     for (const ws of params.walkSummaryRes.stars) {
@@ -1372,60 +1945,176 @@ export function buildWalkAlbumIndexes(params: {
     fandomByStarId.set(String(row.star_id), row);
   }
 
-  // Regra explícita: excluir figurinhas de casais, elencos e grupos!
   const individualStars = WALK_OF_FAME_STARS.filter(
-    (s) => s.kind !== 'group' && s.alameda !== 'casais' && s.alameda !== 'grupos'
+    (s) =>
+      (includeDubladores || s.kind !== 'dublador') &&
+      s.kind !== 'group' &&
+      s.alameda !== 'casais' &&
+      s.alameda !== 'grupos'
   );
 
-  const albumStarsByTmdb = new Map<number, WalkStarDefinition[]>();
-  const albumStarsByNorm = new Map<string, WalkStarDefinition[]>();
-  const albumStarsByTitleOnly = new Map<string, WalkStarDefinition[]>();
-  const pushStarMap = <K,>(map: Map<K, WalkStarDefinition[]>, key: K, star: WalkStarDefinition) => {
+  const albumStarsByTmdb = new Map<number, IndexedAlbumEntry[]>();
+  const albumStarsByNorm = new Map<string, IndexedAlbumEntry[]>();
+  const albumStarsByTitleOnly = new Map<string, IndexedAlbumEntry[]>();
+  const pushStarMap = <K,>(map: Map<K, IndexedAlbumEntry[]>, key: K, entry: IndexedAlbumEntry) => {
     const arr = map.get(key);
     if (!arr) {
-      map.set(key, [star]);
+      map.set(key, [entry]);
       return;
     }
-    if (!arr.some((s) => s.id === star.id)) arr.push(star);
+    if (!arr.some((s) => s.entryId === entry.entryId)) arr.push(entry);
   };
 
-  for (const star of individualStars) {
-    const curatedReqs = WALK_OF_FAME_CURATED_MOVIES[star.id] || [];
-    for (const req of curatedReqs) {
+  const indexedEntries: IndexedAlbumEntry[] = [];
+  const seenPersonNorms = new Set<string>();
+
+  const indexSingleEntry = (entry: IndexedAlbumEntry) => {
+    indexedEntries.push(entry);
+    for (const req of entry.curatedReqs) {
       const cleanName = String(req.name || '').replace(/\s*\(\d{4}\)\s*$/, '').trim();
       const rawTerms = [cleanName, ...(Array.isArray(req.patterns) ? req.patterns : [])].filter(Boolean);
       for (const term of rawTerms) {
         const cleanTerm = String(term).replace(/\s*\(\d{4}\)\s*$/, '').trim();
         for (const k of buildTitleYearKeys(cleanTerm, null, req.year ?? null)) {
-          pushStarMap(albumStarsByNorm, k, star);
+          pushStarMap(albumStarsByNorm, k, entry);
         }
         if (req.year == null) {
           const normOnly = normalizeCompareText(cleanTerm);
-          if (normOnly.length >= 4) pushStarMap(albumStarsByTitleOnly, normOnly, star);
+          if (normOnly.length >= 4) pushStarMap(albumStarsByTitleOnly, normOnly, entry);
         }
       }
     }
 
-    const cacheRow = personCacheByKey.get(star.id) || null;
-    const credits: any[] = Array.isArray(cacheRow?.credits_json) ? cacheRow.credits_json : [];
-    for (const c of credits) {
-      if (c?.id) pushStarMap(albumStarsByTmdb, Number(c.id), star);
+    for (const c of entry.credits) {
+      if (c?.id) pushStarMap(albumStarsByTmdb, Number(c.id), entry);
       for (const k of buildTitleYearKeys(c?.title, c?.original_title, c?.release_year ?? null)) {
-        pushStarMap(albumStarsByNorm, k, star);
+        pushStarMap(albumStarsByNorm, k, entry);
       }
     }
 
-    const fandomRow = fandomByStarId.get(star.id) || null;
-    const works: any[] = Array.isArray(fandomRow?.works_json) ? fandomRow.works_json : [];
+    const works: any[] = Array.isArray(entry.fandomRow?.works_json) ? entry.fandomRow.works_json : [];
     for (const w of works) {
       const cleanTitle = String(w?.name || '').replace(/\s*\(\d{4}\)\s*$/, '').trim();
       if (!cleanTitle) continue;
       for (const k of buildTitleYearKeys(cleanTitle, null, w?.year ?? null)) {
-        pushStarMap(albumStarsByNorm, k, star);
+        pushStarMap(albumStarsByNorm, k, entry);
       }
       if (w?.year == null) {
         const normOnly = normalizeCompareText(cleanTitle);
-        if (normOnly.length >= 4) pushStarMap(albumStarsByTitleOnly, normOnly, star);
+        if (normOnly.length >= 4) pushStarMap(albumStarsByTitleOnly, normOnly, entry);
+      }
+    }
+  };
+
+  for (const star of individualStars) {
+    const cacheRow = personCacheByKey.get(star.id) || null;
+    const fandomRow = includeDubladores ? fandomByStarId.get(star.id) || null : null;
+    const credits: any[] = Array.isArray(cacheRow?.credits_json) ? cacheRow.credits_json : [];
+    const curatedReqs = WALK_OF_FAME_CURATED_MOVIES[star.id] || [];
+
+    const personNorm = normalizeCompareText(star.name);
+    if (personNorm) seenPersonNorms.add(personNorm);
+
+    indexSingleEntry({
+      entryId: star.id,
+      targetStarId: star.id,
+      name: star.name,
+      kind: star.kind,
+      alameda: star.alameda,
+      icon: star.icon || '⭐',
+      albumNumber: star.albumNumber ?? null,
+      isGroupMember: false,
+      parentGroupName: null,
+      isPosthumous: Boolean(star.isPosthumous),
+      isNewEraVisionary: Boolean(star.isNewEraVisionary),
+      tagline: star.tagline,
+      photoFallback: star.photoFallback || null,
+      cacheRow,
+      fandomRow,
+      credits,
+      curatedReqs,
+    });
+  }
+
+  if (includeGroupMembers) {
+    for (const star of WALK_OF_FAME_STARS) {
+      if (!includeDubladores && star.kind === 'dublador') continue;
+      if (!Array.isArray(star.groupMembers) || star.groupMembers.length === 0) continue;
+
+      const parentCuratedReqs = WALK_OF_FAME_CURATED_MOVIES[star.id] || [];
+      const memberKind: WalkStarKind =
+        star.kind === 'director'
+          ? 'director'
+          : star.kind === 'composer'
+            ? 'composer'
+            : 'actor';
+
+      for (const gm of star.groupMembers) {
+        const gmNorm = normalizeCompareText(gm.name);
+        if (!gmNorm || seenPersonNorms.has(gmNorm)) continue;
+        seenPersonNorms.add(gmNorm);
+
+        const memberKey = `${star.id}::${normalizeWalkMemberSlug(gm.name)}`;
+        const cacheRow = personCacheByKey.get(memberKey) || null;
+        const credits: any[] = Array.isArray(cacheRow?.credits_json) ? cacheRow.credits_json : [];
+
+        const creditTmdbSet = new Set<number>(
+          credits.map((c: any) => Number(c?.id || 0)).filter(Boolean)
+        );
+        const creditTitleKeys = new Set<string>();
+        for (const c of credits) {
+          for (const k of buildTitleYearKeys(c?.title, c?.original_title, c?.release_year ?? null)) {
+            creditTitleKeys.add(k);
+          }
+          const tNorm = normalizeCompareText(c?.title);
+          if (tNorm) creditTitleKeys.add(`${tNorm}::any`);
+          const oNorm = normalizeCompareText(c?.original_title);
+          if (oNorm) creditTitleKeys.add(`${oNorm}::any`);
+        }
+
+        const memberCuratedReqs = parentCuratedReqs.filter((req: any) => {
+          if (Array.isArray(req.memberNames) && req.memberNames.length > 0) {
+            return req.memberNames.some((mn: string) => normalizeCompareText(mn) === gmNorm);
+          }
+          if (credits.length === 0) return true;
+          const cleanName = String(req.name || '').replace(/\s*\(\d{4}\)\s*$/, '').trim();
+          const terms = [cleanName, ...(Array.isArray(req.patterns) ? req.patterns : [])].filter(Boolean);
+          for (const term of terms) {
+            const cleanTerm = String(term).replace(/\s*\(\d{4}\)\s*$/, '').trim();
+            for (const k of buildTitleYearKeys(cleanTerm, null, req.year ?? null)) {
+              if (creditTitleKeys.has(k)) return true;
+            }
+            const tNorm = normalizeCompareText(cleanTerm);
+            if (tNorm && creditTitleKeys.has(`${tNorm}::any`)) return true;
+          }
+          return false;
+        });
+
+        // Caso um membro ainda não tenha nenhum crédito nem curadoria específica, evita indexar vazio
+        if (credits.length === 0 && memberCuratedReqs.length === 0 && !cacheRow?.profile_json?.birthday) {
+          continue;
+        }
+        void creditTmdbSet;
+
+        indexSingleEntry({
+          entryId: memberKey,
+          targetStarId: star.id,
+          name: gm.name,
+          kind: memberKind,
+          alameda: star.alameda,
+          icon: star.icon || '⭐',
+          albumNumber: star.albumNumber ?? null,
+          isGroupMember: true,
+          parentGroupName: star.name,
+          isPosthumous: Boolean(gm.isPosthumous),
+          isNewEraVisionary: Boolean(star.isNewEraVisionary),
+          tagline: `${star.name}${gm.roleLabel ? ` • ${gm.roleLabel}` : ''}`,
+          photoFallback: star.photoFallback || null,
+          cacheRow,
+          fandomRow: null,
+          credits,
+          curatedReqs: memberCuratedReqs,
+        });
       }
     }
   }
@@ -1436,6 +2125,7 @@ export function buildWalkAlbumIndexes(params: {
     albumStarsByNorm,
     albumStarsByTitleOnly,
     individualStars,
+    indexedEntries,
     personCacheByKey,
     fandomByStarId,
   };
@@ -1449,26 +2139,26 @@ export function matchWalkAlbumStarsForFilm(
     releaseYear?: number | null;
   },
   indexes: WalkAlbumLookupIndexes
-): { allAlbumCandidates: WalkStarDefinition[]; albumMatches: StreamingAlbumMatch[] } {
+): { allAlbumCandidates: IndexedAlbumEntry[]; albumMatches: StreamingAlbumMatch[] } {
   const keys = buildTitleYearKeys(params.title, params.originalTitle, params.releaseYear);
   const normTitle = normalizeCompareText(params.title);
   const normOrig = normalizeCompareText(params.originalTitle);
 
-  const albumMap = new Map<string, WalkStarDefinition>();
+  const albumMap = new Map<string, IndexedAlbumEntry>();
   if (params.tmdbId) {
     for (const st of indexes.albumStarsByTmdb.get(Number(params.tmdbId)) || []) {
-      albumMap.set(st.id, st);
+      albumMap.set(st.entryId, st);
     }
   }
   for (const k of keys) {
     for (const st of indexes.albumStarsByNorm.get(k) || []) {
-      albumMap.set(st.id, st);
+      albumMap.set(st.entryId, st);
     }
   }
   for (const nt of [normTitle, normOrig]) {
     if (nt) {
       for (const st of indexes.albumStarsByTitleOnly.get(nt) || []) {
-        albumMap.set(st.id, st);
+        albumMap.set(st.entryId, st);
       }
     }
   }
@@ -1479,13 +2169,14 @@ export function matchWalkAlbumStarsForFilm(
   }
 
   allAlbumCandidates.sort((a, b) => {
-    const wa = indexes.walkSummaryById.get(a.id);
-    const wb = indexes.walkSummaryById.get(b.id);
+    const wa = indexes.walkSummaryById.get(a.targetStarId);
+    const wb = indexes.walkSummaryById.get(b.targetStarId);
     const aOpen = wa && wa.watchedCount > 0 && wa.watchedCount < wa.ceiling ? 1 : 0;
     const bOpen = wb && wb.watchedCount > 0 && wb.watchedCount < wb.ceiling ? 1 : 0;
     if (aOpen !== bOpen) return bOpen - aOpen;
     const pctDiff = Number(wb?.percentage || 0) - Number(wa?.percentage || 0);
     if (pctDiff !== 0) return pctDiff;
+    if (a.isGroupMember !== b.isGroupMember) return a.isGroupMember ? 1 : -1;
     return Number(a.albumNumber || 999) - Number(b.albumNumber || 999);
   });
 
@@ -1498,24 +2189,37 @@ export function matchWalkAlbumStarsForFilm(
           ? 'composers'
           : 'actors';
 
-  const albumMatches: StreamingAlbumMatch[] = allAlbumCandidates.map((st) => {
-    const ws = indexes.walkSummaryById.get(st.id);
+  const albumMatches: StreamingAlbumMatch[] = allAlbumCandidates.map((entry) => {
+    const ws = indexes.walkSummaryById.get(entry.targetStarId);
+    const baseRole = KIND_ROLE_LABEL[entry.kind] || 'Estrela';
+    const groupPrefix = entry.alameda === 'casais' ? 'Casal' : 'Grupo';
+    const roleLabel = entry.isGroupMember && entry.parentGroupName
+      ? `${baseRole} • ${groupPrefix}: ${entry.parentGroupName}`
+      : baseRole;
+    const memberProfilePhoto = entry.cacheRow?.profile_json?.profilePath
+      ? toTmdbImageUrl(entry.cacheRow.profile_json.profilePath, 'w500')
+      : null;
+
     return {
-      starId: st.id,
-      name: st.name,
-      kind: st.kind,
-      roleLabel: KIND_ROLE_LABEL[st.kind] || 'Estrela',
-      icon: st.icon || '⭐',
-      albumNumber: ws?.albumNumber ?? st.albumNumber ?? null,
-      scopeTarget: resolveAlbumScope(st.kind),
+      starId: entry.entryId,
+      targetStarId: entry.targetStarId,
+      name: entry.name,
+      kind: entry.kind,
+      roleLabel,
+      icon: entry.icon || '⭐',
+      albumNumber: ws?.albumNumber ?? entry.albumNumber ?? null,
+      scopeTarget: resolveAlbumScope(entry.kind),
       rpgRank: String(ws?.rpgRank || 'E'),
       watchedCount: Number(ws?.watchedCount || 0),
       ceiling: Number(ws?.ceiling || 0),
       percentage: Number(ws?.percentage || 0),
-      photoUrl: ws?.activePhotoUrl || ws?.photoUrl || null,
+      photoUrl: entry.isGroupMember
+        ? memberProfilePhoto || entry.cacheRow?.wiki_thumbnail || ws?.activePhotoUrl || ws?.photoUrl || null
+        : ws?.activePhotoUrl || ws?.photoUrl || memberProfilePhoto || null,
       isStickerUnlocked: Boolean(ws?.isStickerUnlocked),
       isStuck: Boolean(ws?.isStuck),
       statusTierKey: ws?.statusTierKey || null,
+      groupName: entry.parentGroupName,
     };
   });
 
@@ -1527,18 +2231,35 @@ export async function buildPrincipalStreamingFeed(options: {
   includeLab?: boolean;
 } = {}) {
   const includeLab = Boolean(options.includeLab);
+  const todayInfo = getSaoPauloDateParts();
+
   if (options.refreshTaste) {
     manualShuffleNonce += 1;
     discoveryCache = null;
+    heroDailyLockCache = null;
+    feedResponseCache.clear();
+    tmdbConsecutiveFailures = 0;
+    tmdbCooldownUntil = 0;
+  } else {
+    await loadPersistedDailyState(todayInfo.ymd).catch(() => {});
   }
 
-  const todayInfo = getSaoPauloDateParts();
-  const dailySeedKey = `${todayInfo.ymd}:${manualShuffleNonce}:${catalogMutationNonce}`;
+  const dailySeedKey = `${todayInfo.ymd}:${manualShuffleNonce}`;
+  const respCacheKey = `${includeLab ? 'lab' : 'prod'}:${dailySeedKey}`;
+  const cachedResp = feedResponseCache.get(respCacheKey);
+  if (
+    !options.refreshTaste &&
+    cachedResp &&
+    Date.now() - cachedResp.at < FEED_RESPONSE_CACHE_MS
+  ) {
+    return cachedResp.payload;
+  }
 
   await Promise.all([
     ensureSecretDrawTables(),
     ensureChimeraTables(),
     ensureFutureCapsulesTable(),
+    ensureStreamingPinsTable(),
   ]);
 
   const [
@@ -1546,13 +2267,16 @@ export async function buildPrincipalStreamingFeed(options: {
     catalogRes,
     secretStatusRes,
     poolRowsRes,
+    brazilPoolRes,
+    poolResolvedSampleRes,
     chimeraStatusRes,
     observatoryStatusRes,
     universeCodexRes,
     worldChallengeRes,
     walkCacheRes,
-    fandomCacheRes,
     walkSummaryRes,
+    streamingPinsRes,
+    physicalShelfRes,
   ] = await Promise.all([
     loadLockedCapsulesIndex(includeLab),
     query(`
@@ -1588,9 +2312,36 @@ export async function buildPrincipalStreamingFeed(options: {
       SELECT id, raw_title, cleaned_title, clean_norm, release_year, notes_extracted, tmdb_id, resolved_json, status
       FROM secret_draw_pool
       WHERE status = 'available' AND matched_movie_id IS NULL
-      ORDER BY (resolved_json IS NOT NULL) DESC, id ASC
+      ORDER BY id ASC
       LIMIT 120
     `),
+    query(`
+      SELECT id, raw_title, cleaned_title, clean_norm, release_year, tmdb_id, resolved_json
+      FROM secret_draw_pool
+      WHERE status = 'available'
+        AND matched_movie_id IS NULL
+        AND resolved_json IS NOT NULL
+        AND resolved_json->'countries' @> '["Brasil"]'::jsonb
+      ORDER BY id ASC
+      LIMIT 40
+    `).catch(() => ({ rows: [] as any[] })),
+    query(`
+      SELECT id, raw_title, cleaned_title, clean_norm, release_year, tmdb_id,
+             resolved_json->>'title' AS res_title,
+             resolved_json->>'original_title' AS res_original_title,
+             resolved_json->>'poster_url' AS res_poster_url,
+             resolved_json->>'synopsis' AS res_synopsis,
+             resolved_json->>'imdb_rating' AS res_imdb_rating,
+             resolved_json->'countries' AS res_countries,
+             resolved_json->'genres' AS res_genres,
+             resolved_json->'raw_api_data'->'tmdb'->>'backdrop_path' AS res_backdrop_path
+      FROM secret_draw_pool
+      WHERE status = 'available'
+        AND matched_movie_id IS NULL
+        AND resolved_json IS NOT NULL
+      ORDER BY id DESC
+      LIMIT 400
+    `).catch(() => ({ rows: [] as any[] })),
     getChimeraStatus(false, { skipOracleHydrate: true }).catch(() => null),
     getObservatoryStatus().catch(() => null),
     evaluateAndBuildUniverseCodex({ persist: false }).catch(() => null),
@@ -1599,21 +2350,30 @@ export async function buildPrincipalStreamingFeed(options: {
       SELECT cache_key, tmdb_person_id, profile_json, credits_json, wiki_thumbnail
       FROM walk_of_fame_person_cache
     `).catch(() => ({ rows: [] as any[] })),
+    buildWalkOfFameSummaryPayload({ forceRefresh: false, skipExternalFetch: true }).catch(() => null),
     query(`
-      SELECT star_id, birth_date_text, death_date_text, fandom_image_url, works_json
-      FROM fandom_dubladores_cache
+      SELECT id, pin_key, tmdb_id, title, original_title, release_year, poster_url, backdrop_url, synopsis, item_snapshot, pinned_at
+      FROM principal_streaming_pins
+      ORDER BY pinned_at DESC, id DESC
     `).catch(() => ({ rows: [] as any[] })),
-    buildWalkOfFameSummaryPayload({ forceRefresh: false }).catch(() => null),
+    query(`
+      SELECT id, category, display_title, edition_label, is_box_set, films_json
+      FROM physical_shelf_items
+      ORDER BY COALESCE(sort_order, 100000) ASC, created_at ASC, display_title ASC
+    `).catch(() => ({ rows: [] as any[] })),
   ]);
 
-  // Índices de cache do Álbum da Fama (para conexões em todos os filmes elegíveis + aniversariantes)
-  const walkAlbumIndexes = buildWalkAlbumIndexes({
-    walkSummaryRes,
-    walkCacheRows: walkCacheRes.rows || [],
-    fandomCacheRows: fandomCacheRes.rows || [],
-  });
+  // Índices de cache do Álbum da Fama no Saguão: sem dubladores e com desempacotamento de casais/grupos (igual à Estante Física)
+  const walkAlbumIndexes = buildWalkAlbumIndexes(
+    {
+      walkSummaryRes,
+      walkCacheRows: walkCacheRes.rows || [],
+      fandomCacheRows: [],
+    },
+    { includeDubladores: false, includeGroupMembers: true }
+  );
   const walkSummaryById = walkAlbumIndexes.walkSummaryById;
-  const { individualStars, personCacheByKey, fandomByStarId } = walkAlbumIndexes;
+  const { indexedEntries } = walkAlbumIndexes;
 
   const timeMachineData = await buildTimeMachinePayload(worldChallengeRes || undefined).catch(() => null);
 
@@ -1653,6 +2413,105 @@ export async function buildPrincipalStreamingFeed(options: {
     }
     return false;
   };
+
+  // Índice de filmes fixados pelo usuário no Saguão (limpando automaticamente se já foram assistidos)
+  const pinnedKeySet = new Set<string>();
+  const pinnedTmdbIds = new Set<number>();
+  const pinnedAtByKey = new Map<string, string>();
+  const activePinnedRows: any[] = [];
+  const watchedPinIds: number[] = [];
+  for (const prow of streamingPinsRes.rows || []) {
+    if (isAlreadyWatched(prow.tmdb_id, prow.title, prow.original_title, prow.release_year)) {
+      watchedPinIds.push(Number(prow.id));
+      continue;
+    }
+    activePinnedRows.push(prow);
+    const pKey = String(prow.pin_key || buildStreamingPinKey({
+      tmdbId: prow.tmdb_id,
+      title: prow.title,
+      originalTitle: prow.original_title,
+      releaseYear: prow.release_year,
+    }));
+    pinnedKeySet.add(pKey);
+    if (prow.tmdb_id) pinnedTmdbIds.add(Number(prow.tmdb_id));
+    if (prow.pinned_at) pinnedAtByKey.set(pKey, new Date(prow.pinned_at).toISOString());
+  }
+  if (watchedPinIds.length > 0) {
+    void query(`DELETE FROM principal_streaming_pins WHERE id = ANY($1::int[])`, [watchedPinIds]).catch(() => {});
+  }
+
+  // Inclui alvos travados (pinnedTarget) das Quimeras ativas automaticamente como Fixados no Saguão
+  const pinnedChimeraKeySet = new Set<string>();
+  const pinnedChimeraTmdbIds = new Set<number>();
+  for (const ch of chimeraStatusRes?.activeChimeras || []) {
+    const pt = ch?.recipe?.pinnedTarget;
+    if (!pt || isAlreadyWatched(pt.tmdbId || null, pt.title, pt.originalTitle || null, pt.releaseYear || null)) {
+      continue;
+    }
+    const cKey = buildStreamingPinKey({
+      tmdbId: pt.tmdbId ? Number(pt.tmdbId) : null,
+      title: pt.title || null,
+      originalTitle: pt.originalTitle || null,
+      releaseYear: pt.releaseYear ?? null,
+    });
+    if (cKey) {
+      pinnedKeySet.add(cKey);
+      pinnedChimeraKeySet.add(cKey);
+    }
+    if (pt.tmdbId) {
+      pinnedTmdbIds.add(Number(pt.tmdbId));
+      pinnedChimeraTmdbIds.add(Number(pt.tmdbId));
+    }
+  }
+
+  const resolvePinMeta = (item: { tmdbId?: number | null; title?: string | null; originalTitle?: string | null; releaseYear?: number | null }) => {
+    const pKey = buildStreamingPinKey(item);
+    const pinnedByChimera =
+      pinnedChimeraKeySet.has(pKey) ||
+      Boolean(item.tmdbId && pinnedChimeraTmdbIds.has(Number(item.tmdbId)));
+    const isPinned =
+      pinnedByChimera ||
+      pinnedKeySet.has(pKey) ||
+      Boolean(item.tmdbId && pinnedTmdbIds.has(Number(item.tmdbId)));
+    return {
+      pinKey: pKey,
+      isPinned,
+      pinnedByChimera,
+      pinnedAt: pinnedAtByKey.get(pKey) || null,
+    };
+  };
+
+  // Índice da Estante Física (mídias não assistidas para badge 💿 e Mix/Destaque)
+  const SHELF_MEDIA_LABEL: Record<string, string> = {
+    bluray_original: 'Blu-ray',
+    bluray_alternativo: 'Blu-ray Alt',
+    dvd_original: 'DVD',
+  };
+  interface ShelfLookupEntry {
+    mediaLabel: string;
+    editionLabel: string | null;
+    displayTitle: string;
+  }
+  const shelfByTmdbId = new Map<number, ShelfLookupEntry>();
+  const shelfByNormKey = new Map<string, ShelfLookupEntry>();
+  for (const row of physicalShelfRes.rows || []) {
+    const mediaLabel = SHELF_MEDIA_LABEL[String(row.category || '')] || 'Disco';
+    const entry: ShelfLookupEntry = {
+      mediaLabel,
+      editionLabel: row.edition_label ? String(row.edition_label) : null,
+      displayTitle: String(row.display_title || 'Estante Física'),
+    };
+    const films = Array.isArray(row.films_json) ? row.films_json : [];
+    for (const f of films) {
+      const fTmdbId = f?.tmdbId ? Number(f.tmdbId) : null;
+      if (fTmdbId && !shelfByTmdbId.has(fTmdbId)) {
+        shelfByTmdbId.set(fTmdbId, entry);
+      }
+      for (const k of buildTitleYearKeys(f?.title, f?.originalTitle, f?.releaseYear)) {
+        if (!shelfByNormKey.has(k)) shelfByNormKey.set(k, entry);
+      }
+    }
+  }
 
   // =========================================================================
   // ANÁLISE DE DNA / GOSTO DO USUÁRIO
@@ -1730,7 +2589,8 @@ export async function buildPrincipalStreamingFeed(options: {
   // ÍNDICES CRUZADOS DE MISSÕES DO SITE (SINERGIA TOTAL)
   // =========================================================================
   const secretPoolRows = seededShuffle(poolRowsRes.rows || [], `${dailySeedKey}:pool`).slice(0, 45);
-  await resolveSmallBatchPoolCandidates(secretPoolRows, 5);
+  // Resolve apenas em background para nunca travar a resposta do Saguão
+  void resolveSmallBatchPoolCandidates(secretPoolRows, 2).catch(() => {});
 
   const secretPoolByTmdb = new Map<number, any>();
   const secretPoolByNorm = new Map<string, any>();
@@ -1835,6 +2695,7 @@ export async function buildPrincipalStreamingFeed(options: {
 
   // Enriquecedor universal de conexões com o site + trava estrita de cápsula
   const enrichStreamingItem = (rawItem: StreamingMovieItem): StreamingMovieItem => {
+    const pinMeta = resolvePinMeta(rawItem);
     const lockedCapsule = findMatchingLockedCapsule(
       {
         tmdbId: rawItem.tmdbId,
@@ -1845,11 +2706,15 @@ export async function buildPrincipalStreamingFeed(options: {
       lockedIndex
     );
     if (lockedCapsule) {
-      return applyCapsuleLock(rawItem, lockedCapsule);
+      return {
+        ...applyCapsuleLock(rawItem, lockedCapsule),
+        ...pinMeta,
+      };
     }
 
     const item: StreamingMovieItem = {
       ...rawItem,
+      ...pinMeta,
       connections: [...(rawItem.connections || [])],
     };
 
@@ -1898,19 +2763,23 @@ export async function buildPrincipalStreamingFeed(options: {
         });
 
         if (badgeCandidates.length > 0) {
-          const bestStar = badgeCandidates[0];
-          const ws = walkSummaryById.get(bestStar.id);
-          const albumScope = resolveAlbumScope(bestStar.kind);
+          const bestEntry = badgeCandidates[0];
+          const ws = walkSummaryById.get(bestEntry.targetStarId);
+          const albumScope = resolveAlbumScope(bestEntry.kind);
           const othersCount = allAlbumCandidates.length - 1;
           const extraPeopleText =
             othersCount > 0 ? ` (+${othersCount} ${othersCount === 1 ? 'álbum' : 'álbuns'})` : '';
+          const groupTag =
+            bestEntry.isGroupMember && bestEntry.parentGroupName
+              ? `${bestEntry.alameda === 'casais' ? 'Casal' : 'Grupo'}: ${bestEntry.parentGroupName} • `
+              : '';
           const detailText = ws
-            ? `Rank ${ws.rpgRank} • ${ws.watchedCount}/${ws.ceiling} no Álbum${extraPeopleText}`
-            : `${KIND_ROLE_LABEL[bestStar.kind] || 'Estrela'} no Álbum da Fama${extraPeopleText}`;
+            ? `${groupTag}Rank ${ws.rpgRank} • ${ws.watchedCount}/${ws.ceiling} no Álbum${extraPeopleText}`
+            : `${groupTag}${KIND_ROLE_LABEL[bestEntry.kind] || 'Estrela'} no Álbum da Fama${extraPeopleText}`;
 
           addConnection({
             kind: 'walk_of_fame',
-            label: `⭐ Álbum: ${bestStar.name}`,
+            label: `⭐ Álbum: ${bestEntry.name}`,
             detail: detailText,
             tabTarget: 'walk_of_fame',
             scopeTarget: albumScope,
@@ -2022,11 +2891,26 @@ export async function buildPrincipalStreamingFeed(options: {
           accent: 'cyan',
         });
       }
+
+      const shelfHit =
+        (item.tmdbId && shelfByTmdbId.get(Number(item.tmdbId))) ||
+        keys.map((k) => shelfByNormKey.get(k)).find(Boolean) ||
+        null;
+      if (shelfHit) {
+        addConnection({
+          kind: 'physical_shelf',
+          label: `💿 Disco • ${shelfHit.mediaLabel}`,
+          detail: `${shelfHit.displayTitle}${shelfHit.editionLabel ? ` (${shelfHit.editionLabel})` : ''} • Na sua Estante Física`,
+          tabTarget: 'home',
+          scopeTarget: 'physical_shelf',
+          accent: 'sky',
+        });
+      }
     }
 
     item.synergyScore = item.connections.reduce((acc, c) => {
       if (c.kind === 'chimera' || c.kind === 'observatory' || c.kind === 'secret_draw') return acc + 4;
-      if (c.kind === 'walk_of_fame' || c.kind === 'universe' || c.kind === 'world_195' || c.kind === 'time_machine') return acc + 3;
+      if (c.kind === 'physical_shelf' || c.kind === 'walk_of_fame' || c.kind === 'universe' || c.kind === 'world_195' || c.kind === 'time_machine') return acc + 3;
       if (c.kind === 'boulevard') return acc + 2;
       return acc + 1;
     }, 0);
@@ -2035,32 +2919,48 @@ export async function buildPrincipalStreamingFeed(options: {
   };
 
   // =========================================================================
-  // DESCOBERTAS DIÁRIAS NO TMDB (GOSTO, ÚLTIMO FILME, BRASIL, PAÍS, ANO)
+  // DESCOBERTAS DIÁRIAS NO TMDB (NOTA > 9, ÚLTIMO FILME, BRASIL, PAÍS, ANO)
   // =========================================================================
   const tmdb = getTmdbClient();
-  const topRatedSeeds = [...catalogMoviesList]
-    .filter((m) => m.tmdb_id && Number(m.user_rating || 0) >= 8.2)
-    .sort((a, b) => Number(b.user_rating || 0) - Number(a.user_rating || 0))
-    .slice(0, 12);
-
-  const chosenTasteSeed =
-    seededShuffle(topRatedSeeds, `${dailySeedKey}:tasteSeed`)[0] ||
-    catalogMoviesList.find((m) => m.tmdb_id) ||
-    null;
+  const highRatedOver9Seeds = catalogMoviesList.filter(
+    (m) => m.tmdb_id && Number(m.user_rating || 0) > 9
+  );
+  const highRatedGe9Seeds =
+    highRatedOver9Seeds.length > 0
+      ? highRatedOver9Seeds
+      : catalogMoviesList.filter((m) => m.tmdb_id && Number(m.user_rating || 0) >= 9);
+  const chosenHighRatedSeed =
+    seededShuffle(
+      highRatedGe9Seeds.length > 0
+        ? highRatedGe9Seeds
+        : catalogMoviesList.filter((m) => m.tmdb_id),
+      `${dailySeedKey}:highRatedSeed`
+    )[0] || null;
 
   const latestMovieId = latestWatchedMovie?.movie_id ? Number(latestWatchedMovie.movie_id) : null;
-  const needCacheRefresh =
+  const activeCacheTtlMs = discoveryCache?.incomplete ? CACHE_INCOMPLETE_RETRY_MS : TASTE_CACHE_TTL_MS;
+  const isSameDaySeed = Boolean(discoveryCache) && discoveryCache!.dailySeedKey === dailySeedKey;
+  const isSameDayAndMovie =
+    isSameDaySeed &&
+    discoveryCache!.lastMovieId === latestMovieId;
+  const isCacheExpired = !discoveryCache || Date.now() - discoveryCache.at > activeCacheTtlMs;
+  const shouldTriggerBackgroundSwr =
+    !options.refreshTaste &&
+    isSameDaySeed &&
+    Boolean(discoveryCache?.incomplete) &&
+    isCacheExpired;
+  const needBlockingRefresh =
     !discoveryCache ||
-    options.refreshTaste ||
-    discoveryCache.dailySeedKey !== dailySeedKey ||
-    discoveryCache.lastMovieId !== latestMovieId ||
-    Date.now() - discoveryCache.at > TASTE_CACHE_TTL_MS;
+    Boolean(options.refreshTaste) ||
+    !isSameDayAndMovie ||
+    (!discoveryCache.incomplete && isCacheExpired);
 
-  if (tmdb && needCacheRefresh) {
-    const genreIds = topGenres
-      .map((g) => PT_GENRE_TO_TMDB_ID[normalizeCompareText(g.name)])
-      .filter(Boolean)
-      .slice(0, 2);
+  if (needBlockingRefresh || shouldTriggerBackgroundSwr) {
+    const DISCOVERY_BUDGET_MS = 22000;
+    const discoveryStartedAt = Date.now();
+    const isBudgetExhausted = () => isTmdbCoolingDown() || Date.now() - discoveryStartedAt > DISCOVERY_BUDGET_MS;
+
+    const prevCache = !options.refreshTaste && isSameDaySeed ? discoveryCache : null;
 
     const shuffledCountries = seededShuffle(
       [
@@ -2071,259 +2971,961 @@ export async function buildPrincipalStreamingFeed(options: {
     );
 
     const shuffledYears = seededShuffle(
-      unconqueredYearEntries,
+      [
+        ...unconqueredYearEntries.filter((y) => y.wishlist),
+        ...seededShuffle(unconqueredYearEntries.filter((y) => !y.wishlist), `${dailySeedKey}:years`),
+      ],
       `${dailySeedKey}:yearOrder`
     );
-    const chosenYear = shuffledYears[0] || null;
+
+    const poolRowToRawDiscover = (row: any) => {
+      const genresArr: string[] = Array.isArray(row.res_genres) ? row.res_genres : [];
+      const genreIdsMapped = genresArr
+        .map((g) => PT_GENRE_TO_TMDB_ID[normalizeCompareText(String(g))])
+        .filter(Boolean);
+      return {
+        id: Number(row.tmdb_id),
+        title: row.res_title || row.cleaned_title || row.raw_title,
+        original_title: row.res_original_title || null,
+        release_date: row.release_year ? `${row.release_year}-01-01` : null,
+        poster_path: row.res_poster_url || null,
+        backdrop_path: row.res_backdrop_path || null,
+        overview: row.res_synopsis || null,
+        vote_average: row.res_imdb_rating ? Number(row.res_imdb_rating) : null,
+        genre_ids: genreIdsMapped,
+      };
+    };
 
     const resolveLastMovieSimilar = async () => {
-      if (!latestWatchedMovie) return [];
-      let lmTmdbId = latestWatchedMovie.tmdb_id ? Number(latestWatchedMovie.tmdb_id) : null;
-      if (!lmTmdbId && latestWatchedMovie.title) {
-        const s = await quickSearchTmdbBasic(latestWatchedMovie.title, latestWatchedMovie.release_year);
-        lmTmdbId = s?.tmdbId || null;
+      if (tmdb && latestWatchedMovie && !isBudgetExhausted()) {
+        let lmTmdbId = latestWatchedMovie.tmdb_id ? Number(latestWatchedMovie.tmdb_id) : null;
+        if (!lmTmdbId && latestWatchedMovie.title) {
+          const s = await quickSearchTmdbBasic(latestWatchedMovie.title, latestWatchedMovie.release_year);
+          lmTmdbId = s?.tmdbId || null;
+        }
+        if (lmTmdbId && !isBudgetExhausted()) {
+          const [recData, simData] = await Promise.all([
+            tmdbGetSafe<any>(tmdb, `/movie/${lmTmdbId}/recommendations`, { params: { language: 'pt-BR', page: 1 } }),
+            tmdbGetSafe<any>(tmdb, `/movie/${lmTmdbId}/similar`, { params: { language: 'pt-BR', page: 1 } }),
+          ]);
+          const merged = [
+            ...(Array.isArray(recData?.results) ? recData.results : []),
+            ...(Array.isArray(simData?.results) ? simData.results : []),
+          ];
+          if (merged.length > 0) {
+            return { items: merged, fromPoolOnly: false };
+          }
+        }
       }
-      if (!lmTmdbId) return [];
-      const [recRes, simRes] = await Promise.allSettled([
-        tmdb.get(`/movie/${lmTmdbId}/recommendations`, { params: { language: 'pt-BR', page: 1 } }),
-        tmdb.get(`/movie/${lmTmdbId}/similar`, { params: { language: 'pt-BR', page: 1 } }),
-      ]);
-      const merged = [
-        ...(recRes.status === 'fulfilled' ? recRes.value.data?.results || [] : []),
-        ...(simRes.status === 'fulfilled' ? simRes.value.data?.results || [] : []),
-      ];
-      return merged;
+
+      // Fallback local na secret_draw_pool pelos gêneros do último filme assistido
+      if (latestWatchedMovie) {
+        const lastGenreNorms = new Set(
+          (latestWatchedMovie.genres || []).map((g: any) => normalizeCompareText(String(g))).filter(Boolean)
+        );
+        const poolMatches = seededShuffle(poolResolvedSampleRes.rows || [], `${dailySeedKey}:lastSimPool`)
+          .filter((r: any) => {
+            if (!r?.tmdb_id || !r?.res_poster_url) return false;
+            if (isAlreadyWatched(Number(r.tmdb_id), r.res_title || r.cleaned_title, r.res_original_title, r.release_year)) {
+              return false;
+            }
+            if (lastGenreNorms.size === 0) return false;
+            const genresArr: string[] = Array.isArray(r.res_genres) ? r.res_genres : [];
+            return genresArr.some((g) => lastGenreNorms.has(normalizeCompareText(String(g))));
+          })
+          .slice(0, 12)
+          .map(poolRowToRawDiscover);
+        if (poolMatches.length > 0) {
+          return { items: poolMatches, fromPoolOnly: true };
+        }
+      }
+      return { items: [], fromPoolOnly: true };
+    };
+
+    const collectDiscoverSteps = async (
+      baseParams: Record<string, string | number | boolean>,
+      steps: Array<{ sortBy: string; minVotes: number; page: number }>,
+      targetCount = 10
+    ) => {
+      const collected: any[] = [];
+      const seenIds = new Set<number>();
+      let lastKnownTotalPages = 1;
+      let prevSig = '';
+
+      for (const st of steps) {
+        if (collected.length >= targetCount || !tmdb || isBudgetExhausted()) break;
+        const sig = `${st.sortBy}:${st.minVotes}`;
+        if (sig === prevSig && st.page > lastKnownTotalPages) continue;
+
+        const data = await tmdbGetSafe<any>(tmdb, '/discover/movie', {
+          params: {
+            ...baseParams,
+            sort_by: st.sortBy,
+            'vote_count.gte': st.minVotes,
+            language: 'pt-BR',
+            include_adult: false,
+            page: st.page,
+          },
+        });
+        if (!data) break;
+        prevSig = sig;
+        lastKnownTotalPages = Math.max(1, Number(data.total_pages || 1));
+
+        for (const r of data.results || []) {
+          if (!r?.id || !r?.poster_path) continue;
+          const tid = Number(r.id);
+          if (seenIds.has(tid)) continue;
+          if (isAlreadyWatched(tid, r.title, r.original_title, parseYear(r.release_date))) continue;
+          seenIds.add(tid);
+          collected.push(r);
+          if (collected.length >= targetCount + 2) break;
+        }
+      }
+      return collected;
     };
 
     const resolveCountryDiscoveries = async () => {
-      for (const cand of shuffledCountries.slice(0, 6)) {
-        for (const minVotes of [40, 5, 0]) {
-          try {
-            const resp = await tmdb.get('/discover/movie', {
-              params: {
-                with_origin_country: cand.code,
-                sort_by: minVotes > 0 ? 'vote_average.desc' : 'popularity.desc',
-                'vote_count.gte': minVotes,
-                language: 'pt-BR',
-                include_adult: false,
-                page: 1,
-              },
-            });
-            const usable = (resp.data?.results || []).filter(
-              (r: any) =>
-                r?.poster_path &&
-                !isAlreadyWatched(Number(r.id), r.title, r.original_title, parseYear(r.release_date))
-            );
-            if (usable.length >= 4 || (cand.wishlist && usable.length >= 1)) {
-              return { chosenCountry: cand, countryDiscoveries: usable };
-            }
-          } catch {
-            // tenta próximo candidato
+      let bestPartial: { chosenCountry: typeof shuffledCountries[number]; countryDiscoveries: any[] } | null = null;
+      if (tmdb) {
+        for (const cand of shuffledCountries.slice(0, 6)) {
+          if (isBudgetExhausted()) break;
+          const collected = await collectDiscoverSteps(
+            { with_origin_country: cand.code },
+            [
+              { sortBy: 'vote_average.desc', minVotes: 20, page: 1 },
+              { sortBy: 'popularity.desc', minVotes: 0, page: 1 },
+              { sortBy: 'popularity.desc', minVotes: 0, page: 2 },
+            ],
+            cand.wishlist ? 9 : 10
+          );
+          if (collected.length > (bestPartial?.countryDiscoveries.length || 0)) {
+            bestPartial = { chosenCountry: cand, countryDiscoveries: collected };
+          }
+          if (collected.length >= 6 || (cand.wishlist && collected.length >= 1)) {
+            return { chosenCountry: cand, countryDiscoveries: collected, fromPoolOnly: false };
           }
         }
       }
-      return { chosenCountry: shuffledCountries[0] || null, countryDiscoveries: [] };
+      if (bestPartial && bestPartial.countryDiscoveries.length > 0) {
+        return { ...bestPartial, fromPoolOnly: false };
+      }
+
+      // Fallback local na secret_draw_pool caso o TMDB não retorne resultados (priorizando wishlist e países com mais títulos no pool)
+      const poolRows: any[] = poolResolvedSampleRes.rows || [];
+      let bestPoolFallback: { chosenCountry: typeof shuffledCountries[number]; countryDiscoveries: any[] } | null = null;
+      for (const cand of shuffledCountries) {
+        const candNorm = normalizeCompareText(cand.name);
+        const matches = poolRows.filter((r) => {
+          if (!r?.tmdb_id || !r?.res_poster_url) return false;
+          const countries: string[] = Array.isArray(r.res_countries) ? r.res_countries : [];
+          return (
+            countries.some((cn) => normalizeCompareText(cn) === candNorm) &&
+            !isAlreadyWatched(Number(r.tmdb_id), r.res_title || r.cleaned_title, r.res_original_title, r.release_year)
+          );
+        });
+        if (matches.length === 0) continue;
+        if (cand.wishlist) {
+          return {
+            chosenCountry: cand,
+            countryDiscoveries: matches.slice(0, 16).map(poolRowToRawDiscover),
+            fromPoolOnly: true,
+          };
+        }
+        if (!bestPoolFallback || matches.length > bestPoolFallback.countryDiscoveries.length) {
+          bestPoolFallback = {
+            chosenCountry: cand,
+            countryDiscoveries: matches.slice(0, 16).map(poolRowToRawDiscover),
+          };
+        }
+      }
+      if (bestPoolFallback) {
+        return { ...bestPoolFallback, fromPoolOnly: true };
+      }
+
+      return { chosenCountry: shuffledCountries[0] || null, countryDiscoveries: [], fromPoolOnly: true };
     };
 
     const resolveYearDiscoveries = async () => {
-      if (!chosenYear) return [];
-      for (const minVotes of [50, 10, 0]) {
-        try {
-          const resp = await tmdb.get('/discover/movie', {
-            params: {
-              primary_release_year: chosenYear.year,
-              sort_by: 'popularity.desc',
-              'vote_count.gte': minVotes,
-              language: 'pt-BR',
-              include_adult: false,
-              page: 1,
-            },
-          });
-          const usable = (resp.data?.results || []).filter(
-            (r: any) =>
-              r?.poster_path &&
-              !isAlreadyWatched(Number(r.id), r.title, r.original_title, parseYear(r.release_date))
+      let bestPartial: { chosenYear: typeof shuffledYears[number]; yearDiscoveries: any[] } | null = null;
+      if (tmdb) {
+        for (const candYear of shuffledYears.slice(0, 5)) {
+          if (isBudgetExhausted()) break;
+          const collected = await collectDiscoverSteps(
+            { primary_release_year: candYear.year },
+            [
+              { sortBy: 'popularity.desc', minVotes: 30, page: 1 },
+              { sortBy: 'popularity.desc', minVotes: 30, page: 2 },
+              { sortBy: 'popularity.desc', minVotes: 30, page: 3 },
+              { sortBy: 'popularity.desc', minVotes: 0, page: 1 },
+            ],
+            candYear.wishlist ? 9 : 10
           );
-          if (usable.length >= 4 || minVotes === 0) {
-            return usable;
+          if (collected.length > (bestPartial?.yearDiscoveries.length || 0)) {
+            bestPartial = { chosenYear: candYear, yearDiscoveries: collected };
           }
-        } catch {
-          // fallback para menor corte de votos
+          if (collected.length >= 6 || (candYear.wishlist && collected.length >= 1)) {
+            return { chosenYear: candYear, yearDiscoveries: collected, fromPoolOnly: false };
+          }
         }
       }
-      return [];
+      if (bestPartial && bestPartial.yearDiscoveries.length > 0) {
+        return { ...bestPartial, fromPoolOnly: false };
+      }
+
+      // Fallback local na secret_draw_pool caso o TMDB esteja indisponível (priorizando wishlist e anos com mais títulos no pool)
+      const poolRows: any[] = poolResolvedSampleRes.rows || [];
+      let bestPoolYear: { chosenYear: typeof shuffledYears[number]; yearDiscoveries: any[] } | null = null;
+      for (const candYear of shuffledYears) {
+        const matches = poolRows.filter(
+          (r) =>
+            r?.tmdb_id &&
+            r?.res_poster_url &&
+            Number(r.release_year) === Number(candYear.year) &&
+            !isAlreadyWatched(Number(r.tmdb_id), r.res_title || r.cleaned_title, r.res_original_title, r.release_year)
+        );
+        if (matches.length === 0) continue;
+        if (candYear.wishlist) {
+          return {
+            chosenYear: candYear,
+            yearDiscoveries: matches.slice(0, 16).map(poolRowToRawDiscover),
+            fromPoolOnly: true,
+          };
+        }
+        if (!bestPoolYear || matches.length > bestPoolYear.yearDiscoveries.length) {
+          bestPoolYear = {
+            chosenYear: candYear,
+            yearDiscoveries: matches.slice(0, 16).map(poolRowToRawDiscover),
+          };
+        }
+      }
+      if (bestPoolYear) {
+        return { ...bestPoolYear, fromPoolOnly: true };
+      }
+
+      return { chosenYear: shuffledYears[0] || null, yearDiscoveries: [], fromPoolOnly: true };
     };
 
     const resolveBrazilDiscoveries = async () => {
+      if (!tmdb || isBudgetExhausted()) return [];
       const page = (hashSeed(`${dailySeedKey}:br`) % 3) + 1;
-      try {
-        const resp = await tmdb.get('/discover/movie', {
+      const data = await tmdbGetSafe<any>(tmdb, '/discover/movie', {
+        params: {
+          with_origin_country: 'BR',
+          sort_by: 'vote_average.desc',
+          'vote_count.gte': 40,
+          language: 'pt-BR',
+          include_adult: false,
+          page,
+        },
+      });
+      if (Array.isArray(data?.results) && data.results.length > 0) {
+        return data.results;
+      }
+      if (data !== null && page > 1 && !isBudgetExhausted()) {
+        const fallback = await tmdbGetSafe<any>(tmdb, '/discover/movie', {
           params: {
             with_origin_country: 'BR',
             sort_by: 'vote_average.desc',
             'vote_count.gte': 40,
             language: 'pt-BR',
             include_adult: false,
-            page,
+            page: 1,
           },
         });
-        return resp.data?.results || [];
-      } catch {
-        return [];
+        return Array.isArray(fallback?.results) ? fallback.results : [];
       }
+      return [];
     };
 
-    const resolveTasteDiscoveries = async () => {
-      const results: any[] = [];
-      const reqs: Promise<any>[] = [];
-      if (chosenTasteSeed?.tmdb_id) {
-        reqs.push(
-          tmdb
-            .get(`/movie/${chosenTasteSeed.tmdb_id}/recommendations`, {
-              params: { language: 'pt-BR', page: 1 },
-            })
-            .then((r) => r.data?.results || [])
-            .catch(() => [])
-        );
+    const resolveHighRatedDiscoveries = async () => {
+      if (tmdb && chosenHighRatedSeed?.tmdb_id && !isBudgetExhausted()) {
+        const [recData, simData] = await Promise.all([
+          tmdbGetSafe<any>(tmdb, `/movie/${chosenHighRatedSeed.tmdb_id}/recommendations`, {
+            params: { language: 'pt-BR', page: 1 },
+          }),
+          tmdbGetSafe<any>(tmdb, `/movie/${chosenHighRatedSeed.tmdb_id}/similar`, {
+            params: { language: 'pt-BR', page: 1 },
+          }),
+        ]);
+        const merged = [
+          ...(Array.isArray(recData?.results) ? recData.results : []),
+          ...(Array.isArray(simData?.results) ? simData.results : []),
+        ];
+        if (merged.length > 0) {
+          return { items: merged, fromPoolOnly: false };
+        }
       }
-      if (genreIds.length > 0) {
-        const page = (hashSeed(`${dailySeedKey}:genre`) % 3) + 1;
-        reqs.push(
-          tmdb
-            .get('/discover/movie', {
-              params: {
-                with_genres: genreIds.join('|'),
-                sort_by: 'vote_average.desc',
-                'vote_count.gte': 300,
-                language: 'pt-BR',
-                include_adult: false,
-                page,
-              },
-            })
-            .then((r) => r.data?.results || [])
-            .catch(() => [])
-        );
-      }
-      const settled = await Promise.all(reqs);
-      for (const arr of settled) results.push(...arr);
-      return results;
+
+      // Fallback local na secret_draw_pool pelos gêneros do filme nota > 9 escolhido
+      const seedGenreNorms = new Set<string>(
+        (Array.isArray(chosenHighRatedSeed?.genres) ? chosenHighRatedSeed.genres : []).map((g: string) =>
+          normalizeCompareText(g)
+        )
+      );
+      const fallbackGenreNorms =
+        seedGenreNorms.size > 0
+          ? seedGenreNorms
+          : new Set(topGenres.slice(0, 3).map((g) => normalizeCompareText(g.name)));
+      const poolMatches = (poolResolvedSampleRes.rows || [])
+        .filter((r: any) => {
+          if (!r?.tmdb_id || !r?.res_poster_url) return false;
+          if (isAlreadyWatched(Number(r.tmdb_id), r.res_title || r.cleaned_title, r.res_original_title, r.release_year)) {
+            return false;
+          }
+          const genresArr: string[] = Array.isArray(r.res_genres) ? r.res_genres : [];
+          return genresArr.some((g) => fallbackGenreNorms.has(normalizeCompareText(String(g))));
+        })
+        .slice(0, 16)
+        .map(poolRowToRawDiscover);
+      return { items: poolMatches, fromPoolOnly: true };
     };
 
     const resolveDistributorDiscoveries = async () => {
+      if (!tmdb || isBudgetExhausted()) return { chosenDistributor: null, distributorDiscoveries: [] };
       const shuffledDistributors = seededShuffle(
         CATALOG_DISTRIBUTORS,
         `${dailySeedKey}:distributor`
       );
-      for (const dist of shuffledDistributors.slice(0, 4)) {
-        try {
-          let companyIds = dist.fixedIds ? [...dist.fixedIds] : distributorCompanyIdCache.get(dist.id) || [];
-          if (companyIds.length === 0) {
-            const compResp = await tmdb.get('/search/company', {
-              params: { query: dist.query },
-            });
-            const rawResults: any[] = compResp.data?.results || [];
-            const qLower = dist.query.trim().toLowerCase();
-            const exact = rawResults.filter(
-              (c: any) => String(c?.name || '').trim().toLowerCase() === qLower
-            );
-            const partial = rawResults.filter((c: any) =>
-              String(c?.name || '').toLowerCase().includes(qLower)
-            );
-            const chosen = (exact.length > 0 ? exact : partial).slice(0, 3);
-            companyIds = chosen
-              .map((c: any) => Number(c.id))
-              .filter((n: number) => Number.isFinite(n) && n > 0);
-            if (companyIds.length > 0) {
-              distributorCompanyIdCache.set(dist.id, companyIds);
-            }
+      for (const dist of shuffledDistributors.slice(0, 3)) {
+        if (isBudgetExhausted()) break;
+        let companyIds = dist.fixedIds ? [...dist.fixedIds] : distributorCompanyIdCache.get(dist.id) || [];
+        if (companyIds.length === 0) {
+          const compData = await tmdbGetSafe<any>(tmdb, '/search/company', {
+            params: { query: dist.query },
+          });
+          if (!compData) continue;
+          const rawResults: any[] = compData.results || [];
+          const qLower = dist.query.trim().toLowerCase();
+          const exact = rawResults.filter(
+            (c: any) => String(c?.name || '').trim().toLowerCase() === qLower
+          );
+          const partial = rawResults.filter((c: any) =>
+            String(c?.name || '').toLowerCase().includes(qLower)
+          );
+          const chosen = (exact.length > 0 ? exact : partial).slice(0, 3);
+          companyIds = chosen
+            .map((c: any) => Number(c.id))
+            .filter((n: number) => Number.isFinite(n) && n > 0);
+          if (companyIds.length > 0) {
+            distributorCompanyIdCache.set(dist.id, companyIds);
           }
-          if (companyIds.length === 0) continue;
+        }
+        if (companyIds.length === 0 || isBudgetExhausted()) continue;
 
-          const page = (hashSeed(`${dailySeedKey}:${dist.id}:pg`) % 2) + 1;
-          const resp = await tmdb.get('/discover/movie', {
+        const page = (hashSeed(`${dailySeedKey}:${dist.id}:pg`) % 2) + 1;
+        const data = await tmdbGetSafe<any>(tmdb, '/discover/movie', {
+          params: {
+            with_companies: companyIds.join('|'),
+            sort_by: 'popularity.desc',
+            'vote_count.gte': 80,
+            language: 'pt-BR',
+            include_adult: false,
+            page,
+          },
+        });
+        if (!data) continue;
+        let usable = (data.results || []).filter(
+          (r: any) =>
+            r?.poster_path &&
+            !isAlreadyWatched(Number(r.id), r.title, r.original_title, parseYear(r.release_date))
+        );
+        if (usable.length < 4 && page > 1 && !isBudgetExhausted()) {
+          const fallbackData = await tmdbGetSafe<any>(tmdb, '/discover/movie', {
             params: {
               with_companies: companyIds.join('|'),
               sort_by: 'popularity.desc',
               'vote_count.gte': 80,
               language: 'pt-BR',
               include_adult: false,
-              page,
+              page: 1,
             },
           });
-          let usable = (resp.data?.results || []).filter(
-            (r: any) =>
-              r?.poster_path &&
-              !isAlreadyWatched(Number(r.id), r.title, r.original_title, parseYear(r.release_date))
-          );
-          if (usable.length < 4 && page > 1) {
-            const fallbackResp = await tmdb.get('/discover/movie', {
-              params: {
-                with_companies: companyIds.join('|'),
-                sort_by: 'popularity.desc',
-                'vote_count.gte': 80,
-                language: 'pt-BR',
-                include_adult: false,
-                page: 1,
-              },
-            });
-            usable = (fallbackResp.data?.results || []).filter(
+          if (fallbackData) {
+            usable = (fallbackData.results || []).filter(
               (r: any) =>
                 r?.poster_path &&
                 !isAlreadyWatched(Number(r.id), r.title, r.original_title, parseYear(r.release_date))
             );
           }
-          if (usable.length >= 4) {
-            return { chosenDistributor: dist, distributorDiscoveries: usable };
-          }
-        } catch {
-          // tenta próxima distribuidora
+        }
+        if (usable.length >= 4) {
+          return { chosenDistributor: dist, distributorDiscoveries: usable };
         }
       }
       return { chosenDistributor: null, distributorDiscoveries: [] };
     };
 
-    const [
-      tasteDiscoveries,
-      lastMovieSimilar,
-      brazilDiscoveries,
-      countryRes,
-      yearDiscoveries,
-      distributorRes,
-    ] = await Promise.all([
-      resolveTasteDiscoveries(),
-      resolveLastMovieSimilar(),
-      resolveBrazilDiscoveries(),
-      resolveCountryDiscoveries(),
-      resolveYearDiscoveries(),
-      resolveDistributorDiscoveries(),
-    ]);
-
-    discoveryCache = {
-      at: Date.now(),
-      dailySeedKey,
-      lastMovieId: latestMovieId,
-      lastMovieTitle: latestWatchedMovie?.title || null,
-      seedTitle: chosenTasteSeed?.title || null,
-      tasteDiscoveries,
-      lastMovieSimilar,
-      brazilDiscoveries,
-      chosenCountry: countryRes.chosenCountry,
-      countryDiscoveries: countryRes.countryDiscoveries,
-      chosenYear,
-      yearDiscoveries,
-      chosenDistributor: distributorRes.chosenDistributor,
-      distributorDiscoveries: distributorRes.distributorDiscoveries,
+    const discoverForSingleTag = async (
+      tagDefs: StreamingTagCatalogDef[],
+      minNeeded: number,
+      seedSuffix: string
+    ) => {
+      let bestPartial: { chosenTag: StreamingTagCatalogDef; items: any[] } | null = null;
+      if (tmdb) {
+        for (const tDef of tagDefs.slice(0, 4)) {
+          if (isBudgetExhausted()) break;
+          const page = (hashSeed(`${dailySeedKey}:${seedSuffix}:${tDef.tag}:pg`) % 3) + 1;
+          const fetchPage = async (pg: number) =>
+            tmdbGetSafe<any>(tmdb, '/discover/movie', {
+              params: {
+                with_keywords: tDef.keywordIds.join('|'),
+                sort_by: 'popularity.desc',
+                'vote_count.gte': 40,
+                language: 'pt-BR',
+                include_adult: false,
+                page: pg,
+              },
+            });
+          const data = await fetchPage(page);
+          let usable = (data?.results || []).filter(
+            (r: any) =>
+              r?.poster_path &&
+              !isAlreadyWatched(Number(r.id), r.title, r.original_title, parseYear(r.release_date))
+          );
+          if (usable.length < minNeeded && page > 1 && data !== null && !isBudgetExhausted()) {
+            const p1Data = await fetchPage(1);
+            usable = (p1Data?.results || []).filter(
+              (r: any) =>
+                r?.poster_path &&
+                !isAlreadyWatched(Number(r.id), r.title, r.original_title, parseYear(r.release_date))
+            );
+          }
+          if (usable.length >= minNeeded) {
+            return { chosenTag: tDef, items: usable, fromPoolOnly: false };
+          }
+          if (usable.length > (bestPartial?.items.length || 0)) {
+            bestPartial = { chosenTag: tDef, items: usable };
+          }
+        }
+      }
+      if (bestPartial && bestPartial.items.length > 0) {
+        return { ...bestPartial, fromPoolOnly: false };
+      }
+      return { chosenTag: null as StreamingTagCatalogDef | null, items: [] as any[], fromPoolOnly: true };
     };
+
+    const resolveTagPairDiscoveries = async () => {
+      const rowOrder = seededShuffle(STREAMING_TAG_DEFS, `${dailySeedKey}:tagRowOrder`);
+      const rowRes = await discoverForSingleTag(rowOrder, 6, 'tagRow');
+      const excludeName = rowRes.chosenTag?.tag || '';
+      const heroOrder = seededShuffle(
+        STREAMING_TAG_DEFS.filter((t) => t.tag !== excludeName),
+        `${dailySeedKey}:tagHeroOrder`
+      );
+      const heroRes = await discoverForSingleTag(heroOrder, 1, 'tagHero');
+      return { rowRes, heroRes };
+    };
+
+    const resolveMeuDnaDiscoveries = async () => {
+      const toDnaRawFromWalk = (c: any, isBr: boolean) => ({
+        id: Number(c.id),
+        title: c.title || c.original_title || 'Sem Título',
+        original_title: c.original_title || null,
+        release_date: c.release_date || (c.release_year ? `${c.release_year}-01-01` : null),
+        poster_path: c.poster_path,
+        backdrop_path: c.backdrop_path || null,
+        overview: null,
+        genre_ids: Array.isArray(c.genre_ids) ? c.genre_ids : [],
+        vote_average: typeof c.vote_average === 'number' ? c.vote_average : null,
+        vote_count: Number(c.vote_count || 0),
+        countries: isBr ? ['Brasil'] : [],
+      });
+
+      const walkPoolByStar = new Map<string, any[]>();
+      for (const starId of MEU_DNA_WALK_IDS) {
+        const entries = indexedEntries.filter((e) => e.targetStarId === starId);
+        const seenCid = new Set<number>();
+        const strongList: any[] = [];
+        const fallbackList: any[] = [];
+        const isBrStar = starId === 'cf_infancia_ouro_br';
+
+        for (const entry of entries) {
+          for (const c of entry.credits || []) {
+            if (!c?.id || !c?.poster_path) continue;
+            const cid = Number(c.id);
+            if (seenCid.has(cid)) continue;
+            seenCid.add(cid);
+            if (isAlreadyWatched(cid, c.title, c.original_title, c.release_year ?? null)) continue;
+            if (isLikelySpecialOrVideoRaw({ title: c.title, original_title: c.original_title, genre_ids: c.genre_ids })) {
+              continue;
+            }
+
+            const gids: number[] = Array.isArray(c.genre_ids) ? c.genre_ids.map(Number) : [];
+            const vc = Number(c.vote_count || 0);
+            if (gids.includes(99) && vc < 100) continue;
+
+            const rawObj = toDnaRawFromWalk(c, isBrStar);
+            if (vc >= 20) strongList.push(rawObj);
+            else fallbackList.push(rawObj);
+          }
+        }
+
+        const mergedWalk = [
+          ...seededShuffle(strongList, `${dailySeedKey}:dnaWalkS:${starId}`),
+          ...seededShuffle(fallbackList, `${dailySeedKey}:dnaWalkF:${starId}`),
+        ];
+        if (mergedWalk.length > 0) {
+          walkPoolByStar.set(starId, mergedWalk);
+        }
+      }
+
+      const fetchDnaTmdbQuery = async (def: MeuDnaTmdbThemeDef, seedTag: string) => {
+        if (!tmdb || isBudgetExhausted()) return { items: [] as any[], ok: false };
+        const pg = (hashSeed(`${dailySeedKey}:${seedTag}:${def.id}:pg`) % Math.max(1, def.maxPage)) + 1;
+        const doGet = (pageNum: number) =>
+          tmdbGetSafe<any>(tmdb, '/discover/movie', {
+            params: {
+              ...def.params,
+              sort_by: 'popularity.desc',
+              language: 'pt-BR',
+              include_adult: false,
+              page: pageNum,
+            },
+          });
+
+        const data = await doGet(pg);
+        let usable = (data?.results || [])
+          .filter(
+            (r: any) =>
+              r?.id &&
+              r?.poster_path &&
+              !isLikelySpecialOrVideoRaw(r) &&
+              !isAlreadyWatched(Number(r.id), r.title, r.original_title, parseYear(r.release_date))
+          )
+          .map((r: any) =>
+            def.params.with_origin_country === 'BR' ? { ...r, countries: ['Brasil'] } : r
+          );
+
+        if (usable.length < 2 && pg > 1 && data !== null && !isBudgetExhausted()) {
+          const p1 = await doGet(1);
+          usable = (p1?.results || [])
+            .filter(
+              (r: any) =>
+                r?.id &&
+                r?.poster_path &&
+                !isLikelySpecialOrVideoRaw(r) &&
+                !isAlreadyWatched(Number(r.id), r.title, r.original_title, parseYear(r.release_date))
+            )
+            .map((r: any) =>
+              def.params.with_origin_country === 'BR' ? { ...r, countries: ['Brasil'] } : r
+            );
+        }
+
+        return {
+          items: seededShuffle(usable, `${dailySeedKey}:${seedTag}:${def.id}:shuf`),
+          ok: data !== null,
+        };
+      };
+
+      const shuffledTmdbThemes = seededShuffle(MEU_DNA_TMDB_THEMES, `${dailySeedKey}:dnaTmdbOrder`);
+      const shuffledWalkIds = seededShuffle(MEU_DNA_WALK_IDS, `${dailySeedKey}:dnaWalkOrder`);
+      const shuffledBucketDefs = seededShuffle(MEU_DNA_BUCKET_QUERIES, `${dailySeedKey}:dnaBucketOrder`);
+
+      let tmdbSucceededCount = 0;
+      const tmdbThemeBatches: any[][] = [];
+      for (const tDef of shuffledTmdbThemes) {
+        if (tmdbThemeBatches.length >= 6 || isBudgetExhausted()) break;
+        const { items, ok } = await fetchDnaTmdbQuery(tDef, 'dnaTheme');
+        if (ok) tmdbSucceededCount += 1;
+        if (items.length > 0) tmdbThemeBatches.push(items);
+      }
+
+      const tmdbBucketRaw: any[] = [];
+      for (const bDef of shuffledBucketDefs.slice(0, 2)) {
+        if (isBudgetExhausted()) break;
+        const { items, ok } = await fetchDnaTmdbQuery(bDef, 'dnaBucket');
+        if (ok) tmdbSucceededCount += 1;
+        tmdbBucketRaw.push(...items);
+      }
+
+      // Valida candidatos contra TMDB /movie/{id}?append_to_response=keywords (eliminando OVAs, especiais, reuniões, vídeos; mantendo curtas!)
+      const metaCheckIds: number[] = [];
+      const pushMetaId = (id: any) => {
+        const n = Number(id || 0);
+        if (n > 0 && !metaCheckIds.includes(n)) metaCheckIds.push(n);
+      };
+      for (const list of tmdbThemeBatches) {
+        list.slice(0, 4).forEach((it) => pushMetaId(it.id));
+      }
+      for (const starId of shuffledWalkIds) {
+        (walkPoolByStar.get(starId) || []).slice(0, 3).forEach((it) => pushMetaId(it.id));
+      }
+      tmdbBucketRaw.slice(0, 14).forEach((it) => pushMetaId(it.id));
+
+      const dnaMetaMap = await ensureTmdbMetaBatch(metaCheckIds, {
+        maxFetch: 36,
+        budgetMs: 4200,
+        concurrency: 6,
+        skipIfCoolingDown: isBudgetExhausted(),
+      });
+
+      const enrichAndAllowDnaCand = (cand: any): any | null => {
+        const tid = Number(cand?.id || 0);
+        if (!tid || !cand?.poster_path) return null;
+        if (isLikelySpecialOrVideoRaw(cand)) return null;
+        const meta = dnaMetaMap.get(tid);
+        if (meta?.isSpecialOrVideo) return null;
+        const countries =
+          Array.isArray(cand.countries) && cand.countries.length > 0
+            ? cand.countries
+            : meta?.countries || [];
+        return {
+          ...cand,
+          countries,
+          runtime: cand.runtime ?? meta?.runtime ?? null,
+          isShort: Boolean(meta?.isShort || cand.isShort),
+        };
+      };
+
+      const usedIds = new Set<number>();
+      const themePicks: any[] = [];
+      const extraCandidates: any[] = [];
+
+      // 1) Até 5 temas vindos das tags / A24 via TMDB (sem repetir filme nem tema)
+      let tmdbThemeCount = 0;
+      for (const batch of tmdbThemeBatches) {
+        let pickedForTheme = false;
+        for (const rawItem of batch) {
+          const cleanItem = enrichAndAllowDnaCand(rawItem);
+          if (!cleanItem) continue;
+          const tid = Number(cleanItem.id);
+          if (!pickedForTheme && tmdbThemeCount < 5 && !usedIds.has(tid)) {
+            pickedForTheme = true;
+            usedIds.add(tid);
+            themePicks.push(cleanItem);
+            tmdbThemeCount += 1;
+          } else {
+            extraCandidates.push(cleanItem);
+          }
+        }
+      }
+
+      // 2) Completa até 10 temas usando os álbuns da Calçada da Fama escolhidos
+      for (const starId of shuffledWalkIds) {
+        if (themePicks.length >= 10) break;
+        const pool = walkPoolByStar.get(starId) || [];
+        for (const rawCand of pool) {
+          if (usedIds.has(Number(rawCand.id))) continue;
+          const cleanItem = enrichAndAllowDnaCand(rawCand);
+          if (!cleanItem) continue;
+          usedIds.add(Number(cleanItem.id));
+          themePicks.push(cleanItem);
+          break;
+        }
+      }
+
+      // 3) Balde de combinações cruzadas (5 filmes misturando critérios no TMDB + créditos remanescentes por gênero favorito)
+      const topTmdbGenreIds = new Set<number>(
+        topGenres
+          .slice(0, 4)
+          .map((g) => PT_GENRE_TO_TMDB_ID[normalizeCompareText(g.name)])
+          .filter(Boolean)
+      );
+      const walkRemainingAll: any[] = [];
+      const seenWalkRem = new Set<number>();
+      for (const starId of shuffledWalkIds) {
+        for (const item of walkPoolByStar.get(starId) || []) {
+          const tid = Number(item.id);
+          if (usedIds.has(tid) || seenWalkRem.has(tid)) continue;
+          seenWalkRem.add(tid);
+          const cleanItem = enrichAndAllowDnaCand(item);
+          if (cleanItem) walkRemainingAll.push(cleanItem);
+        }
+      }
+      const walkGenreMatches =
+        topTmdbGenreIds.size > 0
+          ? walkRemainingAll.filter(
+              (it) =>
+                Array.isArray(it.genre_ids) &&
+                it.genre_ids.some((gid: number) => topTmdbGenreIds.has(Number(gid)))
+            )
+          : walkRemainingAll;
+
+      const cleanBucketRaw = tmdbBucketRaw
+        .map(enrichAndAllowDnaCand)
+        .filter(Boolean);
+
+      const bucketPoolShuffled = seededShuffle(
+        [
+          ...cleanBucketRaw,
+          ...seededShuffle(extraCandidates, `${dailySeedKey}:dnaExtraForBucket`).slice(0, 12),
+          ...seededShuffle(walkGenreMatches, `${dailySeedKey}:dnaWalkBucket`).slice(0, 15),
+          ...seededShuffle(walkRemainingAll, `${dailySeedKey}:dnaWalkRest`).slice(0, 15),
+        ],
+        `${dailySeedKey}:dnaBucketMix`
+      );
+
+      const bucketPicks: any[] = [];
+      const overflowForHero: any[] = [];
+      for (const cand of bucketPoolShuffled) {
+        const tid = Number(cand?.id || 0);
+        if (!tid || !cand?.poster_path) continue;
+        if (usedIds.has(tid)) continue;
+        if (bucketPicks.length < 5 || themePicks.length + bucketPicks.length < 15) {
+          usedIds.add(tid);
+          bucketPicks.push(cand);
+        } else {
+          overflowForHero.push(cand);
+        }
+      }
+
+      const rowMerged: any[] = [];
+      const seenRowIds = new Set<number>();
+      for (const item of [...themePicks, ...bucketPicks]) {
+        const tid = Number(item?.id || 0);
+        if (!tid || seenRowIds.has(tid)) continue;
+        seenRowIds.add(tid);
+        rowMerged.push(item);
+        if (rowMerged.length >= 15) break;
+      }
+
+      const dnaRowDiscoveries = seededShuffle(rowMerged, `${dailySeedKey}:dnaRowFinal`);
+
+      const heroPoolRaw: any[] = [];
+      const seenHeroCandIds = new Set<number>(seenRowIds);
+      for (const cand of [...overflowForHero, ...extraCandidates, ...walkRemainingAll]) {
+        const tid = Number(cand?.id || 0);
+        if (!tid || !cand?.poster_path || seenHeroCandIds.has(tid)) continue;
+        seenHeroCandIds.add(tid);
+        heroPoolRaw.push(cand);
+      }
+      const dnaHeroDiscoveries = seededShuffle(heroPoolRaw, `${dailySeedKey}:dnaHeroFinal`).slice(0, 14);
+
+      // Segundo passe garante que todos os 15+hero escolhidos tenham país e runtime/curta cacheados no Postgres
+      const finalChosenIds = [...dnaRowDiscoveries, ...dnaHeroDiscoveries].map((c) => Number(c.id));
+      const finalMetaMap = await ensureTmdbMetaBatch(finalChosenIds, {
+        maxFetch: 20,
+        budgetMs: 2500,
+        concurrency: 6,
+        skipIfCoolingDown: isBudgetExhausted(),
+      });
+      const attachFinalMeta = (cand: any) => {
+        const m = finalMetaMap.get(Number(cand.id));
+        if (!m) return cand;
+        return {
+          ...cand,
+          countries: Array.isArray(cand.countries) && cand.countries.length > 0 ? cand.countries : m.countries,
+          runtime: cand.runtime ?? m.runtime ?? null,
+          isShort: Boolean(m.isShort || cand.isShort),
+        };
+      };
+
+      return {
+        rowItems: dnaRowDiscoveries.map(attachFinalMeta),
+        heroItems: dnaHeroDiscoveries.map(attachFinalMeta).filter((c) => !finalMetaMap.get(Number(c.id))?.isSpecialOrVideo),
+        fromPoolOnly: Boolean(tmdb) && tmdbSucceededCount === 0,
+      };
+    };
+
+    const runDiscoveryRefresh = async () => {
+      const prevFlags = prevCache?.partialFlags || {};
+      const chosenCountryStillUnconquered = Boolean(
+        prevCache?.chosenCountry?.code &&
+          unconqueredCountriesList.some((c) => c.code === prevCache.chosenCountry!.code)
+      );
+      const chosenYearStillUnconquered = Boolean(
+        prevCache?.chosenYear?.year != null &&
+          unconqueredYearEntries.some((y) => Number(y.year) === Number(prevCache.chosenYear!.year))
+      );
+      const needHighRated =
+        !prevCache || prevCache.highRatedDiscoveries.length === 0 || Boolean(prevFlags.highRated);
+      const needLastSim =
+        !prevCache ||
+        prevCache.lastMovieId !== latestMovieId ||
+        prevCache.lastMovieSimilar.length === 0 ||
+        Boolean(prevFlags.lastSim);
+      const needBrazil = !prevCache || prevCache.brazilDiscoveries.length === 0;
+      const needCountry =
+        !prevCache ||
+        prevCache.countryDiscoveries.length === 0 ||
+        Boolean(prevFlags.country) ||
+        (unconqueredCountriesList.length > 0 && !chosenCountryStillUnconquered);
+      const needYear =
+        !prevCache ||
+        prevCache.yearDiscoveries.length === 0 ||
+        Boolean(prevFlags.year) ||
+        (unconqueredYearEntries.length > 0 && !chosenYearStillUnconquered);
+      const needDistributor = !prevCache || prevCache.distributorDiscoveries.length === 0;
+      const needTags =
+        !prevCache ||
+        !prevCache.chosenRowTag ||
+        prevCache.rowTagDiscoveries.length === 0 ||
+        !prevCache.chosenHeroTag ||
+        prevCache.heroTagDiscoveries.length === 0 ||
+        Boolean(prevFlags.tags);
+      const needDna =
+        !prevCache ||
+        !Array.isArray(prevCache.dnaRowDiscoveries) ||
+        prevCache.dnaRowDiscoveries.length === 0 ||
+        !Array.isArray(prevCache.dnaHeroDiscoveries) ||
+        prevCache.dnaHeroDiscoveries.length === 0 ||
+        Boolean(prevFlags.dna);
+
+      let highRatedDiscoveries = prevCache?.highRatedDiscoveries || [];
+      let highRatedFromPoolOnly = false;
+      let lastMovieSimilar =
+        prevCache && prevCache.lastMovieId === latestMovieId ? prevCache.lastMovieSimilar : [];
+      let lastSimFromPoolOnly = false;
+      let brazilDiscoveries = prevCache?.brazilDiscoveries || [];
+      let countryRes: { chosenCountry: any; countryDiscoveries: any[]; fromPoolOnly?: boolean } = {
+        chosenCountry: prevCache?.chosenCountry || null,
+        countryDiscoveries: prevCache?.countryDiscoveries || [],
+        fromPoolOnly: Boolean(prevFlags.country),
+      };
+      let yearRes: { chosenYear: any; yearDiscoveries: any[]; fromPoolOnly?: boolean } = {
+        chosenYear: prevCache?.chosenYear || null,
+        yearDiscoveries: prevCache?.yearDiscoveries || [],
+        fromPoolOnly: Boolean(prevFlags.year),
+      };
+      let distributorRes: { chosenDistributor: DistributorCatalogDef | null; distributorDiscoveries: any[] } = {
+        chosenDistributor: prevCache?.chosenDistributor || null,
+        distributorDiscoveries: prevCache?.distributorDiscoveries || [],
+      };
+      let chosenRowTag: StreamingTagCatalogDef | null = prevCache?.chosenRowTag || null;
+      let rowTagDiscoveries: any[] = prevCache?.rowTagDiscoveries || [];
+      let chosenHeroTag: StreamingTagCatalogDef | null = prevCache?.chosenHeroTag || null;
+      let heroTagDiscoveries: any[] = prevCache?.heroTagDiscoveries || [];
+      let tagsFromPoolOnly = false;
+      let dnaRowDiscoveries: any[] = prevCache?.dnaRowDiscoveries || [];
+      let dnaHeroDiscoveries: any[] = prevCache?.dnaHeroDiscoveries || [];
+      let dnaFromPoolOnly = false;
+
+      // Prioriza Country/Year/Distributor/Tags primeiro (consultas leves) antes de Meu DNA para não sofrer com timeout
+      const discoveryTasks: Array<() => Promise<void>> = [];
+      if (needCountry) {
+        discoveryTasks.push(async () => {
+          countryRes = await resolveCountryDiscoveries();
+        });
+      }
+      if (needYear) {
+        discoveryTasks.push(async () => {
+          yearRes = await resolveYearDiscoveries();
+        });
+      }
+      if (needDistributor) {
+        discoveryTasks.push(async () => {
+          distributorRes = await resolveDistributorDiscoveries();
+        });
+      }
+      if (needTags) {
+        discoveryTasks.push(async () => {
+          const { rowRes, heroRes } = await resolveTagPairDiscoveries();
+          if (rowRes.chosenTag && rowRes.items.length > 0) {
+            chosenRowTag = rowRes.chosenTag;
+            rowTagDiscoveries = rowRes.items;
+          }
+          if (heroRes.chosenTag && heroRes.items.length > 0) {
+            chosenHeroTag = heroRes.chosenTag;
+            heroTagDiscoveries = heroRes.items;
+          }
+          tagsFromPoolOnly = Boolean(rowRes.fromPoolOnly || heroRes.fromPoolOnly);
+        });
+      }
+      if (needHighRated) {
+        discoveryTasks.push(async () => {
+          const res = await resolveHighRatedDiscoveries();
+          highRatedDiscoveries = res.items;
+          highRatedFromPoolOnly = res.fromPoolOnly;
+        });
+      }
+      if (needLastSim) {
+        discoveryTasks.push(async () => {
+          const res = await resolveLastMovieSimilar();
+          lastMovieSimilar = res.items;
+          lastSimFromPoolOnly = res.fromPoolOnly;
+        });
+      }
+      if (needBrazil) {
+        discoveryTasks.push(async () => {
+          brazilDiscoveries = await resolveBrazilDiscoveries();
+        });
+      }
+      if (needDna) {
+        discoveryTasks.push(async () => {
+          const dnaRes = await resolveMeuDnaDiscoveries();
+          if (dnaRes.rowItems.length > 0) {
+            dnaRowDiscoveries = dnaRes.rowItems;
+          }
+          if (dnaRes.heroItems.length > 0) {
+            dnaHeroDiscoveries = dnaRes.heroItems;
+          }
+          dnaFromPoolOnly = Boolean(dnaRes.fromPoolOnly);
+        });
+      }
+
+      await runBounded(discoveryTasks, 5);
+
+      const partialFlags = {
+        highRated: highRatedDiscoveries.length === 0 || highRatedFromPoolOnly,
+        lastSim: Boolean(latestWatchedMovie) && (lastMovieSimilar.length === 0 || lastSimFromPoolOnly),
+        country: shuffledCountries.length > 0 && (countryRes.countryDiscoveries.length === 0 || Boolean(countryRes.fromPoolOnly)),
+        year: shuffledYears.length > 0 && (yearRes.yearDiscoveries.length === 0 || Boolean(yearRes.fromPoolOnly)),
+        tags: rowTagDiscoveries.length === 0 || heroTagDiscoveries.length === 0 || tagsFromPoolOnly,
+        dna: dnaRowDiscoveries.length === 0 || dnaFromPoolOnly,
+      };
+
+      const incomplete =
+        partialFlags.highRated ||
+        partialFlags.lastSim ||
+        brazilDiscoveries.length === 0 ||
+        partialFlags.country ||
+        partialFlags.year ||
+        distributorDiscoveriesIsEmpty(distributorRes.distributorDiscoveries) ||
+        partialFlags.tags ||
+        partialFlags.dna;
+
+      discoveryCache = {
+        at: Date.now(),
+        dailySeedKey,
+        lastMovieId: latestMovieId,
+        lastMovieTitle: latestWatchedMovie?.title || null,
+        seedTitle: prevCache?.seedTitle || chosenHighRatedSeed?.title || null,
+        seedRating:
+          prevCache?.seedRating ??
+          (chosenHighRatedSeed?.user_rating != null ? Number(chosenHighRatedSeed.user_rating) : null),
+        incomplete,
+        partialFlags,
+        highRatedDiscoveries,
+        lastMovieSimilar,
+        brazilDiscoveries,
+        chosenCountry: countryRes.chosenCountry,
+        countryDiscoveries: countryRes.countryDiscoveries,
+        chosenYear: yearRes.chosenYear,
+        yearDiscoveries: yearRes.yearDiscoveries,
+        chosenDistributor: distributorRes.chosenDistributor,
+        distributorDiscoveries: distributorRes.distributorDiscoveries,
+        chosenRowTag,
+        rowTagDiscoveries,
+        chosenHeroTag,
+        heroTagDiscoveries,
+        dnaRowDiscoveries,
+        dnaHeroDiscoveries,
+      };
+      feedResponseCache.clear();
+    };
+
+    if (needBlockingRefresh) {
+      await runDiscoveryRefresh();
+    } else if (shouldTriggerBackgroundSwr && !backgroundDiscoveryInFlight) {
+      // Atualiza em segundo plano sem travar a abertura do Saguão
+      backgroundDiscoveryInFlight = runDiscoveryRefresh()
+        .catch(() => {})
+        .finally(() => {
+          backgroundDiscoveryInFlight = null;
+        });
+    }
+  }
+
+  function distributorDiscoveriesIsEmpty(arr: any[]) {
+    return !Array.isArray(arr) || arr.length === 0;
   }
 
   // =========================================================================
-  // ANIVERSARIANTES DO ÁLBUM DA FAMA (APENAS PESSOAS INDIVIDUAIS!)
+  // ANIVERSARIANTES DO ÁLBUM DA FAMA (INDIVIDUAIS + MEMBROS DE CASAIS/GRUPOS, SEM DUBLADORES)
   // =========================================================================
 
   interface BirthdayCandidate {
-    star: WalkStarDefinition;
-    cacheRow: any;
-    fandomRow: any;
+    entry: IndexedAlbumEntry;
     birthIso: string;
     deathIso: string | null;
     daysUntil: number;
@@ -2333,24 +3935,30 @@ export async function buildPrincipalStreamingFeed(options: {
   }
 
   const birthdayCandidates: BirthdayCandidate[] = [];
-  for (const star of individualStars) {
-    const cacheRow = personCacheByKey.get(star.id) || null;
-    const fandomRow = fandomByStarId.get(star.id) || null;
+  const seenBirthdayNorms = new Set<string>();
+  for (const entry of indexedEntries) {
+    if (entry.kind === 'dublador') continue;
+    const normPersonName = normalizeCompareText(entry.name);
+    if (!normPersonName || seenBirthdayNorms.has(normPersonName)) continue;
+
+    const cacheRow = entry.cacheRow || null;
     const prof = cacheRow?.profile_json || {};
     const birthIso =
-      (prof.birthday && /^\d{4}-\d{2}-\d{2}$/.test(String(prof.birthday))
+      prof.birthday && /^\d{4}-\d{2}-\d{2}$/.test(String(prof.birthday))
         ? String(prof.birthday)
-        : null) || parseBrazilianDateToIso(fandomRow?.birth_date_text);
+        : null;
 
     if (!birthIso) continue;
     const [by, bm, bd] = birthIso.split('-').map(Number);
     if (!by || !bm || !bd) continue;
 
+    seenBirthdayNorms.add(normPersonName);
+
     const deathIso =
-      (prof.deathday && /^\d{4}-\d{2}-\d{2}$/.test(String(prof.deathday))
+      prof.deathday && /^\d{4}-\d{2}-\d{2}$/.test(String(prof.deathday))
         ? String(prof.deathday)
-        : null) || parseBrazilianDateToIso(fandomRow?.death_date_text);
-    const isDeceased = Boolean(deathIso || star.isPosthumous);
+        : null;
+    const isDeceased = Boolean(deathIso || entry.isPosthumous);
     const daysUntil = computeDaysUntilBirthday(bm, bd, todayInfo.year, todayInfo.month, todayInfo.day);
 
     let age: number | null = null;
@@ -2364,17 +3972,16 @@ export async function buildPrincipalStreamingFeed(options: {
       age = dy - by - (dm < bm || (dm === bm && dd < bd) ? 1 : 0);
     }
 
+    const ws = walkSummaryById.get(entry.targetStarId);
     const photoUrl =
       (prof.profilePath ? toTmdbImageUrl(prof.profilePath, 'w500') : null) ||
       cacheRow?.wiki_thumbnail ||
-      fandomRow?.fandom_image_url ||
-      star.photoFallback ||
+      (entry.isGroupMember ? null : ws?.activePhotoUrl || ws?.photoUrl) ||
+      entry.photoFallback ||
       null;
 
     birthdayCandidates.push({
-      star,
-      cacheRow,
-      fandomRow,
+      entry,
       birthIso,
       deathIso,
       daysUntil,
@@ -2397,10 +4004,15 @@ export async function buildPrincipalStreamingFeed(options: {
 
   const birthdayCelebrations: BirthdayCelebrationPerson[] = [];
   for (const cand of selectedBirthdayPeople.slice(0, 8)) {
-    const { star, cacheRow, fandomRow } = cand;
-    const credits: any[] = Array.isArray(cacheRow?.credits_json) ? cacheRow.credits_json : [];
-    const curatedReqs = WALK_OF_FAME_CURATED_MOVIES[star.id] || [];
-    const roleLabel = KIND_ROLE_LABEL[star.kind] || 'Estrela';
+    const { entry } = cand;
+    const credits: any[] = entry.credits;
+    const curatedReqs = entry.curatedReqs;
+    const baseRole = KIND_ROLE_LABEL[entry.kind] || 'Estrela';
+    const groupPrefix = entry.alameda === 'casais' ? 'Casal' : 'Grupo';
+    const roleLabel =
+      entry.isGroupMember && entry.parentGroupName
+        ? `${baseRole} • ${groupPrefix}: ${entry.parentGroupName}`
+        : baseRole;
     const [by, bm, bd] = cand.birthIso.split('-');
     const birthdayBr = `${bd}/${bm}/${by}`;
 
@@ -2411,8 +4023,8 @@ export async function buildPrincipalStreamingFeed(options: {
       kind: 'birthday',
       label:
         cand.daysUntil === 0
-          ? `🎂 Hoje: ${star.name}`
-          : `🎂 ${bd}/${bm}: ${star.name}`,
+          ? `🎂 Hoje: ${entry.name}`
+          : `🎂 ${bd}/${bm}: ${entry.name}`,
       detail: `${roleLabel} no Álbum da Fama`,
       tabTarget: 'home',
       scopeTarget: 'walk_of_fame',
@@ -2439,26 +4051,27 @@ export async function buildPrincipalStreamingFeed(options: {
       curatedUnwatched.push({ title: cleanTitle, year: reqYear || creditMatch?.release_year || null, creditMatch });
     }
 
-    // Resolve capas/TMDB IDs para até 8 filmes curados sem poster em cache (ex: dubladores BR!)
+    // Resolve capas/TMDB IDs para até 4 filmes curados sem poster em cache
     for (let i = 0; i < curatedUnwatched.length; i++) {
       const cu = curatedUnwatched[i];
-      if (!cu.creditMatch?.poster_path && toResolveFromTmdb.length < 8) {
+      if (!cu.creditMatch?.poster_path && toResolveFromTmdb.length < 4) {
         toResolveFromTmdb.push({ title: cu.title, year: cu.year, reqIdx: i });
       }
     }
 
     const resolvedExtraMap = new Map<number, Awaited<ReturnType<typeof quickSearchTmdbBasic>>>();
     if (toResolveFromTmdb.length > 0) {
-      await Promise.allSettled(
-        toResolveFromTmdb.map(async (item) => {
+      await runBounded(
+        toResolveFromTmdb.map((item) => async () => {
           const hit = await quickSearchTmdbBasic(item.title, item.year);
           resolvedExtraMap.set(item.reqIdx, hit);
-        })
+        }),
+        2
       );
     }
 
     curatedUnwatched.forEach((cu, idx) => {
-      if (personItems.length >= 16) return;
+      if (personItems.length >= 10) return;
       const cm = cu.creditMatch;
       const extra = resolvedExtraMap.get(idx) || null;
       const tmdbId = cm?.id ? Number(cm.id) : extra?.tmdbId || null;
@@ -2469,7 +4082,7 @@ export async function buildPrincipalStreamingFeed(options: {
 
       personItems.push(
         enrichStreamingItem({
-          uid: `bday_${star.id}_${idx}`,
+          uid: `bday_${entry.entryId}_${idx}`,
           tmdbId,
           movieId: null,
           title: cu.title,
@@ -2484,7 +4097,7 @@ export async function buildPrincipalStreamingFeed(options: {
             : [],
           tags: [],
           countries: [],
-          directors: star.kind === 'director' ? [star.name] : [],
+          directors: entry.kind === 'director' ? [entry.name] : [],
           studios: [],
           platform: null,
           audioType: null,
@@ -2498,22 +4111,21 @@ export async function buildPrincipalStreamingFeed(options: {
           trailerLocked: false,
           capsuleMeta: null,
           primarySource: 'birthday_star',
-          actionHint: `Assistir obra de ${star.name}`,
+          actionHint: `Assistir obra de ${entry.name}`,
           synergyScore: 0,
           connections: [birthdayBadge],
         })
       );
     });
 
-    // 2. Complementa com créditos TMDB (para atores, diretores, compositores e dubladores internacionais)
-    const isBrDublador = star.kind === 'dublador' && String(star.nationalityCode || '').toLowerCase() === 'br';
-    if (!isBrDublador && personItems.length < 16) {
+    // 2. Complementa com créditos TMDB individuais (atores, diretores e compositores)
+    if (personItems.length < 10) {
       const sortedCredits = [...credits]
         .filter((c: any) => c?.poster_path && c?.id)
         .sort((a: any, b: any) => Number(b.vote_count || 0) - Number(a.vote_count || 0));
 
       for (const c of sortedCredits) {
-        if (personItems.length >= 16) break;
+        if (personItems.length >= 10) break;
         const tmdbId = Number(c.id);
         if (isAlreadyWatched(tmdbId, c.title, c.original_title, c.release_year)) continue;
         const key = `tmdb_${tmdbId}`;
@@ -2522,7 +4134,7 @@ export async function buildPrincipalStreamingFeed(options: {
 
         personItems.push(
           enrichStreamingItem({
-            uid: `bday_${star.id}_tmdb_${tmdbId}`,
+            uid: `bday_${entry.entryId}_tmdb_${tmdbId}`,
             tmdbId,
             movieId: null,
             title: String(c.title || c.original_title || 'Filme'),
@@ -2537,7 +4149,7 @@ export async function buildPrincipalStreamingFeed(options: {
               : [],
             tags: [],
             countries: [],
-            directors: star.kind === 'director' ? [star.name] : [],
+            directors: entry.kind === 'director' ? [entry.name] : [],
             studios: [],
             platform: null,
             audioType: null,
@@ -2551,54 +4163,7 @@ export async function buildPrincipalStreamingFeed(options: {
             trailerLocked: false,
             capsuleMeta: null,
             primarySource: 'birthday_star',
-            actionHint: `Assistir obra de ${star.name}`,
-            synergyScore: 0,
-            connections: [birthdayBadge],
-          })
-        );
-      }
-    } else if (isBrDublador && Array.isArray(fandomRow?.works_json) && personItems.length < 12) {
-      const works: any[] = fandomRow.works_json;
-      const extraWorks = works
-        .filter((w) => w?.name && !isAlreadyWatched(null, String(w.name).replace(/\s*\(\d{4}\)\s*$/, ''), null, w.year))
-        .slice(0, 8);
-      for (let wi = 0; wi < extraWorks.length && personItems.length < 14; wi++) {
-        const w = extraWorks[wi];
-        const cleanTitle = String(w.name).replace(/\s*\(\d{4}\)\s*$/, '').trim();
-        const key = `${normalizeCompareText(cleanTitle)}::${w.year ?? -1}`;
-        if (seenPersonKeys.has(key)) continue;
-        seenPersonKeys.add(key);
-        const quickHit = await quickSearchTmdbBasic(cleanTitle, w.year ?? null);
-        personItems.push(
-          enrichStreamingItem({
-            uid: `bday_${star.id}_fandom_${wi}`,
-            tmdbId: quickHit?.tmdbId || null,
-            movieId: null,
-            title: cleanTitle,
-            originalTitle: null,
-            releaseYear: w.year ?? null,
-            runtime: null,
-            posterUrl: quickHit?.posterUrl || null,
-            backdropUrl: quickHit?.backdropUrl || null,
-            synopsis: quickHit?.overview || null,
-            genres: [],
-            tags: [],
-            countries: [],
-            directors: [],
-            studios: [],
-            platform: null,
-            audioType: null,
-            userRating: null,
-            imdbRating: null,
-            metacriticScore: null,
-            rottenTomatoesScore: null,
-            voteAverage: quickHit?.voteAverage || null,
-            watched: false,
-            capsuleLocked: false,
-            trailerLocked: false,
-            capsuleMeta: null,
-            primarySource: 'birthday_star',
-            actionHint: `Ouvir dublagem de ${star.name}`,
+            actionHint: `Assistir obra de ${entry.name}`,
             synergyScore: 0,
             connections: [birthdayBadge],
           })
@@ -2607,7 +4172,7 @@ export async function buildPrincipalStreamingFeed(options: {
     }
 
     if (personItems.length > 0) {
-      const walkStar = walkSummaryById.get(star.id) || null;
+      const walkStar = walkSummaryById.get(entry.targetStarId) || null;
       const tierKey = String(walkStar?.statusTierKey || 'cement');
       const watchedCountNum = Number(walkStar?.watchedCount || 0);
       const ceilingNum = Number(walkStar?.ceiling || 0);
@@ -2623,15 +4188,15 @@ export async function buildPrincipalStreamingFeed(options: {
             watchedCount: watchedCountNum,
             ceiling: ceilingNum,
             rpgRank: rpgRankStr,
-            kind: star.kind,
-            isNewEraVisionary: Boolean(walkStar.isNewEraVisionary ?? star.isNewEraVisionary),
+            kind: entry.kind,
+            isNewEraVisionary: Boolean(walkStar.isNewEraVisionary ?? entry.isNewEraVisionary),
           })
         : null;
 
       const albumProgress: BirthdayAlbumProgress | null =
         walkStar && nextTarget
           ? {
-              albumNumber: walkStar.albumNumber ?? star.albumNumber ?? null,
+              albumNumber: walkStar.albumNumber ?? entry.albumNumber ?? null,
               watchedCount: watchedCountNum,
               ceiling: ceilingNum,
               percentage: percentageNum,
@@ -2648,8 +4213,8 @@ export async function buildPrincipalStreamingFeed(options: {
               isInaugurated: Boolean(walkStar.isInaugurated),
               isDiamond: isDiamondBool,
               creativeLine: buildCreativeAlbumLine({
-                name: star.name,
-                kind: star.kind,
+                name: entry.name,
+                kind: entry.kind,
                 watchedCount: watchedCountNum,
                 ceiling: ceilingNum,
                 percentage: percentageNum,
@@ -2666,19 +4231,19 @@ export async function buildPrincipalStreamingFeed(options: {
           : null;
 
       birthdayCelebrations.push({
-        starId: star.id,
-        name: star.name,
-        kind: star.kind,
+        starId: entry.entryId,
+        name: entry.name,
+        kind: entry.kind,
         roleLabel,
-        alameda: star.alameda,
-        icon: star.icon,
+        alameda: entry.alameda,
+        icon: entry.icon,
         photoUrl: cand.photoUrl,
         birthdayBr,
         age: cand.age,
         isDeceased: cand.isDeceased,
         isBirthdayToday: cand.daysUntil === 0,
         daysUntilBirthday: cand.daysUntil,
-        tagline: star.tagline,
+        tagline: entry.tagline,
         albumProgress,
         items: personItems,
       });
@@ -2807,8 +4372,8 @@ export async function buildPrincipalStreamingFeed(options: {
             },
           ],
         });
+        pinnedChimeraItems.push(pinnedItem);
         if (!pinnedItem.capsuleLocked) {
-          pinnedChimeraItems.push(pinnedItem);
           chimeraItems.push(pinnedItem);
         }
       }
@@ -2977,7 +4542,72 @@ export async function buildPrincipalStreamingFeed(options: {
     );
   }
 
-  // D) Cápsulas do Futuro — APENAS da aba do Passado (já lançados, sempre travados!)
+  // D) Estante Física — mídias físicas (Blu-ray / DVD) que ainda não foram assistidas
+  const physicalShelfItems: StreamingMovieItem[] = [];
+  const seenPhysicalKeys = new Set<string>();
+  for (const row of physicalShelfRes.rows || []) {
+    const mediaLabel = SHELF_MEDIA_LABEL[String(row.category || '')] || 'Disco';
+    const films = Array.isArray(row.films_json) ? row.films_json : [];
+    for (const f of films) {
+      const fTitle = String(f?.title || f?.originalTitle || '').trim();
+      if (!fTitle) continue;
+      const fTmdbId = f?.tmdbId && Number(f.tmdbId) > 0 ? Number(f.tmdbId) : null;
+      const fYear = f?.releaseYear != null ? Number(f.releaseYear) : null;
+      if (isAlreadyWatched(fTmdbId, fTitle, f?.originalTitle, fYear)) continue;
+      const key = fTmdbId ? `tmdb_${fTmdbId}` : `${normalizeCompareText(fTitle)}::${fYear ?? -1}`;
+      if (seenPhysicalKeys.has(key)) continue;
+      seenPhysicalKeys.add(key);
+
+      physicalShelfItems.push(
+        enrichStreamingItem({
+          uid: `shelf_${row.id}_${fTmdbId || normalizeCompareText(fTitle).slice(0, 18)}`,
+          tmdbId: fTmdbId,
+          movieId: null,
+          title: fTitle,
+          originalTitle: f?.originalTitle ? String(f.originalTitle) : null,
+          releaseYear: fYear,
+          runtime: f?.runtime != null ? Number(f.runtime) : null,
+          posterUrl: f?.posterUrl ? String(f.posterUrl) : null,
+          backdropUrl: f?.backdropUrl ? String(f.backdropUrl) : null,
+          synopsis: f?.overview ? String(f.overview) : null,
+          genres: Array.isArray(f?.genres) ? f.genres : [],
+          tags: [],
+          countries: Array.isArray(f?.countries) ? f.countries : [],
+          directors: Array.isArray(f?.directors) ? f.directors : [],
+          studios: Array.isArray(f?.studios) ? f.studios : [],
+          platform: null,
+          audioType: null,
+          userRating: null,
+          imdbRating: null,
+          metacriticScore: null,
+          rottenTomatoesScore: null,
+          voteAverage:
+            f?.voteAverage != null && Number(f.voteAverage) > 0
+              ? Number(Number(f.voteAverage).toFixed(1))
+              : null,
+          watched: false,
+          capsuleLocked: false,
+          trailerLocked: false,
+          capsuleMeta: null,
+          primarySource: 'physical_shelf',
+          actionHint: `Assistir da Estante Física (${mediaLabel})`,
+          synergyScore: 0,
+          connections: [
+            {
+              kind: 'physical_shelf',
+              label: `💿 Disco • ${mediaLabel}`,
+              detail: `${row.display_title || fTitle}${row.edition_label ? ` (${row.edition_label})` : ''} • Não assistido`,
+              tabTarget: 'home',
+              scopeTarget: 'physical_shelf',
+              accent: 'sky',
+            },
+          ],
+        })
+      );
+    }
+  }
+
+  // E) Cápsulas do Futuro — APENAS da aba do Passado (já lançados, sempre travados!)
   const capsulePastList = lockedIndex.list.filter((cap) => cap.vaultEra === 'past');
   const capsuleItems: StreamingMovieItem[] = capsulePastList.map((cap) =>
     enrichStreamingItem({
@@ -3038,7 +4668,9 @@ export async function buildPrincipalStreamingFeed(options: {
     tabTarget: string,
     scopeTarget: string | null = null,
     countries: string[] = [],
-    explicitConnectionKind?: StreamingConnectionBadge['kind']
+    explicitConnectionKind?: StreamingConnectionBadge['kind'],
+    maxItems = 16,
+    tags: string[] = []
   ) => {
     const out: StreamingMovieItem[] = [];
     const seen = new Set<number>();
@@ -3060,6 +4692,7 @@ export async function buildPrincipalStreamingFeed(options: {
             primarySource,
             actionHint,
             countries,
+            tags,
             extraConnections: [
               {
                 kind: resolvedKind,
@@ -3073,20 +4706,28 @@ export async function buildPrincipalStreamingFeed(options: {
           })
         )
       );
-      if (out.length >= 16) break;
+      if (out.length >= maxItems) break;
     }
     return out;
   };
 
-  const tasteItems = buildTmdbItems(
-    seededShuffle(discoveryCache?.tasteDiscoveries || [], `${dailySeedKey}:tasteList`),
-    'taste_dna',
-    'taste_tmdb',
-    `🧠 Parecido com seu Gosto`,
-    'Descoberta do seu DNA',
+  const highRatedSeedRatingLabel =
+    discoveryCache?.seedRating != null
+      ? Number(discoveryCache.seedRating).toFixed(2).replace(/0$/, '').replace(/\.0$/, '')
+      : '9+';
+  const highRatedItems = buildTmdbItems(
+    seededShuffle(discoveryCache?.highRatedDiscoveries || [], `${dailySeedKey}:highRatedList`),
+    'high_rated_sim',
+    'high_rated_similar',
+    discoveryCache?.seedTitle
+      ? `⭐ Parecido com ${discoveryCache.seedTitle}`
+      : '⭐ Parecido com Nota 9+',
+    discoveryCache?.seedTitle
+      ? `Lembra "${discoveryCache.seedTitle}" (nota ${highRatedSeedRatingLabel})`
+      : 'Semelhante a um filme com nota acima de 9 no catálogo',
     'amber',
-    'analytics',
-    null
+    'catalog',
+    'movies'
   );
 
   const lastMovieSimilarItems = buildTmdbItems(
@@ -3101,26 +4742,39 @@ export async function buildPrincipalStreamingFeed(options: {
   );
 
   // =========================================================================
-  // HERO STAGE — OS 5 SLIDES EXATOS DO DESTAQUE DE "HOJE" (GARANTINDO TRAILER!)
+  // HERO STAGE — DESTAQUES DE "HOJE" (+ BRASIL E MEU DNA, GARANTINDO TRAILER!)
   // =========================================================================
   const heroSlides: StreamingHeroSlide[] = [];
   const usedHeroUids = new Set<string>();
+  const usedHeroTmdbIds = new Set<number>();
 
   const pushHeroSlide = (slide: StreamingHeroSlide | null) => {
     if (!slide || !slide.movie) return;
     if (usedHeroUids.has(slide.movie.uid)) return;
+    if (slide.movie.tmdbId && usedHeroTmdbIds.has(Number(slide.movie.tmdbId))) return;
     usedHeroUids.add(slide.movie.uid);
+    if (slide.movie.tmdbId) usedHeroTmdbIds.add(Number(slide.movie.tmdbId));
     heroSlides.push(slide);
   };
 
+  const HERO_TRAILER_BUDGET_MS = 7500;
+  const heroStartedAt = Date.now();
   const pickWithTrailer = async (candidates: StreamingMovieItem[]): Promise<StreamingMovieItem | null> => {
-    const cleanCands = candidates.filter((it) => it && !usedHeroUids.has(it.uid) && !it.capsuleLocked);
-    for (const cand of cleanCands.slice(0, 5)) {
+    const cleanCands = candidates.filter(
+      (it) =>
+        it &&
+        !usedHeroUids.has(it.uid) &&
+        !(it.tmdbId && usedHeroTmdbIds.has(Number(it.tmdbId))) &&
+        !it.capsuleLocked
+    );
+    for (const cand of cleanCands.slice(0, 2)) {
+      if (Date.now() - heroStartedAt > HERO_TRAILER_BUDGET_MS) break;
       const tr = await getStreamingTrailerForMovie({
         tmdbId: cand.tmdbId,
         title: cand.title,
         year: cand.releaseYear,
         includeLab,
+        skipRemoteIfCoolingDown: true,
       }).catch(() => null);
       if (tr && !tr.lockedByCapsule && tr.youtubeKey) {
         return {
@@ -3134,8 +4788,77 @@ export async function buildPrincipalStreamingFeed(options: {
     return cleanCands[0] || null;
   };
 
+  if (!heroDailyLockCache || heroDailyLockCache.dailySeedKey !== dailySeedKey) {
+    heroDailyLockCache = {
+      dailySeedKey,
+      lastMovieId: latestMovieId,
+      picksBySlot: new Map(),
+    };
+  } else if (heroDailyLockCache.lastMovieId !== latestMovieId) {
+    // Ao cadastrar/alterar o último filme visto, apenas o destaque "Parecido com Último Filme" reavalia
+    heroDailyLockCache.lastMovieId = latestMovieId;
+    heroDailyLockCache.picksBySlot.delete('last');
+  }
+
+  const pickHeroSlot = async (
+    slotKey: string,
+    candidates: StreamingMovieItem[],
+    opts?: { preferUidPrefix?: string }
+  ): Promise<StreamingMovieItem | null> => {
+    const cleanCands = candidates.filter(
+      (it) =>
+        it &&
+        !usedHeroUids.has(it.uid) &&
+        !(it.tmdbId && usedHeroTmdbIds.has(Number(it.tmdbId))) &&
+        !it.capsuleLocked
+    );
+    if (cleanCands.length === 0) return null;
+
+    const lockedToken = heroDailyLockCache?.picksBySlot.get(slotKey);
+    if (lockedToken) {
+      const lockedMatch = cleanCands.find(
+        (c) => c.uid === lockedToken || (c.tmdbId && lockedToken === `tmdb:${Number(c.tmdbId)}`)
+      );
+      const shouldPreferPin =
+        Boolean(opts?.preferUidPrefix) &&
+        cleanCands.some((c) => c.uid.startsWith(opts!.preferUidPrefix!)) &&
+        !lockedMatch?.uid.startsWith(opts!.preferUidPrefix!);
+
+      if (lockedMatch && !shouldPreferPin) {
+        if (!lockedMatch.backdropUrl || !lockedMatch.synopsis) {
+          const tr = await getStreamingTrailerForMovie({
+            tmdbId: lockedMatch.tmdbId,
+            title: lockedMatch.title,
+            year: lockedMatch.releaseYear,
+            includeLab,
+            skipRemoteIfCoolingDown: true,
+          }).catch(() => null);
+          if (tr && !tr.lockedByCapsule) {
+            return {
+              ...lockedMatch,
+              tmdbId: lockedMatch.tmdbId || tr.tmdbId || null,
+              backdropUrl: lockedMatch.backdropUrl || tr.backdropUrl || null,
+              synopsis: lockedMatch.synopsis || tr.overview || null,
+            };
+          }
+        }
+        return lockedMatch;
+      }
+    }
+
+    const picked = await pickWithTrailer(cleanCands);
+    if (picked) {
+      heroDailyLockCache?.picksBySlot.set(
+        slotKey,
+        picked.tmdbId ? `tmdb:${Number(picked.tmdbId)}` : picked.uid
+      );
+    }
+    return picked;
+  };
+
   // Slide 1: Filme aleatório (seed diário) da Sessão Secreta
-  const heroSecretPick = await pickWithTrailer(
+  const heroSecretPick = await pickHeroSlot(
+    'secret',
     seededShuffle(
       secretItems.filter((it) => it.posterUrl && !it.capsuleLocked),
       `${dailySeedKey}:heroSecret`
@@ -3159,10 +4882,9 @@ export async function buildPrincipalStreamingFeed(options: {
     ...seededShuffle(pinnedChimeraItems, `${dailySeedKey}:heroChimeraPinned`),
     ...seededShuffle(otherChimeraItems, `${dailySeedKey}:heroChimera`),
   ];
-  const heroChimeraPick =
-    (pinnedChimeraItems.length > 0
-      ? await pickWithTrailer(pinnedChimeraItems) || pinnedChimeraItems[0]
-      : null) || (await pickWithTrailer(orderedHeroChimeraCandidates));
+  const heroChimeraPick = await pickHeroSlot('chimera', orderedHeroChimeraCandidates, {
+    preferUidPrefix: 'chimera_pinned_',
+  });
   if (heroChimeraPick) {
     const isPinnedHero = heroChimeraPick.uid.startsWith('chimera_pinned_');
     pushHeroSlide({
@@ -3175,23 +4897,24 @@ export async function buildPrincipalStreamingFeed(options: {
     });
   }
 
-  // Slide 3: Um filme parecido com o meu gosto
-  const heroTastePick = await pickWithTrailer(tasteItems);
-  if (heroTastePick) {
+  // Slide 3: Um filme parecido com um filme nota > 9 do catálogo (substituindo "Seu DNA")
+  const heroHighRatedPick = await pickHeroSlot('high_rated', highRatedItems);
+  if (heroHighRatedPick) {
     pushHeroSlide({
-      id: `hero_taste_${heroTastePick.uid}`,
-      eyebrow: '🧠 Parecido com Seu Gosto',
+      id: `hero_high_rated_${heroHighRatedPick.uid}`,
+      eyebrow: discoveryCache?.seedTitle
+        ? `⭐ Nota ${highRatedSeedRatingLabel} • Parecido com "${discoveryCache.seedTitle}"`
+        : '⭐ Parecido com Nota 9+',
       eyebrowAccent: 'amber',
-      headlineNote:
-        discoveryCache?.seedTitle
-          ? `Baseado em "${discoveryCache.seedTitle}" e seus gêneros favoritos`
-          : 'Curadoria pelo seu perfil de notas altas',
-      movie: heroTastePick,
+      headlineNote: discoveryCache?.seedTitle
+        ? `Recomendado porque lembra "${discoveryCache.seedTitle}" (sua nota ${highRatedSeedRatingLabel})`
+        : 'Recomendado a partir de um dos seus filmes com nota acima de 9',
+      movie: heroHighRatedPick,
     });
   }
 
   // Slide 4: Um filme parecido com o último filme assistido
-  const heroLastSimilarPick = await pickWithTrailer(lastMovieSimilarItems);
+  const heroLastSimilarPick = await pickHeroSlot('last', lastMovieSimilarItems);
   if (heroLastSimilarPick) {
     pushHeroSlide({
       id: `hero_last_${heroLastSimilarPick.uid}`,
@@ -3203,7 +4926,8 @@ export async function buildPrincipalStreamingFeed(options: {
   }
 
   // Slide 5: Um filme da Constelação (Observatório Astral)
-  const heroConstPick = await pickWithTrailer(
+  const heroConstPick = await pickHeroSlot(
+    'const',
     seededShuffle(constellationItems, `${dailySeedKey}:heroConst`)
   );
   if (heroConstPick) {
@@ -3217,73 +4941,74 @@ export async function buildPrincipalStreamingFeed(options: {
     });
   }
 
-  // =========================================================================
-  // METADE 1 — FILEIRAS NA ORDEM PEDIDA PELO USUÁRIO
-  // =========================================================================
-  const watchNextRows: StreamingCarouselRow[] = [];
-
-  // 1. ASSISTIR HOJE — MISTURA DE TUDO (Sessão Secreta selecionados + Quimera fila + Constelação + Universos + Cápsula do Passado travada)
-  const allowInWatchTodayMix = (it: StreamingMovieItem) =>
-    !it.capsuleLocked || it.capsuleMeta?.vaultEra === 'past';
-  const mixBuckets: StreamingMovieItem[][] = [
-    seededShuffle(secretItems.filter(allowInWatchTodayMix), `${dailySeedKey}:mixSecret`),
-    [
-      ...pinnedChimeraItems.filter(allowInWatchTodayMix),
-      ...seededShuffle(
-        otherChimeraItems.filter(allowInWatchTodayMix),
-        `${dailySeedKey}:mixChimera`
-      ),
-    ],
-    seededShuffle(constellationItems.filter(allowInWatchTodayMix), `${dailySeedKey}:mixConst`),
-    seededShuffle(universeItems.filter(allowInWatchTodayMix), `${dailySeedKey}:mixUni`),
-    seededShuffle(capsuleItems, `${dailySeedKey}:mixCapPast`),
-  ];
-
-  const watchTodayMix: StreamingMovieItem[] = [];
-  const seenMixIds = new Set<string>();
-  let cursor = 0;
-  while (watchTodayMix.length < 24 && cursor < 20) {
-    let addedInPass = false;
-    for (const bucket of mixBuckets) {
-      if (cursor < bucket.length) {
-        const cand = bucket[cursor];
-        const dedupKey = cand.tmdbId
-          ? `tmdb_${cand.tmdbId}`
-          : `${normalizeCompareText(cand.title)}::${cand.releaseYear ?? -1}`;
-        if (!seenMixIds.has(dedupKey)) {
-          seenMixIds.add(dedupKey);
-          watchTodayMix.push(cand);
-        }
-        addedInPass = true;
-        if (watchTodayMix.length >= 24) break;
-      }
-    }
-    if (!addedInPass) break;
-    cursor += 1;
-  }
-
-  if (watchTodayMix.length > 0) {
-    watchNextRows.push({
-      id: 'assistir_hoje_mix',
-      section: 'watch_next',
-      title: 'Assistir Hoje • Mix do Seu Universo',
-      subtitle:
-        'Mistura dos filmes já selecionados na Sessão Secreta, Quimera, Constelação, Sagas e Cofre do Passado (travado)',
-      icon: '✨',
-      accent: 'fuchsia',
-      moodTags: ['all', 'queue', 'missions'],
-      items: watchTodayMix,
+  // Slide 6: Um filme da Estante Física ainda não assistido
+  const heroShelfPick = await pickHeroSlot(
+    'shelf',
+    seededShuffle(
+      physicalShelfItems.filter((it) => it.posterUrl && !it.capsuleLocked),
+      `${dailySeedKey}:heroShelf`
+    )
+  );
+  if (heroShelfPick) {
+    pushHeroSlide({
+      id: `hero_shelf_${heroShelfPick.uid}`,
+      eyebrow: '💿 Estante Física • Disco de Hoje',
+      eyebrowAccent: 'sky',
+      headlineNote:
+        heroShelfPick.connections.find((c) => c.kind === 'physical_shelf')?.detail ||
+        'Edição da sua Estante Física que você ainda não assistiu',
+      movie: heroShelfPick,
     });
   }
 
-  // 2. FILMES DO BRASIL (para assistir / descobrir)
-  const brazilFromPool = secretPoolRows
-    .filter((row) => {
-      const countries: string[] = Array.isArray(row.resolved_json?.countries)
-        ? row.resolved_json.countries
-        : [];
-      return countries.some((c) => normalizeCompareText(c) === 'brasil');
-    })
+  // Slide 7: 1 filme sorteado de uma Tag temática diferente da fileira
+  const heroTagInfo = discoveryCache?.chosenHeroTag || null;
+  const heroTagSlug = heroTagInfo
+    ? normalizeCompareText(heroTagInfo.tag).replace(/\s+/g, '_')
+    : 'tag';
+  const heroTagItems = heroTagInfo
+    ? buildTmdbItems(
+        seededShuffle(discoveryCache?.heroTagDiscoveries || [], `${dailySeedKey}:heroTagList`),
+        `tag_hero_${heroTagSlug}`,
+        'tag_discovery',
+        `${heroTagInfo.icon} Tag: ${heroTagInfo.tag}`,
+        `Descobrir filme da tag "${heroTagInfo.tag}"`,
+        heroTagInfo.accent,
+        'catalog',
+        'movies',
+        [],
+        'tag',
+        8,
+        [heroTagInfo.tag]
+      )
+    : [];
+  const heroTagPick = await pickHeroSlot('tag', heroTagItems);
+  if (heroTagPick && heroTagInfo) {
+    pushHeroSlide({
+      id: `hero_tag_${heroTagPick.uid}`,
+      eyebrow: `${heroTagInfo.icon} Tag do Dia: ${heroTagInfo.tag}`,
+      eyebrowAccent: heroTagInfo.accent,
+      headlineNote: `1 filme sorteado com a tag temática "${heroTagInfo.tag}" do seu Catálogo`,
+      movie: heroTagPick,
+    });
+  }
+
+  // Slide 8: 1 filme do Brasil sorteado para o Destaque Principal
+  const brazilPoolMerged: any[] = [];
+  const seenBrPoolIds = new Set<number>();
+  for (const row of brazilPoolRes.rows || []) {
+    const rid = Number(row.id);
+    if (seenBrPoolIds.has(rid)) continue;
+    const countries: string[] = Array.isArray(row.resolved_json?.countries)
+      ? row.resolved_json.countries
+      : [];
+    if (!countries.some((c) => normalizeCompareText(c) === 'brasil')) continue;
+    seenBrPoolIds.add(rid);
+    brazilPoolMerged.push(row);
+  }
+
+  const brazilFromPool = seededShuffle(brazilPoolMerged, `${dailySeedKey}:brPool`)
+    .slice(0, 10)
     .map((row) => {
       const resMv = row.resolved_json || null;
       return enrichStreamingItem({
@@ -3338,28 +5063,571 @@ export async function buildPrincipalStreamingFeed(options: {
     'emerald',
     'catalog',
     'movies',
-    ['Brasil']
+    ['Brasil'],
+    undefined,
+    10
   );
 
   const brazilCombined: StreamingMovieItem[] = [];
   const seenBrKeys = new Set<string>();
-  for (const item of [...brazilFromPool, ...brazilFromTmdb]) {
-    const k = item.tmdbId ? `tmdb_${item.tmdbId}` : `${normalizeCompareText(item.title)}::${item.releaseYear ?? -1}`;
-    if (seenBrKeys.has(k)) continue;
-    seenBrKeys.add(k);
-    brazilCombined.push(item);
+  const maxBrLen = Math.max(brazilFromPool.length, brazilFromTmdb.length);
+  for (let i = 0; i < maxBrLen && brazilCombined.length < 10; i += 1) {
+    for (const srcList of [brazilFromPool, brazilFromTmdb]) {
+      const item = srcList[i];
+      if (!item) continue;
+      const k = item.tmdbId ? `tmdb_${item.tmdbId}` : `${normalizeCompareText(item.title)}::${item.releaseYear ?? -1}`;
+      if (seenBrKeys.has(k)) continue;
+      seenBrKeys.add(k);
+      brazilCombined.push(item);
+      if (brazilCombined.length >= 10) break;
+    }
   }
 
-  if (brazilCombined.length > 0) {
+  const heroBrazilPick = await pickHeroSlot(
+    'brazil',
+    seededShuffle(brazilCombined, `${dailySeedKey}:heroBrazil`)
+  );
+  if (heroBrazilPick) {
+    pushHeroSlide({
+      id: `hero_brazil_${heroBrazilPick.uid}`,
+      eyebrow: '🇧🇷 Filmes do Brasil',
+      eyebrowAccent: 'emerald',
+      headlineNote:
+        heroBrazilPick.connections
+          .filter((c) => !String(c.label || '').includes('🇧🇷'))
+          .map((c) => c.label)
+          .slice(0, 2)
+          .join(' • ') ||
+        'Destaque do cinema brasileiro selecionado especialmente para hoje',
+      movie: heroBrazilPick,
+    });
+  }
+
+  // Build dos 15 filmes da fileira "Meu DNA" + 1 filme exclusivo no Hero Banner
+  const buildDnaItems = (
+    rawList: any[],
+    prefix: string,
+    maxItems: number,
+    excludeTmdbIds?: Set<number>
+  ) => {
+    const out: StreamingMovieItem[] = [];
+    const seen = new Set<number>();
+    for (const raw of rawList || []) {
+      if (!raw?.id || !raw?.poster_path) continue;
+      const tid = Number(raw.id);
+      if (seen.has(tid) || (excludeTmdbIds && excludeTmdbIds.has(tid))) continue;
+      const yr = parseYear(raw.release_date);
+      if (isAlreadyWatched(tid, raw.title, raw.original_title, yr)) continue;
+      seen.add(tid);
+
+      const baseItem = mapTmdbRawToItem(raw, {
+        uidPrefix: prefix,
+        primarySource: 'meu_dna',
+        actionHint: 'Descoberta do seu DNA cinematográfico',
+        countries: Array.isArray(raw.countries) ? raw.countries : [],
+        tags: [],
+        extraConnections: [
+          {
+            kind: 'taste',
+            label: '🧬 Meu DNA',
+            detail: 'Sorteado a partir dos seus parâmetros favoritos',
+            tabTarget: 'catalog',
+            scopeTarget: 'movies',
+            accent: 'purple',
+          },
+        ],
+      });
+      if (raw.runtime != null) baseItem.runtime = Number(raw.runtime);
+      if (raw.isShort) baseItem.isShort = true;
+      baseItem.dnaMystery = true;
+      out.push(enrichStreamingItem(baseItem));
+      if (out.length >= maxItems) break;
+    }
+    return out;
+  };
+
+  const meuDnaRowItems = buildDnaItems(
+    discoveryCache?.dnaRowDiscoveries || [],
+    'dna_row',
+    15
+  );
+  const dnaRowTmdbIds = new Set<number>(
+    meuDnaRowItems.map((it) => Number(it.tmdbId || 0)).filter(Boolean)
+  );
+  const heroDnaCandidates = buildDnaItems(
+    discoveryCache?.dnaHeroDiscoveries || [],
+    'dna_hero',
+    10,
+    dnaRowTmdbIds
+  );
+
+  // Slide 9: 1 filme exclusivo de Meu DNA no Hero Banner (sem revelar qual tema ou estrela originou)
+  const heroDnaPick = await pickHeroSlot(
+    'dna',
+    seededShuffle(heroDnaCandidates, `${dailySeedKey}:heroDna`)
+  );
+  if (heroDnaPick) {
+    pushHeroSlide({
+      id: `hero_dna_${heroDnaPick.uid}`,
+      eyebrow: '🧬 Meu DNA',
+      eyebrowAccent: 'purple',
+      headlineNote: 'Descoberta sorteada especialmente a partir do seu DNA cinematográfico',
+      movie: heroDnaPick,
+    });
+  }
+
+  // =========================================================================
+  // METADE 1 — FILEIRAS NA ORDEM PEDIDA PELO USUÁRIO
+  // =========================================================================
+  const watchNextRows: StreamingCarouselRow[] = [];
+
+  // 0. FIXADOS PELO USUÁRIO (sempre no topo de "O Que Assistir Hoje")
+  const pinnedWatchItems: StreamingMovieItem[] = activePinnedRows.map((prow) => {
+    const snap = prow.item_snapshot && typeof prow.item_snapshot === 'object' ? prow.item_snapshot : {};
+    return enrichStreamingItem({
+      uid: `pinned_${prow.id}`,
+      tmdbId: prow.tmdb_id ? Number(prow.tmdb_id) : null,
+      movieId: null,
+      title: String(prow.title || 'Filme Fixado'),
+      originalTitle: prow.original_title ? String(prow.original_title) : null,
+      releaseYear: prow.release_year != null ? Number(prow.release_year) : null,
+      runtime: snap.runtime != null ? Number(snap.runtime) : null,
+      posterUrl: prow.poster_url ? String(prow.poster_url) : null,
+      backdropUrl: prow.backdrop_url ? String(prow.backdrop_url) : null,
+      synopsis: prow.synopsis ? String(prow.synopsis) : null,
+      genres: Array.isArray(snap.genres) ? snap.genres : [],
+      tags: Array.isArray(snap.tags) ? snap.tags : [],
+      countries: Array.isArray(snap.countries) ? snap.countries : [],
+      directors: Array.isArray(snap.directors) ? snap.directors : [],
+      studios: Array.isArray(snap.studios) ? snap.studios : [],
+      platform: null,
+      audioType: null,
+      userRating: null,
+      imdbRating: snap.imdbRating != null ? Number(snap.imdbRating) : null,
+      metacriticScore: null,
+      rottenTomatoesScore: null,
+      voteAverage: snap.voteAverage != null ? Number(snap.voteAverage) : null,
+      watched: false,
+      capsuleLocked: false,
+      trailerLocked: false,
+      capsuleMeta: null,
+      primarySource: (snap.primarySource as any) || 'catalog',
+      actionHint: snap.actionHint ? String(snap.actionHint) : 'Fixado para assistir depois',
+      synergyScore: 0,
+      connections: Array.isArray(snap.connections) ? snap.connections : [],
+      isPinned: true,
+      pinKey: String(prow.pin_key),
+      pinnedAt: prow.pinned_at ? new Date(prow.pinned_at).toISOString() : null,
+    });
+  });
+
+  // 1. ASSISTIR HOJE — MIX DO SEU UNIVERSO (Todos os Fixados sempre em primeiro fora do teto + até 25 aleatórios)
+  const allowInWatchTodayMix = (it: StreamingMovieItem) =>
+    !it.capsuleLocked || it.capsuleMeta?.vaultEra === 'past';
+
+  const getMixDedupKey = (cand: StreamingMovieItem) =>
+    cand.tmdbId
+      ? `tmdb_${cand.tmdbId}`
+      : `${normalizeCompareText(cand.title)}::${cand.releaseYear ?? -1}`;
+
+  const pinnedMixItems: StreamingMovieItem[] = [];
+  const seenMixIds = new Set<string>();
+  for (const pinnedItem of [...pinnedWatchItems, ...pinnedChimeraItems]) {
+    const dk = getMixDedupKey(pinnedItem);
+    if (seenMixIds.has(dk)) continue;
+    seenMixIds.add(dk);
+    pinnedMixItems.push(pinnedItem);
+  }
+
+  const rawMixBuckets: StreamingMovieItem[][] = [
+    seededShuffle(secretItems.filter(allowInWatchTodayMix), `${dailySeedKey}:mixSecret`),
+    seededShuffle(physicalShelfItems.filter(allowInWatchTodayMix), `${dailySeedKey}:mixShelf`),
+    seededShuffle(constellationItems.filter(allowInWatchTodayMix), `${dailySeedKey}:mixConst`),
+    seededShuffle(universeItems.filter(allowInWatchTodayMix), `${dailySeedKey}:mixUni`),
+    seededShuffle(capsuleItems, `${dailySeedKey}:mixCapPast`),
+  ].filter((b) => b.length > 0);
+  const mixBuckets = seededShuffle(rawMixBuckets, `${dailySeedKey}:mixBuckets`);
+
+  const WATCH_TODAY_MIX_LIMIT = 25;
+  const dailyMixCore: StreamingMovieItem[] = [];
+  const maxBucketLen = mixBuckets.reduce((m, b) => Math.max(m, b.length), 0);
+  for (let cursor = 0; cursor < maxBucketLen && dailyMixCore.length < WATCH_TODAY_MIX_LIMIT; cursor += 1) {
+    for (const bucket of mixBuckets) {
+      if (cursor >= bucket.length) continue;
+      const cand = bucket[cursor];
+      const dedupKey = getMixDedupKey(cand);
+      if (!seenMixIds.has(dedupKey)) {
+        seenMixIds.add(dedupKey);
+        dailyMixCore.push(cand);
+        if (dailyMixCore.length >= WATCH_TODAY_MIX_LIMIT) break;
+      }
+    }
+  }
+  const watchTodayMix = [
+    ...pinnedMixItems,
+    ...seededShuffle(dailyMixCore, `${dailySeedKey}:mixCoreOrder`),
+  ];
+
+  if (watchTodayMix.length > 0) {
     watchNextRows.push({
-      id: 'filmes_do_brasil',
+      id: 'assistir_hoje_mix',
       section: 'watch_next',
-      title: 'Filmes do Brasil',
-      subtitle: 'Produções brasileiras da sua fila e destaques nacionais para assistir',
-      icon: '🇧🇷',
-      accent: 'emerald',
-      moodTags: ['all', 'brazil', 'taste'],
-      items: brazilCombined,
+      title: 'Assistir Hoje • Mix do Seu Universo',
+      subtitle:
+        'Seus Fixados sempre nos primeiros lugares (sem contar no teto de 25) + mistura do dia com 25 de Sessão Secreta, Quimeras fixadas, Estante Física (💿), Constelação, Sagas e Cofre do Passado (travado)',
+      icon: '✨',
+      accent: 'fuchsia',
+      moodTags:
+        pinnedMixItems.length > 0
+          ? ['all', 'queue', 'pinned', 'missions']
+          : ['all', 'queue', 'missions'],
+      items: watchTodayMix,
+    });
+  }
+
+  // 2. MEU DNA (logo após o Álbum da Fama — teto 15: 10 temáticos + 5 misturas)
+  if (meuDnaRowItems.length > 0) {
+    watchNextRows.push({
+      id: 'meu_dna',
+      section: 'watch_next',
+      title: 'Meu DNA',
+      subtitle: 'Seleção sorteada dos seus temas, estúdios e estrelas favoritos (10 temáticos + 5 misturas)',
+      icon: '🧬',
+      accent: 'purple',
+      moodTags: ['all', 'dna', 'taste', 'discovery'],
+      items: meuDnaRowItems,
+    });
+  }
+
+  // 3. QUASE LÁ • FALTA 1 FILME! (Sagas, Álbum da Fama, Constelações & Boxes da Estante a 1–2 passos de concluir — teto 10)
+  const buildAlmostCompleteRowItems = (): StreamingMovieItem[] => {
+    const p1Sagas: StreamingMovieItem[] = [];
+    const p2Sagas: StreamingMovieItem[] = [];
+    for (const saga of universeCodexRes?.sagas || []) {
+      if (saga.isCompleted || Number(saga.watchedCount || 0) <= 0) continue;
+      const missingMovies = (saga.movies || []).filter(
+        (m: any) => !m.watched && !isAlreadyWatched(m.tmdbId ? Number(m.tmdbId) : null, m.title, m.originalTitle, m.year)
+      );
+      if (missingMovies.length !== 1 && missingMovies.length !== 2) continue;
+      const rem = missingMovies.length;
+      const targetMv = missingMovies[0];
+      const enriched = enrichStreamingItem({
+        uid: `almost_uni_${saga.id}_${targetMv.order}`,
+        tmdbId: (targetMv as any).tmdbId ? Number((targetMv as any).tmdbId) : null,
+        movieId: null,
+        title: targetMv.title,
+        originalTitle: targetMv.originalTitle || null,
+        releaseYear: targetMv.year || null,
+        runtime: null,
+        posterUrl: targetMv.posterUrl || null,
+        backdropUrl: null,
+        synopsis: null,
+        genres: [],
+        tags: [],
+        countries: [],
+        directors: [],
+        studios: [],
+        platform: null,
+        audioType: null,
+        userRating: null,
+        imdbRating: null,
+        metacriticScore: null,
+        rottenTomatoesScore: null,
+        voteAverage: null,
+        watched: false,
+        capsuleLocked: false,
+        trailerLocked: false,
+        capsuleMeta: null,
+        primarySource: 'universe',
+        actionHint: rem === 1 ? `Falta só ESTE filme para 100% da saga!` : `Faltam ${rem} filmes para fechar a saga`,
+        synergyScore: 0,
+        connections: [
+          {
+            kind: 'universe',
+            label: `🎯 Falta ${rem} • ${saga.title}`,
+            detail: `${saga.watchedCount}/${saga.totalCount} concluídos • Fecha 100% da saga`,
+            tabTarget: 'catalog',
+            scopeTarget: 'universes',
+            accent: 'indigo',
+          },
+        ],
+      });
+      if (enriched.capsuleLocked) continue;
+      (rem === 1 ? p1Sagas : p2Sagas).push(enriched);
+    }
+
+    const resolveAlbumScopeLocal = (k: WalkStarKind): 'actors' | 'directors' | 'dubladores' | 'composers' =>
+      k === 'director' ? 'directors' : k === 'dublador' ? 'dubladores' : k === 'composer' ? 'composers' : 'actors';
+
+    const p1Walk: StreamingMovieItem[] = [];
+    const p2Walk: StreamingMovieItem[] = [];
+    const seenWalkTargetStarIds = new Set<string>();
+    for (const entry of walkAlbumIndexes.indexedEntries) {
+      if (seenWalkTargetStarIds.has(entry.targetStarId)) continue;
+      const ws = walkSummaryById.get(entry.targetStarId);
+      if (!ws || Number(ws.watchedCount || 0) <= 0 || entry.credits.length === 0) continue;
+      const nextTarget = resolveNextRankTarget({
+        watchedCount: Number(ws.watchedCount || 0),
+        ceiling: Number(ws.ceiling || 0),
+        rpgRank: String(ws.rpgRank || 'E'),
+        kind: entry.kind,
+        isNewEraVisionary: Boolean(ws.isNewEraVisionary ?? entry.isNewEraVisionary),
+      });
+      if (nextTarget.filmsToNextRank !== 1 && nextTarget.filmsToNextRank !== 2) continue;
+
+      let chosenCredit: any = null;
+      for (const req of entry.curatedReqs || []) {
+        const cleanReq = String(req.name || '').replace(/\s*\(\d{4}\)\s*$/, '').trim();
+        const patSet = new Set((req.patterns || [cleanReq]).map((p: string) => normalizeCompareText(p)));
+        const hit = entry.credits.find(
+          (c: any) =>
+            c?.poster_path &&
+            c?.id &&
+            (patSet.has(normalizeCompareText(c.title)) || patSet.has(normalizeCompareText(c.original_title))) &&
+            !isAlreadyWatched(Number(c.id), c.title, c.original_title, c.release_year) &&
+            !findMatchingLockedCapsule({ tmdbId: Number(c.id), title: c.title, originalTitle: c.original_title, releaseYear: c.release_year }, lockedIndex)
+        );
+        if (hit) {
+          chosenCredit = hit;
+          break;
+        }
+      }
+      if (!chosenCredit) {
+        chosenCredit = [...entry.credits]
+          .filter(
+            (c: any) =>
+              c?.poster_path &&
+              c?.id &&
+              !isAlreadyWatched(Number(c.id), c.title, c.original_title, c.release_year) &&
+              !findMatchingLockedCapsule({ tmdbId: Number(c.id), title: c.title, originalTitle: c.original_title, releaseYear: c.release_year }, lockedIndex)
+          )
+          .sort((a: any, b: any) => Number(b.vote_count || 0) - Number(a.vote_count || 0))[0];
+      }
+      if (!chosenCredit) continue;
+
+      seenWalkTargetStarIds.add(entry.targetStarId);
+      const rem = nextTarget.filmsToNextRank;
+      const targetRankStr = nextTarget.nextRankIsExtraStar ? '+1 ★ Extra' : `Rank ${nextTarget.nextRank}`;
+      const enriched = enrichStreamingItem({
+        uid: `almost_walk_${entry.entryId}_${chosenCredit.id}`,
+        tmdbId: Number(chosenCredit.id),
+        movieId: null,
+        title: String(chosenCredit.title || chosenCredit.original_title || 'Filme'),
+        originalTitle: chosenCredit.original_title || null,
+        releaseYear: chosenCredit.release_year || null,
+        runtime: null,
+        posterUrl: toTmdbImageUrl(chosenCredit.poster_path, 'w500'),
+        backdropUrl: toTmdbImageUrl(chosenCredit.backdrop_path, 'w1280'),
+        synopsis: null,
+        genres: Array.isArray(chosenCredit.genre_ids)
+          ? chosenCredit.genre_ids.map((gid: number) => TMDB_GENRE_ID_TO_PT[Number(gid)]).filter(Boolean)
+          : [],
+        tags: [],
+        countries: [],
+        directors: entry.kind === 'director' ? [entry.name] : [],
+        studios: [],
+        platform: null,
+        audioType: null,
+        userRating: null,
+        imdbRating: null,
+        metacriticScore: null,
+        rottenTomatoesScore: null,
+        voteAverage: chosenCredit.vote_average ? Number(Number(chosenCredit.vote_average).toFixed(1)) : null,
+        watched: false,
+        capsuleLocked: false,
+        trailerLocked: false,
+        capsuleMeta: null,
+        primarySource: 'walk_of_fame',
+        actionHint: `Falta ${rem} para ${targetRankStr} de ${entry.name}`,
+        synergyScore: 0,
+        connections: [
+          {
+            kind: 'walk_of_fame',
+            label: `⭐ Falta ${rem} • ${entry.name}`,
+            detail: `Sobe para ${targetRankStr} (${ws.watchedCount}/${ws.ceiling} filmes)`,
+            tabTarget: 'walk_of_fame',
+            scopeTarget: resolveAlbumScopeLocal(entry.kind),
+            accent: 'amber',
+          },
+        ],
+      });
+      if (enriched.capsuleLocked) continue;
+      (rem === 1 ? p1Walk : p2Walk).push(enriched);
+    }
+
+    const p1Obs: StreamingMovieItem[] = [];
+    const p2Obs: StreamingMovieItem[] = [];
+    for (const c of observatoryStatusRes?.constellations || []) {
+      const movieStars = (Array.isArray(c.stars) ? c.stars : []).filter((s: any) => s.role === 'movie');
+      const watchedAny = movieStars.some((s: any) => s.watched || s.catalogWatched);
+      if (!watchedAny) continue;
+      const unwatchedStars = movieStars.filter(
+        (s: any) =>
+          !s.watched &&
+          !s.catalogWatched &&
+          !isAlreadyWatched(null, s.title || s.starName, s.originalTitle, s.year)
+      );
+      if (unwatchedStars.length !== 1 && unwatchedStars.length !== 2) continue;
+      const rem = unwatchedStars.length;
+      const node = unwatchedStars[0];
+      const safeTitle = String(node.title || node.originalTitle || node.starName || 'Estrela');
+      const enriched = enrichStreamingItem({
+        uid: `almost_obs_${c.id}_${node.nodeIndex ?? 0}`,
+        tmdbId: null,
+        movieId: null,
+        title: safeTitle,
+        originalTitle: node.originalTitle || null,
+        releaseYear: node.year || null,
+        runtime: null,
+        posterUrl: node.posterUrl || null,
+        backdropUrl: null,
+        synopsis: null,
+        genres: [],
+        tags: [],
+        countries: [],
+        directors: [],
+        studios: [],
+        platform: null,
+        audioType: null,
+        userRating: null,
+        imdbRating: null,
+        metacriticScore: null,
+        rottenTomatoesScore: null,
+        voteAverage: null,
+        watched: false,
+        capsuleLocked: false,
+        trailerLocked: false,
+        capsuleMeta: null,
+        primarySource: 'observatory',
+        actionHint: `Falta ${rem} estrela para fechar ${c.name}`,
+        synergyScore: 0,
+        connections: [
+          {
+            kind: 'observatory',
+            label: `${c.symbol || '🔭'} Falta ${rem} • ${c.name}`,
+            detail: `${node.starName || 'Estrela final'} • Ilumina 100% da constelação`,
+            tabTarget: 'guilda',
+            scopeTarget: 'observatory',
+            accent: 'cyan',
+          },
+        ],
+      });
+      if (enriched.capsuleLocked) continue;
+      (rem === 1 ? p1Obs : p2Obs).push(enriched);
+    }
+
+    const p1Boxes: StreamingMovieItem[] = [];
+    const p2Boxes: StreamingMovieItem[] = [];
+    for (const row of physicalShelfRes.rows || []) {
+      const films: any[] = Array.isArray(row.films_json) ? row.films_json : [];
+      if (films.length <= 1) continue;
+      let watchedInBox = 0;
+      const missingInBox: any[] = [];
+      for (const f of films) {
+        if (!f?.title) continue;
+        if (isAlreadyWatched(f.tmdbId ? Number(f.tmdbId) : null, f.title, f.originalTitle, f.releaseYear)) {
+          watchedInBox += 1;
+        } else {
+          missingInBox.push(f);
+        }
+      }
+      if (watchedInBox <= 0 || (missingInBox.length !== 1 && missingInBox.length !== 2)) continue;
+      const rem = missingInBox.length;
+      const f = missingInBox[0];
+      const enriched = enrichStreamingItem({
+        uid: `almost_box_${row.id}_${f.tmdbId || normalizeCompareText(f.title).slice(0, 14)}`,
+        tmdbId: f.tmdbId ? Number(f.tmdbId) : null,
+        movieId: null,
+        title: String(f.title),
+        originalTitle: f.originalTitle || null,
+        releaseYear: f.releaseYear ?? null,
+        runtime: f.runtime ?? null,
+        posterUrl: f.posterUrl || null,
+        backdropUrl: f.backdropUrl || null,
+        synopsis: f.overview || null,
+        genres: Array.isArray(f.genres) ? f.genres : [],
+        tags: [],
+        countries: Array.isArray(f.countries) ? f.countries : [],
+        directors: Array.isArray(f.directors) ? f.directors : [],
+        studios: Array.isArray(f.studios) ? f.studios : [],
+        platform: null,
+        audioType: null,
+        userRating: null,
+        imdbRating: null,
+        metacriticScore: null,
+        rottenTomatoesScore: null,
+        voteAverage: f.voteAverage != null ? Number(f.voteAverage) : null,
+        watched: false,
+        capsuleLocked: false,
+        trailerLocked: false,
+        capsuleMeta: null,
+        primarySource: 'physical_shelf',
+        actionHint: `Falta ${rem} para fechar ${row.display_title}`,
+        synergyScore: 0,
+        connections: [
+          {
+            kind: 'physical_shelf',
+            label: `💿 Falta ${rem} • ${row.display_title}`,
+            detail: `${watchedInBox}/${films.length} vistos • Completa o box da Estante`,
+            tabTarget: 'home',
+            scopeTarget: 'physical_shelf',
+            accent: 'sky',
+          },
+        ],
+      });
+      if (enriched.capsuleLocked) continue;
+      (rem === 1 ? p1Boxes : p2Boxes).push(enriched);
+    }
+
+    const out: StreamingMovieItem[] = [];
+    const seenKeys = new Set<string>();
+    const pushBucketsInterleaved = (buckets: StreamingMovieItem[][]) => {
+      const shuffled = buckets.filter((b) => b.length > 0);
+      const maxL = shuffled.reduce((m, b) => Math.max(m, b.length), 0);
+      for (let i = 0; i < maxL && out.length < 10; i += 1) {
+        for (const b of shuffled) {
+          const it = b[i];
+          if (!it) continue;
+          const k = it.tmdbId ? `tmdb_${it.tmdbId}` : `${normalizeCompareText(it.title)}::${it.releaseYear ?? -1}`;
+          if (seenKeys.has(k)) continue;
+          seenKeys.add(k);
+          out.push(it);
+          if (out.length >= 10) break;
+        }
+      }
+    };
+
+    pushBucketsInterleaved([
+      seededShuffle(p1Sagas, `${dailySeedKey}:almostSagas1`),
+      seededShuffle(p1Walk, `${dailySeedKey}:almostWalk1`),
+      seededShuffle(p1Obs, `${dailySeedKey}:almostObs1`),
+      seededShuffle(p1Boxes, `${dailySeedKey}:almostBoxes1`),
+    ]);
+    if (out.length < 10) {
+      pushBucketsInterleaved([
+        seededShuffle(p2Sagas, `${dailySeedKey}:almostSagas2`),
+        seededShuffle(p2Walk, `${dailySeedKey}:almostWalk2`),
+        seededShuffle(p2Obs, `${dailySeedKey}:almostObs2`),
+        seededShuffle(p2Boxes, `${dailySeedKey}:almostBoxes2`),
+      ]);
+    }
+    return out;
+  };
+
+  const almostCompleteItems = buildAlmostCompleteRowItems();
+  if (almostCompleteItems.length > 0) {
+    watchNextRows.push({
+      id: 'quase_la_falta_um',
+      section: 'watch_next',
+      title: 'Quase Lá • Falta 1 Filme!',
+      subtitle: 'Sagas do Códice, Ranks do Álbum da Fama, Constelações e Boxes da Estante a 1 passo de concluir',
+      icon: '🎯',
+      accent: 'indigo',
+      moodTags: ['all', 'missions', 'queue'],
+      portalTab: 'catalog',
+      portalScope: 'universes',
+      portalLabel: 'Ver Códice',
+      items: almostCompleteItems,
     });
   }
 
@@ -3427,9 +5695,12 @@ export async function buildPrincipalStreamingFeed(options: {
       'emerald',
       'home',
       'challenge',
-      [cInfo.name]
+      [cInfo.name],
+      undefined,
+      10
     );
     for (const it of cTmdbItems) {
+      if (countryItems.length >= 10) break;
       const k = it.tmdbId ? `tmdb_${it.tmdbId}` : `${normalizeCompareText(it.title)}::${it.releaseYear ?? -1}`;
       if (seenCKeys.has(k)) continue;
       seenCKeys.add(k);
@@ -3519,9 +5790,11 @@ export async function buildPrincipalStreamingFeed(options: {
       'retrospective',
       'time_machine',
       [],
-      'time_machine'
+      'time_machine',
+      10
     );
     for (const it of yTmdbItems) {
+      if (yearItems.length >= 10) break;
       const k = it.tmdbId ? `tmdb_${it.tmdbId}` : `${normalizeCompareText(it.title)}::${it.releaseYear ?? -1}`;
       if (seenYKeys.has(k)) continue;
       seenYKeys.add(k);
@@ -3545,7 +5818,7 @@ export async function buildPrincipalStreamingFeed(options: {
     }
   }
 
-  // 5. DISTRIBUIDORA / ESTÚDIO ALEATÓRIO (A24, Blumhouse, Studio Ghibli, etc.)
+  // 5. DISTRIBUIDORA / ESTÚDIO ALEATÓRIO (A24, Blumhouse, Studio Ghibli, etc. — teto 10)
   if (discoveryCache?.chosenDistributor && (discoveryCache.distributorDiscoveries || []).length > 0) {
     const dInfo = discoveryCache.chosenDistributor;
     const distItems = buildTmdbItems(
@@ -3558,7 +5831,8 @@ export async function buildPrincipalStreamingFeed(options: {
       dInfo.boulevardStudioId ? 'studio_boulevard' : 'catalog',
       dInfo.boulevardStudioId ? null : 'movies',
       [],
-      'boulevard'
+      'boulevard',
+      10
     );
     if (distItems.length > 0) {
       watchNextRows.push({
@@ -3578,24 +5852,154 @@ export async function buildPrincipalStreamingFeed(options: {
     }
   }
 
-  // 6. COFRE — CÁPSULA DO FUTURO (APENAS ABA DO PASSADO, SEMPRE TRAVADO E POR ÚLTIMO!)
-  if (capsuleItems.length > 0) {
-    watchNextRows.push({
-      id: 'cofre_capsula',
-      section: 'watch_next',
-      title: 'Cofre • Cápsula do Passado',
-      subtitle: 'Filmes da aba Passado já lançados — sinopse, trailer e notas totalmente travados até romper o selo',
-      icon: '🔮',
-      accent: 'purple',
-      moodTags: ['all', 'capsule', 'queue'],
-      portalTab: 'retrospective',
-      portalScope: 'future',
-      portalLabel: 'Abrir Cápsula do Futuro',
-      items: capsuleItems,
+  // 6. TAG TEMÁTICA DO DIA (tag sorteada diferente da tag do Hero — teto 10)
+  if (discoveryCache?.chosenRowTag && (discoveryCache.rowTagDiscoveries || []).length > 0) {
+    const tInfo = discoveryCache.chosenRowTag;
+    const rowTagSlug = normalizeCompareText(tInfo.tag).replace(/\s+/g, '_');
+    const tagRowItems = buildTmdbItems(
+      seededShuffle(discoveryCache.rowTagDiscoveries || [], `${dailySeedKey}:rowTagList`),
+      `tag_row_${rowTagSlug}`,
+      'tag_discovery',
+      `${tInfo.icon} Tag: ${tInfo.tag}`,
+      `Descobrir filme com a tag "${tInfo.tag}"`,
+      tInfo.accent,
+      'catalog',
+      'movies',
+      [],
+      'tag',
+      10,
+      [tInfo.tag]
+    );
+    if (tagRowItems.length > 0) {
+      watchNextRows.push({
+        id: 'tag_aleatoria',
+        section: 'watch_next',
+        title: `Tag do Dia: ${tInfo.tag}`,
+        subtitle: `Filmes sorteados com a tag temática "${tInfo.tag}" do seu Catálogo`,
+        icon: tInfo.icon,
+        accent: tInfo.accent,
+        moodTags: ['all', 'taste', 'discovery'],
+        badgeTag: tInfo.tag,
+        items: tagRowItems,
+      });
+    }
+  }
+
+  // Hidrata Países, Duração e selo Curta (<= 40 min) em TODOS os filmes desbloqueados do Saguão via cache TMDB
+  const allVisibleItems: StreamingMovieItem[] = [
+    ...heroSlides.map((s) => s.movie),
+    ...watchNextRows.flatMap((r) => r.items || []),
+    ...birthdayCelebrations.flatMap((b) => b.items || []),
+  ];
+
+  // Resolve tmdbId faltantes (ex.: itens do Observatório e Sagas do Códice) antes da hidratação de país
+  const itemsMissingTmdb = allVisibleItems.filter((it) => it && !it.capsuleLocked && !it.tmdbId && it.title);
+  if (itemsMissingTmdb.length > 0) {
+    const localTitleToTmdb = new Map<string, number>();
+    for (const entry of walkAlbumIndexes.indexedEntries) {
+      for (const c of entry.credits || []) {
+        if (!c?.id) continue;
+        for (const k of buildTitleYearKeys(c.title, c.original_title, c.release_year)) {
+          if (!localTitleToTmdb.has(k)) localTitleToTmdb.set(k, Number(c.id));
+        }
+      }
+    }
+    for (const row of [...secretPoolRows, ...(poolResolvedSampleRes.rows || [])]) {
+      if (!row?.tmdb_id) continue;
+      for (const k of buildTitleYearKeys(
+        row.res_title || row.cleaned_title || row.raw_title,
+        row.res_original_title,
+        row.release_year
+      )) {
+        if (!localTitleToTmdb.has(k)) localTitleToTmdb.set(k, Number(row.tmdb_id));
+      }
+    }
+
+    const toSearchUnresolved: StreamingMovieItem[] = [];
+    for (const it of itemsMissingTmdb) {
+      const localHit = buildTitleYearKeys(it.title, it.originalTitle, it.releaseYear)
+        .map((k) => localTitleToTmdb.get(k))
+        .find(Boolean);
+      if (localHit) {
+        it.tmdbId = Number(localHit);
+      } else {
+        toSearchUnresolved.push(it);
+      }
+    }
+
+    if (toSearchUnresolved.length > 0 && tmdb && !isTmdbCoolingDown()) {
+      const searchTasks = toSearchUnresolved.slice(0, 18).map((it) => async () => {
+        const hit = await quickSearchTmdbBasic(it.title, it.releaseYear);
+        if (hit?.tmdbId) {
+          it.tmdbId = Number(hit.tmdbId);
+          if (!it.posterUrl && hit.posterUrl) it.posterUrl = hit.posterUrl;
+          if (!it.backdropUrl && hit.backdropUrl) it.backdropUrl = hit.backdropUrl;
+          if (!it.synopsis && hit.overview) it.synopsis = hit.overview;
+        }
+      });
+      await runBounded(searchTasks, 6);
+    }
+  }
+
+  const idsToHydrateMeta: number[] = [];
+  const seenHydrateIds = new Set<number>();
+  for (const it of allVisibleItems) {
+    if (!it || it.capsuleLocked || !it.tmdbId) continue;
+    const tid = Number(it.tmdbId);
+    if (seenHydrateIds.has(tid)) continue;
+    seenHydrateIds.add(tid);
+    idsToHydrateMeta.push(tid);
+  }
+
+  const feedMetaMap = await ensureTmdbMetaBatch(idsToHydrateMeta, {
+    maxFetch: 65,
+    budgetMs: 4200,
+    concurrency: 8,
+    skipIfCoolingDown: isTmdbCoolingDown(),
+  }).catch(() => new Map<number, TmdbMovieMetaEntry>());
+
+  const remainingMissingMeta = idsToHydrateMeta.filter((id) => !feedMetaMap.has(id));
+  if (remainingMissingMeta.length > 0 && !isTmdbCoolingDown()) {
+    void ensureTmdbMetaBatch(remainingMissingMeta.slice(0, 80), {
+      maxFetch: 60,
+      budgetMs: 8000,
+      concurrency: 5,
+    })
+      .then(() => {
+        feedResponseCache.clear();
+      })
+      .catch(() => {});
+  }
+
+  const applyMetaToStreamingItem = (it: StreamingMovieItem) => {
+    if (!it || it.capsuleLocked) return;
+    const meta = it.tmdbId ? feedMetaMap.get(Number(it.tmdbId)) : null;
+    if (meta) {
+      if ((!it.countries || it.countries.length === 0) && meta.countries.length > 0) {
+        it.countries = [...meta.countries];
+      }
+      if (it.runtime == null && meta.runtime != null) {
+        it.runtime = meta.runtime;
+      }
+      it.isShort = Boolean(meta.isShort || (it.runtime != null && it.runtime > 0 && it.runtime <= 40));
+    } else if (it.runtime != null && it.runtime > 0 && it.runtime <= 40) {
+      it.isShort = true;
+    }
+  };
+
+  for (const sl of heroSlides) applyMetaToStreamingItem(sl.movie);
+  for (const row of watchNextRows) {
+    for (const it of row.items || []) applyMetaToStreamingItem(it);
+  }
+  for (const bday of birthdayCelebrations) {
+    bday.items = (bday.items || []).filter((it) => {
+      applyMetaToStreamingItem(it);
+      if (it.tmdbId && feedMetaMap.get(Number(it.tmdbId))?.isSpecialOrVideo) return false;
+      return !isLikelySpecialOrVideoRaw({ title: it.title, original_title: it.originalTitle });
     });
   }
 
-  return {
+  const resultPayload = {
     generatedAt: new Date().toISOString(),
     todayYmd: todayInfo.ymd,
     heroSlides,
@@ -3608,15 +6012,31 @@ export async function buildPrincipalStreamingFeed(options: {
       topDirectors,
       topStudios,
       seedTitle: discoveryCache?.seedTitle || null,
+      highRatedSeedTitle: discoveryCache?.seedTitle || null,
+      highRatedSeedRating: discoveryCache?.seedRating ?? null,
       lastMovieTitle: latestWatchedMovie?.title || null,
       totalWatched: catalogMoviesList.length,
       poolAvailableCount: activeSecretPicks.length,
+      physicalShelfAvailableCount: physicalShelfItems.length,
       activeCapsulesCount: capsuleItems.length,
       activeChimerasCount: activeChimeras.length,
       pendingConstellationStars: missingObsStars.length,
       incompleteSagasCount: incompleteSagas.length,
       countryWishlistCount: countryWishlists.length,
       chosenDistributorName: discoveryCache?.chosenDistributor?.name || null,
+      chosenRowTagName: discoveryCache?.chosenRowTag?.tag || null,
+      chosenHeroTagName: discoveryCache?.chosenHeroTag?.tag || null,
+      dnaRowCount: meuDnaRowItems.length,
     },
   };
+
+  feedResponseCache.set(respCacheKey, {
+    at: Date.now(),
+    seedKey: dailySeedKey,
+    payload: resultPayload,
+  });
+
+  await persistDailyState(todayInfo.ymd).catch(() => {});
+
+  return resultPayload;
 }

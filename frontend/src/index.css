@@ -333,6 +333,64 @@ html, body, #root {
   }
 }
 
+/* Efeito Exclusivo das Figurinhas de Elenco: Onda em Cascata + Nós de Constelação */
+@keyframes allianceCascadeSweep {
+  0%,
+  12% {
+    transform: translateX(-165%) rotate(24deg);
+    opacity: 0;
+  }
+  26% {
+    opacity: 0.78;
+  }
+  42% {
+    transform: translateX(210%) rotate(24deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(210%) rotate(24deg);
+    opacity: 0;
+  }
+}
+
+@keyframes allianceNodePulse {
+  0%,
+  100% {
+    opacity: 0.48;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.18);
+  }
+}
+
+.alliance-cascade-beam {
+  animation: allianceCascadeSweep 5.4s ease-in-out infinite;
+}
+
+.alliance-node-pulse {
+  animation: allianceNodePulse 2.8s ease-in-out infinite;
+}
+
+@keyframes allianceMorphSwipe {
+  0% {
+    transform: translateX(-160%) rotate(22deg);
+    opacity: 0;
+  }
+  32% {
+    opacity: 0.92;
+  }
+  100% {
+    transform: translateX(190%) rotate(22deg);
+    opacity: 0;
+  }
+}
+
+.alliance-morph-swipe {
+  animation: allianceMorphSwipe 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 @keyframes stickerFloatUp {
   0% {
     transform: translateY(18px) scale(0.7);

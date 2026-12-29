@@ -3,6 +3,7 @@
  * Reproduz os áudios customizados em /sounds/... em canal único (sem sobreposição caótica)
  * com fallback automático em Web Audio API sintético para eventos ainda sem arquivo.
  */
+import { isTrophyToastActive } from './xpSystem';
 
 let audioCtx = null;
 let activeAudioEl = null;
@@ -36,6 +37,28 @@ const STORAGE_KEY_MUTED = 'cinecatalog_trophy_muted';
 export function isAudioMuted() {
   if (typeof window === 'undefined') return false;
   return localStorage.getItem(STORAGE_KEY_MUTED) === 'true';
+}
+
+/**
+ * Desbloqueia/aquece o AudioContext de forma síncrona dentro de um clique do usuário
+ * (ex.: ao clicar em "Salvar Filme") para evitar bloqueio de autoplay caso a API demore.
+ */
+export function primeTrophyAudioContext() {
+  if (typeof window === 'undefined' || isAudioMuted()) return false;
+  const ctx = getAudioContext();
+  if (!ctx) return false;
+  try {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(ctx.currentTime);
+    osc.stop(ctx.currentTime + 0.01);
+  } catch {
+    // ignore
+  }
+  return true;
 }
 
 function stopWebAudioLoopChannel(channel) {
@@ -277,14 +300,20 @@ function encodeAudioSrc(url) {
   }
 }
 
-function playAudioFile(url, { volume = 0.85, interrupt = true, onEnded = null, onFallback = null } = {}) {
+function playAudioFile(
+  url,
+  { volume = 0.85, interrupt = true, isTrophyPriority = false, onEnded = null, onFallback = null } = {}
+) {
   if (typeof window === 'undefined' || isAudioMuted() || !url) return false;
   if (typeof Audio === 'undefined') {
     onFallback?.();
     return false;
   }
 
-  if (interrupt) {
+  // Enquanto houver troféus ativos/tocando, nenhum áudio secundário pode interromper o canal do troféu
+  const effectiveInterrupt = Boolean(interrupt) && (isTrophyPriority || !isTrophyToastActive());
+
+  if (effectiveInterrupt) {
     stopAllTrophyAudio();
   }
   const myToken = audioSequenceToken;
@@ -292,7 +321,7 @@ function playAudioFile(url, { volume = 0.85, interrupt = true, onEnded = null, o
   try {
     const audio = new Audio(encodeAudioSrc(url));
     audio.volume = Math.max(0, Math.min(1, volume));
-    if (interrupt) {
+    if (effectiveInterrupt) {
       activeAudioEl = audio;
     } else {
       activeConcurrentAudioEls.add(audio);
@@ -301,13 +330,13 @@ function playAudioFile(url, { volume = 0.85, interrupt = true, onEnded = null, o
     let handled = false;
     audio.onended = () => {
       activeConcurrentAudioEls.delete(audio);
-      if (myToken !== audioSequenceToken && interrupt) return;
+      if (myToken !== audioSequenceToken && effectiveInterrupt) return;
       if (activeAudioEl === audio) activeAudioEl = null;
       onEnded?.();
     };
     audio.onerror = () => {
       activeConcurrentAudioEls.delete(audio);
-      if (handled || (myToken !== audioSequenceToken && interrupt)) return;
+      if (handled || (myToken !== audioSequenceToken && effectiveInterrupt)) return;
       handled = true;
       if (activeAudioEl === audio) activeAudioEl = null;
       onFallback?.();
@@ -317,7 +346,7 @@ function playAudioFile(url, { volume = 0.85, interrupt = true, onEnded = null, o
     if (playPromise && typeof playPromise.catch === 'function') {
       playPromise.catch((err) => {
         activeConcurrentAudioEls.delete(audio);
-        if (err?.name === 'AbortError' || handled || (myToken !== audioSequenceToken && interrupt)) {
+        if (err?.name === 'AbortError' || handled || (myToken !== audioSequenceToken && effectiveInterrupt)) {
           if (activeAudioEl === audio) activeAudioEl = null;
           return;
         }
@@ -419,6 +448,7 @@ export function playTrophyStarSound(trophyOrStarCount = 1) {
   const starUrl = getTrophyExtraStarSoundUrl(trophyOrStarCount);
   if (starUrl) {
     playAudioFile(starUrl, {
+      isTrophyPriority: true,
       onFallback: playSyntheticTrophyStarSound,
     });
     return;
@@ -434,6 +464,7 @@ export function playTrophySound(tier = 'bronze', trophy = null) {
   const specificUrl = getSpecificTrophySoundUrl(trophy);
   if (specificUrl) {
     playAudioFile(specificUrl, {
+      isTrophyPriority: true,
       onFallback: () =>
         isInfiniteStarTrophy(trophy) ? playSyntheticTrophyStarSound() : playSyntheticTrophySound(normalizeTierKey(tier)),
     });
@@ -450,6 +481,7 @@ export function playTrophySound(tier = 'bronze', trophy = null) {
 
   if (customUrl) {
     playAudioFile(customUrl, {
+      isTrophyPriority: true,
       onFallback: () => playSyntheticTrophySound(tierKey),
     });
     return;
@@ -835,6 +867,7 @@ function playSyntheticXpGainSound(isLevelUp = false) {
 export function playCollectibleChimeSound() {
   if (isAudioMuted()) return;
   playAudioFile(SOUND_PATHS.trophyProgress, {
+    isTrophyPriority: true,
     onFallback: playSyntheticCollectibleChimeSound,
   });
 }

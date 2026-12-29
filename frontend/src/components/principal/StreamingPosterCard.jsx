@@ -5,6 +5,7 @@ import {
   Film,
   Info,
   Lock,
+  Pin,
   Plus,
   Star,
 } from 'lucide-react';
@@ -23,6 +24,8 @@ export default function StreamingPosterCard({
   onRegisterMovie = () => {},
   onEditMovie = () => {},
   onNavigateTab = () => {},
+  onTogglePin = null,
+  isPinning = false,
 }) {
   const cardRef = useRef(null);
   const hoverTimerRef = useRef(null);
@@ -31,11 +34,16 @@ export default function StreamingPosterCard({
 
   const isExpanded = activeHoverKey === hoverKey;
   const isLocked = Boolean(item?.capsuleLocked);
+  const isDnaMystery = !isLocked && Boolean(item?.dnaMystery);
+  const isPinned = Boolean(item?.isPinned);
+  const countriesList = !isLocked && Array.isArray(item?.countries) ? item.countries.filter(Boolean) : [];
+  const countriesLabel = countriesList.slice(0, 2).join(', ');
+  const isShortFilm = !isLocked && Boolean(item?.isShort || (item?.runtime != null && item.runtime > 0 && item.runtime <= 40));
   const posterUrl = resolveItemPosterUrl(item);
   const primaryConn = item?.connections?.[0] || null;
-  const albumMatches = !isLocked && Array.isArray(item?.albumMatches) ? item.albumMatches : [];
+  const albumMatches = !isLocked && !isDnaMystery && Array.isArray(item?.albumMatches) ? item.albumMatches : [];
   const albumCount = albumMatches.length;
-  const accentStyle = getAccentStyle(primaryConn?.accent || (isLocked ? 'purple' : 'amber'));
+  const accentStyle = getAccentStyle(primaryConn?.accent || (isLocked ? 'purple' : isDnaMystery ? 'purple' : 'amber'));
 
   useEffect(() => {
     return () => {
@@ -55,12 +63,112 @@ export default function StreamingPosterCard({
     }
   };
 
+  const renderPinToggleButton = ({ variant = 'poster' } = {}) => {
+    if (!onTogglePin || (item.watched && !isPinned)) return null;
+    const isChimeraLockedPin = Boolean(item?.pinnedByChimera);
+    const stopAndCancelHover = (e) => {
+      e.stopPropagation();
+      clearTimers();
+    };
+    if (isChimeraLockedPin) {
+      const chimeraTip = 'Fixado lá nas Quimeras — para desafixar, acesse a aba Quimeras';
+      if (variant === 'popover-top') {
+        return (
+          <span
+            title={chimeraTip}
+            className="absolute top-2 right-2 z-20 px-2.5 py-1 rounded-full border border-emerald-300/70 bg-emerald-500/25 text-emerald-100 text-[10px] font-black uppercase tracking-wider shadow-lg backdrop-blur-md inline-flex items-center gap-1 cursor-default"
+          >
+            <Pin className="w-3 h-3 fill-emerald-200 text-emerald-200" />
+            <span>Fixado • Quimera</span>
+          </span>
+        );
+      }
+      if (variant === 'popover-bar') return null;
+      return (
+        <span
+          title={chimeraTip}
+          aria-label={chimeraTip}
+          className="p-1.5 rounded-full border border-emerald-300/75 bg-emerald-500/90 text-slate-950 shadow backdrop-blur-md inline-flex items-center justify-center cursor-default"
+        >
+          <Pin className="w-3 h-3 fill-slate-950" />
+        </span>
+      );
+    }
+    if (variant === 'popover-top') {
+      return (
+        <button
+          type="button"
+          disabled={isPinning}
+          onClick={(e) => {
+            e.stopPropagation();
+            onTogglePin(item);
+          }}
+          title={isPinned ? 'Remover dos Fixados' : 'Fixar em O Que Assistir Hoje'}
+          aria-label={isPinned ? 'Remover dos Fixados' : 'Fixar filme'}
+          className={`absolute top-2 right-2 z-20 px-2.5 py-1 rounded-full border text-[10px] font-black uppercase tracking-wider shadow-lg backdrop-blur-md transition cursor-pointer inline-flex items-center gap-1 ${
+            isPinned
+              ? 'bg-amber-400 hover:bg-amber-300 border-amber-200 text-slate-950'
+              : 'bg-zinc-950/85 hover:bg-amber-400 hover:text-slate-950 border-white/25 text-zinc-100'
+          }`}
+        >
+          <Pin className={`w-3 h-3 ${isPinned ? 'fill-slate-950' : ''}`} />
+          <span>{isPinned ? 'Fixado' : 'Fixar'}</span>
+        </button>
+      );
+    }
+    if (variant === 'popover-bar') {
+      return (
+        <button
+          type="button"
+          disabled={isPinning}
+          onClick={(e) => {
+            e.stopPropagation();
+            onTogglePin(item);
+          }}
+          title={isPinned ? 'Remover dos Fixados' : 'Fixar em O Que Assistir Hoje'}
+          aria-label={isPinned ? 'Remover dos Fixados' : 'Fixar filme'}
+          className={`p-2 rounded-xl border transition cursor-pointer ${
+            isPinned
+              ? 'bg-amber-400 hover:bg-amber-300 border-amber-200 text-slate-950'
+              : 'bg-zinc-900 hover:bg-amber-500/20 border-white/15 hover:border-amber-400/60 text-zinc-200 hover:text-amber-200'
+          }`}
+        >
+          <Pin className={`w-3.5 h-3.5 ${isPinned ? 'fill-slate-950' : ''}`} />
+        </button>
+      );
+    }
+    return (
+      <button
+        type="button"
+        disabled={isPinning}
+        onMouseEnter={stopAndCancelHover}
+        onMouseMove={stopAndCancelHover}
+        onClick={(e) => {
+          e.stopPropagation();
+          clearTimers();
+          onTogglePin(item);
+        }}
+        title={isPinned ? 'Remover dos Fixados' : 'Fixar em O Que Assistir Hoje'}
+        aria-label={isPinned ? 'Remover dos Fixados' : 'Fixar filme'}
+        className={`p-1.5 rounded-full border shadow backdrop-blur-md transition cursor-pointer inline-flex items-center justify-center ${
+          isPinned
+            ? 'bg-amber-400 hover:bg-amber-300 border-amber-200 text-slate-950'
+            : 'bg-zinc-950/85 hover:bg-amber-400 hover:text-slate-950 border-white/30 text-zinc-100 opacity-95 sm:opacity-85 sm:group-hover:opacity-100'
+        }`}
+      >
+        <Pin className={`w-3 h-3 ${isPinned ? 'fill-slate-950' : ''}`} />
+      </button>
+    );
+  };
+
   const handleCardMouseEnter = () => {
     if (typeof window !== 'undefined' && window.matchMedia('(hover: none)').matches) return;
     clearTimers();
     hoverTimerRef.current = setTimeout(() => {
       if (!cardRef.current) return;
       const rect = cardRef.current.getBoundingClientRect();
+      const trackEl = cardRef.current.closest('[data-carousel-track]');
+      const trackRect = trackEl ? trackEl.getBoundingClientRect() : null;
       setAnchorRect({
         left: rect.left,
         top: rect.top,
@@ -68,16 +176,19 @@ export default function StreamingPosterCard({
         height: rect.height,
         right: rect.right,
         bottom: rect.bottom,
+        trackLeft: trackRect ? trackRect.left : null,
+        trackRight: trackRect ? trackRect.right : null,
+        trackWidth: trackRect ? trackRect.width : null,
       });
       onSetActiveHoverKey(hoverKey);
-    }, 280);
+    }, 520);
   };
 
   const scheduleClose = () => {
     clearTimers();
     closeTimerRef.current = setTimeout(() => {
       onSetActiveHoverKey((prev) => (prev === hoverKey ? null : prev));
-    }, 180);
+    }, 120);
   };
 
   const handlePopoverMouseEnter = () => {
@@ -87,15 +198,25 @@ export default function StreamingPosterCard({
   const renderFloatingPreview = () => {
     if (!isExpanded || !anchorRect || typeof document === 'undefined') return null;
 
-    const previewWidth = 320;
+    const previewWidth = 264;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const centerX = anchorRect.left + anchorRect.width / 2;
     let left = centerX - previewWidth / 2;
-    left = Math.max(12, Math.min(vw - previewWidth - 12, left));
+    let minLeft = 12;
+    let maxLeft = vw - previewWidth - 12;
+    if (anchorRect.trackWidth && anchorRect.trackWidth >= previewWidth + 116) {
+      minLeft = Math.max(minLeft, anchorRect.trackLeft + 54);
+      maxLeft = Math.min(maxLeft, anchorRect.trackRight - previewWidth - 54);
+    }
+    if (minLeft <= maxLeft) {
+      left = Math.max(minLeft, Math.min(maxLeft, left));
+    } else {
+      left = Math.max(12, Math.min(vw - previewWidth - 12, left));
+    }
 
-    const estimatedHeight = isLocked ? 315 : 355;
-    let top = anchorRect.top - 18;
+    const estimatedHeight = isLocked ? 245 : 280;
+    let top = anchorRect.top - 12;
     if (top + estimatedHeight > vh - 12) {
       top = Math.max(12, vh - estimatedHeight - 12);
     }
@@ -121,8 +242,8 @@ export default function StreamingPosterCard({
             : 'border-white/20 bg-zinc-950'
         }`}
       >
-        {/* TOPO DA FICHA AO PASSAR O MOUSE (SEM TRAILER) */}
-        <div className="relative w-full aspect-video bg-black overflow-hidden">
+        {/* TOPO COMPACTO DA FICHA AO PASSAR O MOUSE (SEM TRAILER) */}
+        <div className="relative w-full h-[122px] bg-black overflow-hidden">
           {isLocked ? (
             <div className="w-full h-full bg-gradient-to-br from-[#23103a] via-zinc-950 to-purple-950/60 flex flex-col items-center justify-center p-4 text-center gap-2">
               <div className="p-3 rounded-full bg-purple-500/20 border border-purple-300/60 text-purple-200 shadow-[0_0_25px_rgba(168,85,247,0.45)]">
@@ -151,18 +272,27 @@ export default function StreamingPosterCard({
               <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/25 to-transparent" />
             </div>
           )}
+          {renderPinToggleButton({ variant: 'popover-top' })}
         </div>
 
         {/* CORPO DA FICHA */}
-        <div className="p-3.5 flex flex-col gap-2.5">
+        <div className="p-3 flex flex-col gap-2">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <h4 className="text-sm font-black text-white leading-snug line-clamp-2">
+              <h4 className="text-sm font-black text-white leading-snug break-words">
                 {item.title}
               </h4>
               <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] text-zinc-400 font-semibold mt-0.5">
                 {item.releaseYear && <span>{item.releaseYear}</span>}
                 {!isLocked && item.runtime && <span>• {item.runtime} min</span>}
+                {!isLocked && isShortFilm && (
+                  <span className="px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-400/40 text-sky-200 text-[9.5px] font-black">
+                    🎞️ Curta
+                  </span>
+                )}
+                {!isLocked && countriesLabel && (
+                  <span className="text-emerald-300">• 🌍 {countriesLabel}</span>
+                )}
                 {!isLocked && item.genres?.slice(0, 2).map((g) => (
                   <span key={g} className="text-zinc-300">• {g}</span>
                 ))}
@@ -172,7 +302,7 @@ export default function StreamingPosterCard({
 
           {!isLocked && item.connections?.length > 0 && (
             <div className="flex flex-wrap gap-1">
-              {item.connections.slice(0, 3).map((conn, idx) => {
+              {(isDnaMystery ? item.connections.slice(0, 1) : item.connections.slice(0, 3)).map((conn, idx) => {
                 const st = getAccentStyle(conn.accent);
                 return (
                   <button
@@ -215,7 +345,7 @@ export default function StreamingPosterCard({
               )}
             </div>
           ) : (
-            <p className="text-[11px] text-zinc-400 line-clamp-3 leading-relaxed">
+            <p className="text-[10.5px] text-zinc-400 line-clamp-2 leading-relaxed">
               {safeSynopsis || 'Clique para abrir a ficha completa e conexões com o site.'}
             </p>
           )}
@@ -247,6 +377,7 @@ export default function StreamingPosterCard({
                   <Plus className="w-3 h-3 stroke-[2.5]" />
                   <span>Romper</span>
                 </button>
+                {renderPinToggleButton({ variant: 'popover-bar' })}
               </>
             ) : (
               <>
@@ -291,6 +422,8 @@ export default function StreamingPosterCard({
                   <span>Ficha</span>
                 </button>
 
+                {renderPinToggleButton({ variant: 'popover-bar' })}
+
                 {primaryConn && primaryConn.tabTarget !== 'catalog' && (
                   <button
                     type="button"
@@ -329,13 +462,15 @@ export default function StreamingPosterCard({
         }}
         onMouseEnter={handleCardMouseEnter}
         onMouseLeave={scheduleClose}
-        className={`group relative flex flex-col rounded-2xl overflow-hidden border transition-all duration-300 cursor-pointer select-none shadow-lg ${
+        className={`group relative h-full flex flex-col rounded-2xl overflow-hidden border transition-all duration-300 cursor-pointer select-none shadow-lg ${
           isLocked
             ? 'border-purple-400/50 bg-[#170c26] hover:border-purple-300 hover:shadow-[0_0_24px_rgba(168,85,247,0.35)]'
-            : 'border-white/10 bg-zinc-900/90 hover:border-amber-400/60 hover:-translate-y-1 hover:shadow-2xl'
+            : isPinned
+              ? 'border-amber-400/70 bg-zinc-900/95 ring-1 ring-amber-400/35 hover:border-amber-300 hover:-translate-y-1 hover:shadow-2xl'
+              : 'border-white/10 bg-zinc-900/90 hover:border-amber-400/60 hover:-translate-y-1 hover:shadow-2xl'
         }`}
       >
-        <div className="relative aspect-[2/3] w-full overflow-hidden bg-zinc-900">
+        <div className="relative aspect-[2/3] w-full shrink-0 overflow-hidden bg-zinc-900">
           {posterUrl ? (
             <img
               src={posterUrl}
@@ -360,13 +495,16 @@ export default function StreamingPosterCard({
                 <Lock className="w-2.5 h-2.5" />
                 <span>Travado</span>
               </span>
-              {item.capsuleMeta?.hasActiveReleaseAlert && (
-                <span className="px-1.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[9px] font-black animate-pulse">
-                  🎟️
-                </span>
-              )}
+              <div className="flex items-center gap-1 shrink-0">
+                {item.capsuleMeta?.hasActiveReleaseAlert && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[9px] font-black animate-pulse">
+                    🎟️
+                  </span>
+                )}
+                {renderPinToggleButton({ variant: 'poster' })}
+              </div>
             </div>
-          ) : primaryConn || albumCount > 0 ? (
+          ) : (
             <div className="absolute top-2 left-2 right-2 flex items-center justify-between gap-1">
               {primaryConn ? (
                 <span
@@ -377,17 +515,20 @@ export default function StreamingPosterCard({
               ) : (
                 <span />
               )}
-              {albumCount > 0 && (
-                <span
-                  title={`Abre ${albumCount} ${albumCount === 1 ? 'álbum' : 'álbuns'} na Calçada da Fama`}
-                  className="px-1.5 py-0.5 rounded-full bg-zinc-950/85 border border-amber-400/70 text-amber-200 text-[9.5px] font-black inline-flex items-center gap-0.5 shrink-0 shadow backdrop-blur-md"
-                >
-                  <Star className="w-2.5 h-2.5 fill-amber-300 text-amber-300" />
-                  <span>{albumCount}</span>
-                </span>
-              )}
+              <div className="flex items-center gap-1 shrink-0">
+                {albumCount > 0 && (
+                  <span
+                    title={`Abre ${albumCount} ${albumCount === 1 ? 'álbum' : 'álbuns'} na Calçada da Fama`}
+                    className="px-1.5 py-0.5 rounded-full bg-zinc-950/85 border border-amber-400/70 text-amber-200 text-[9.5px] font-black inline-flex items-center gap-0.5 shrink-0 shadow backdrop-blur-md"
+                  >
+                    <Star className="w-2.5 h-2.5 fill-amber-300 text-amber-300" />
+                    <span>{albumCount}</span>
+                  </span>
+                )}
+                {renderPinToggleButton({ variant: 'poster' })}
+              </div>
             </div>
-          ) : null}
+          )}
 
           {isLocked && (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
@@ -406,33 +547,49 @@ export default function StreamingPosterCard({
                     ? '🎟️ Disponível!'
                     : '🔒 Cofre'}
               </span>
-            ) : item.connections?.length > 1 ? (
-              <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/45 text-emerald-200 text-[9.5px] font-black">
-                {item.connections.length} conexões
-              </span>
             ) : (
-              <span />
+              <div className="flex flex-wrap items-center gap-1 min-w-0">
+                {isShortFilm && (
+                  <span className="px-1.5 py-0.5 rounded-md bg-sky-950/85 border border-sky-400/55 text-sky-200 text-[9.5px] font-black backdrop-blur-md">
+                    🎞️ Curta
+                  </span>
+                )}
+                {!isDnaMystery && item.connections?.length > 1 && (
+                  <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/45 text-emerald-200 text-[9.5px] font-black">
+                    {item.connections.length} conexões
+                  </span>
+                )}
+              </div>
             )}
 
             {item.releaseYear && (
-              <span className="text-[10px] font-mono font-bold text-zinc-300 bg-black/70 px-1.5 py-0.5 rounded">
+              <span className="text-[10px] font-mono font-bold text-zinc-300 bg-black/70 px-1.5 py-0.5 rounded shrink-0">
                 {item.releaseYear}
               </span>
             )}
           </div>
         </div>
 
-        <div className="p-2.5 flex flex-col gap-0.5 bg-zinc-950/90">
-          <h3 className="text-xs font-bold text-zinc-100 truncate group-hover:text-amber-300 transition">
+        <div className="p-2.5 flex-1 flex flex-col justify-between gap-1 bg-zinc-950/90">
+          <h3 className="text-xs font-bold text-zinc-100 leading-snug break-words group-hover:text-amber-300 transition">
             {item.title}
           </h3>
-          <span className="text-[10px] text-zinc-500 truncate">
-            {isLocked
-              ? 'Sinopse e detalhes travados'
-              : item.watched
-                ? item.genres?.slice(0, 2).join(' • ') || 'Catálogo Pessoal'
-                : item.actionHint || 'Para Assistir'}
-          </span>
+          <div className="flex flex-col gap-0.5 min-w-0">
+            {!isLocked && (countriesLabel || isShortFilm) && (
+              <span className="text-[10px] font-semibold text-emerald-300/90 leading-snug break-words">
+                {countriesLabel ? `🌍 ${countriesLabel}` : ''}
+                {countriesLabel && isShortFilm ? ' • ' : ''}
+                {isShortFilm ? `🎞️ Curta${item.runtime ? ` (${item.runtime} min)` : ''}` : ''}
+              </span>
+            )}
+            <span className="text-[10px] text-zinc-500 truncate">
+              {isLocked
+                ? 'Sinopse e detalhes travados'
+                : item.watched
+                  ? item.genres?.slice(0, 2).join(' • ') || 'Catálogo Pessoal'
+                  : item.actionHint || 'Para Assistir'}
+            </span>
+          </div>
         </div>
       </div>
 

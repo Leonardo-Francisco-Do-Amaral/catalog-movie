@@ -12,6 +12,7 @@ import StreamingMoodBar from '../components/principal/StreamingMoodBar';
 import StreamingCarouselRow from '../components/principal/StreamingCarouselRow';
 import StreamingBirthdaySection from '../components/principal/StreamingBirthdaySection';
 import StreamingMovieDetailModal from '../components/principal/StreamingMovieDetailModal';
+import { getStreamingPinKey } from '../components/principal/streamingHelpers';
 
 const TrophiesPage = React.lazy(() => import('./TrophiesPage'));
 const WalkOfFamePage = React.lazy(() => import('./WalkOfFamePage'));
@@ -54,9 +55,11 @@ export default function PrincipalPage({
   const [feedData, setFeedData] = useState(null);
   const [loadingFeed, setLoadingFeed] = useState(true);
   const [refreshingFeed, setRefreshingFeed] = useState(false);
+  const [feedError, setFeedError] = useState(null);
   const [activeMood, setActiveMood] = useState('all');
   const [activeHoverKey, setActiveHoverKey] = useState(null);
   const [detailMovie, setDetailMovie] = useState(null);
+  const [pinningKeys, setPinningKeys] = useState(() => new Set());
   const hasLoadedFeedRef = useRef(false);
 
   const includeLab = useMemo(() => {
@@ -71,6 +74,7 @@ export default function PrincipalPage({
     async ({ refreshTaste = false, silent = false } = {}) => {
       if (refreshTaste) setRefreshingFeed(true);
       else if (!silent) setLoadingFeed(true);
+      if (!silent) setFeedError(null);
 
       try {
         const res = await axios.get(`${API_BASE_URL}/streaming/principal-feed`, {
@@ -78,14 +82,17 @@ export default function PrincipalPage({
             refreshTaste: refreshTaste ? '1' : '0',
             includeLab: includeLab ? '1' : '0',
           },
-          timeout: 18000,
+          timeout: 45000,
         });
         if (res.data?.success && res.data?.data) {
           hasLoadedFeedRef.current = true;
           setFeedData(res.data.data);
+          setFeedError(null);
         }
-      } catch {
-        // Fallback silencioso caso backend esteja offline
+      } catch (err) {
+        if (!silent) {
+          setFeedError(err?.message || 'Não foi possível carregar toda a programação agora.');
+        }
       } finally {
         setLoadingFeed(false);
         setRefreshingFeed(false);
@@ -112,6 +119,7 @@ export default function PrincipalPage({
       'cine-chimera-sync',
       'cine-observatory-sync',
       'cine-bingo-sync',
+      'cine-physical-shelf-sync',
     ];
     events.forEach((ev) => window.addEventListener(ev, onModuleSync));
     return () => {
@@ -133,17 +141,35 @@ export default function PrincipalPage({
   const filteredWatchNextRows = useMemo(() => {
     const rows = effectiveFeed?.watchNextRows || [];
     if (activeMood === 'all') return rows;
+    if (activeMood === 'pinned') {
+      return rows
+        .map((r) => {
+          const pinnedInRow = (r.items || []).filter((it) => Boolean(it?.isPinned));
+          if (pinnedInRow.length === 0) return null;
+          return r.id === 'assistir_hoje_mix'
+            ? {
+                ...r,
+                title: 'Fixados • Para Ver Depois',
+                subtitle: 'Filmes que você fixou no topo de Assistir Hoje • Mix do Seu Universo',
+                icon: '📌',
+                accent: 'amber',
+                items: pinnedInRow,
+              }
+            : { ...r, items: pinnedInRow };
+        })
+        .filter(Boolean);
+    }
     return rows.filter((r) => Array.isArray(r.moodTags) && r.moodTags.includes(activeMood));
   }, [effectiveFeed, activeMood]);
 
-  // Separa Cofre • Cápsula do Passado para garantir que ela fique SEMPRE por último na Principal
-  const primaryWatchRows = useMemo(
-    () => filteredWatchNextRows.filter((r) => r.id !== 'cofre_capsula'),
+  // Separa blocos para manter ordem: Mix (c/ Fixados no topo) -> Álbum da Fama -> Meu DNA -> Demais Descobertas
+  const topQueueRows = useMemo(
+    () => filteredWatchNextRows.filter((r) => r.id === 'assistir_hoje_mix'),
     [filteredWatchNextRows]
   );
 
-  const capsuleWatchRow = useMemo(
-    () => filteredWatchNextRows.find((r) => r.id === 'cofre_capsula') || null,
+  const middleDiscoveryRows = useMemo(
+    () => filteredWatchNextRows.filter((r) => r.id !== 'assistir_hoje_mix'),
     [filteredWatchNextRows]
   );
 
@@ -154,6 +180,25 @@ export default function PrincipalPage({
 
   const showBirthdaySection =
     (activeMood === 'all' || activeMood === 'missions') && birthdayCelebrations.length > 0;
+
+  const renderCarouselRow = (row) => (
+    <StreamingCarouselRow
+      key={row.id}
+      row={row}
+      activeHoverKey={activeHoverKey}
+      onSetActiveHoverKey={setActiveHoverKey}
+      includeLab={includeLab}
+      onOpenDetail={(mv) => {
+        setActiveHoverKey(null);
+        setDetailMovie(mv);
+      }}
+      onRegisterMovie={handleRegisterFromStreaming}
+      onEditMovie={handleEditFromStreaming}
+      onNavigateTab={onNavigateTab}
+      onTogglePin={handleTogglePin}
+      pinningKeys={pinningKeys}
+    />
+  );
 
   const handleRegisterFromStreaming = useCallback(
     (item) => {
@@ -189,6 +234,118 @@ export default function PrincipalPage({
     setActiveHoverKey(null);
     setDetailMovie(picked);
   }, [filteredWatchNextRows, effectiveFeed, birthdayCelebrations]);
+
+  const pinnedCount = useMemo(() => {
+    const mixRow = (effectiveFeed?.watchNextRows || []).find((r) => r.id === 'assistir_hoje_mix');
+    return Array.isArray(mixRow?.items) ? mixRow.items.filter((it) => Boolean(it?.isPinned)).length : 0;
+  }, [effectiveFeed]);
+
+  const handleTogglePin = useCallback(
+    async (item) => {
+      if (!item || item.pinnedByChimera) return;
+      const targetPinKey = getStreamingPinKey(item);
+      const targetTmdbId =
+        item.tmdbId != null && Number.isFinite(Number(item.tmdbId)) && Number(item.tmdbId) > 0
+          ? Number(item.tmdbId)
+          : null;
+      if (!targetPinKey) return;
+
+      const isSamePinTarget = (cand) => {
+        if (!cand) return false;
+        if (getStreamingPinKey(cand) === targetPinKey) return true;
+        return Boolean(targetTmdbId && Number(cand.tmdbId) === targetTmdbId);
+      };
+
+      const nextPinned = !Boolean(item.isPinned);
+
+      const applyOptimisticPin = (prev, pinnedFlag) => {
+        if (!prev) return prev;
+        const mapItem = (it) => (isSamePinTarget(it) ? { ...it, isPinned: pinnedFlag, pinKey: targetPinKey } : it);
+        const existingRows = prev.watchNextRows || [];
+        let nextRows = existingRows.map((row) => {
+          const mappedItems = (row.items || []).map(mapItem);
+          if (row.id !== 'assistir_hoje_mix') {
+            return { ...row, items: mappedItems };
+          }
+
+          if (pinnedFlag) {
+            const withoutTarget = mappedItems.filter((it) => !isSamePinTarget(it));
+            const existingPinned = withoutTarget.filter((it) => Boolean(it?.isPinned));
+            const unpinnedRest = withoutTarget.filter((it) => !it?.isPinned);
+            const pinnedCard = {
+              ...item,
+              uid: item.uid?.startsWith('pinned_') ? item.uid : `pinned_opt_${targetPinKey}`,
+              isPinned: true,
+              pinKey: targetPinKey,
+              pinnedAt: new Date().toISOString(),
+            };
+            const ordered = [pinnedCard, ...existingPinned, ...unpinnedRest];
+            const nextMoodTags = Array.isArray(row.moodTags) && !row.moodTags.includes('pinned')
+              ? [...row.moodTags, 'pinned']
+              : row.moodTags;
+            return { ...row, moodTags: nextMoodTags, items: ordered };
+          }
+
+          // Ao desafixar: remove cópia sintética pinned_ do topo e mantém os demais na ordem
+          const cleanedItems = mappedItems.filter(
+            (it) => !(isSamePinTarget(it) && String(it.uid || '').startsWith('pinned_'))
+          );
+          const stillHasPinned = cleanedItems.some((it) => Boolean(it?.isPinned));
+          const nextMoodTags =
+            !stillHasPinned && Array.isArray(row.moodTags)
+              ? row.moodTags.filter((m) => m !== 'pinned')
+              : row.moodTags;
+          return { ...row, moodTags: nextMoodTags, items: cleanedItems };
+        });
+
+        return {
+          ...prev,
+          heroSlides: (prev.heroSlides || []).map((sl) => ({
+            ...sl,
+            movie: mapItem(sl.movie),
+          })),
+          watchNextRows: nextRows,
+          birthdayCelebrations: (prev.birthdayCelebrations || []).map((p) => ({
+            ...p,
+            items: (p.items || []).map(mapItem),
+          })),
+        };
+      };
+
+      setFeedData((prev) => applyOptimisticPin(prev, nextPinned));
+      setDetailMovie((prev) => (prev && isSamePinTarget(prev) ? { ...prev, isPinned: nextPinned, pinKey: targetPinKey } : prev));
+      setPinningKeys((prev) => {
+        const next = new Set(prev);
+        next.add(targetPinKey);
+        return next;
+      });
+
+      try {
+        const res = await axios.post(`${API_BASE_URL}/streaming/pins/toggle`, { item });
+        const confirmedPinned = Boolean(res.data?.data?.pinned);
+        if (confirmedPinned !== nextPinned) {
+          setFeedData((prev) => applyOptimisticPin(prev, confirmedPinned));
+          setDetailMovie((prev) =>
+            prev && isSamePinTarget(prev) ? { ...prev, isPinned: confirmedPinned, pinKey: targetPinKey } : prev
+          );
+        }
+        void fetchPrincipalFeed({ silent: true });
+      } catch {
+        // Reverte caso falhe (ex: PIN bloqueado ou rede offline)
+        setFeedData((prev) => applyOptimisticPin(prev, !nextPinned));
+        setDetailMovie((prev) =>
+          prev && isSamePinTarget(prev) ? { ...prev, isPinned: !nextPinned, pinKey: targetPinKey } : prev
+        );
+      } finally {
+        setPinningKeys((prev) => {
+          const next = new Set(prev);
+          next.delete(targetPinKey);
+          return next;
+        });
+      }
+    },
+    []
+  );
 
   const pendingCoprodCount = Number(
     xpStatus?.sources?.countries?.pendingCoproductionsCount || 0
@@ -262,6 +419,20 @@ export default function PrincipalPage({
           />
 
           {/* Destaque Principal com Trailers */}
+          {feedError && (
+            <div className="rounded-2xl border border-amber-400/35 bg-amber-950/35 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-100">
+              <span>
+                Aviso ao atualizar o Saguão: {feedError}
+              </span>
+              <button
+                type="button"
+                onClick={() => fetchPrincipalFeed({ refreshTaste: true })}
+                className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black uppercase tracking-wider text-[10.5px] cursor-pointer transition"
+              >
+                Tentar novamente
+              </button>
+            </div>
+          )}
           {loadingFeed && !feedData ? (
             <div className="h-[380px] rounded-3xl border border-white/10 bg-zinc-900/40 animate-pulse flex flex-col items-center justify-center gap-3">
               <RefreshCw className="w-7 h-7 text-amber-400 animate-spin" />
@@ -280,6 +451,7 @@ export default function PrincipalPage({
               onRegisterMovie={handleRegisterFromStreaming}
               onEditMovie={handleEditFromStreaming}
               onNavigateTab={onNavigateTab}
+              onTogglePin={handleTogglePin}
             />
           )}
 
@@ -295,7 +467,7 @@ export default function PrincipalPage({
                     O Que Assistir Hoje
                   </h2>
                   <p className="text-[11px] text-zinc-400">
-                    Mix de missões (Sessão Secreta, Quimera, Constelação), Filmes do Brasil, País Inédito, Ano Inédito, Distribuidora Aleatória, Aniversariantes do Álbum &amp; Cofre do Passado
+                    Programação do dia: Fixados + Mix do Seu Universo, Aniversariantes do Álbum, Meu DNA, Quase Lá (Falta 1!), País Inédito, Ano Inédito, Distribuidora &amp; Tag do Dia
                   </p>
                 </div>
               </div>
@@ -305,31 +477,17 @@ export default function PrincipalPage({
               activeMood={activeMood}
               onSelectMood={setActiveMood}
               tasteProfile={effectiveFeed?.tasteProfile}
+              pinnedCount={pinnedCount}
               onPickRoulette={handleRoulettePick}
             />
 
-            {primaryWatchRows.length > 0 && (
+            {topQueueRows.length > 0 && (
               <div className="flex flex-col gap-6">
-                {primaryWatchRows.map((row) => (
-                  <StreamingCarouselRow
-                    key={row.id}
-                    row={row}
-                    activeHoverKey={activeHoverKey}
-                    onSetActiveHoverKey={setActiveHoverKey}
-                    includeLab={includeLab}
-                    onOpenDetail={(mv) => {
-                      setActiveHoverKey(null);
-                      setDetailMovie(mv);
-                    }}
-                    onRegisterMovie={handleRegisterFromStreaming}
-                    onEditMovie={handleEditFromStreaming}
-                    onNavigateTab={onNavigateTab}
-                  />
-                ))}
+                {topQueueRows.map(renderCarouselRow)}
               </div>
             )}
 
-            {/* Aniversariantes Individuais do Álbum da Fama (Ator, Diretor, Dublador, Compositor) */}
+            {/* Aniversariantes Individuais do Álbum da Fama em 2º lugar (logo após o Mix) */}
             {showBirthdaySection && (
               <StreamingBirthdaySection
                 celebrations={birthdayCelebrations}
@@ -343,6 +501,8 @@ export default function PrincipalPage({
                 onRegisterMovie={handleRegisterFromStreaming}
                 onEditMovie={handleEditFromStreaming}
                 onNavigateTab={onNavigateTab}
+                onTogglePin={handleTogglePin}
+                pinningKeys={pinningKeys}
                 onOpenAlbum={(person) => {
                   const scope =
                     person.kind === 'director'
@@ -358,25 +518,13 @@ export default function PrincipalPage({
               />
             )}
 
-            {/* Cofre • Cápsula do Passado SEMPRE como a última fileira da tela Principal */}
-            {capsuleWatchRow && (
-              <StreamingCarouselRow
-                key={capsuleWatchRow.id}
-                row={capsuleWatchRow}
-                activeHoverKey={activeHoverKey}
-                onSetActiveHoverKey={setActiveHoverKey}
-                includeLab={includeLab}
-                onOpenDetail={(mv) => {
-                  setActiveHoverKey(null);
-                  setDetailMovie(mv);
-                }}
-                onRegisterMovie={handleRegisterFromStreaming}
-                onEditMovie={handleEditFromStreaming}
-                onNavigateTab={onNavigateTab}
-              />
+            {middleDiscoveryRows.length > 0 && (
+              <div className="flex flex-col gap-6">
+                {middleDiscoveryRows.map(renderCarouselRow)}
+              </div>
             )}
 
-            {primaryWatchRows.length === 0 && !capsuleWatchRow && !showBirthdaySection && (
+            {filteredWatchNextRows.length === 0 && !showBirthdaySection && (
               <div className="rounded-2xl border border-dashed border-white/15 bg-zinc-950/60 p-6 text-center flex flex-col items-center gap-2">
                 <Sparkles className="w-5 h-5 text-zinc-500" />
                 <p className="text-xs text-zinc-400">
@@ -448,6 +596,7 @@ export default function PrincipalPage({
         onRegisterMovie={handleRegisterFromStreaming}
         onEditMovie={handleEditFromStreaming}
         onNavigateTab={onNavigateTab}
+        onTogglePin={handleTogglePin}
       />
     </div>
   );

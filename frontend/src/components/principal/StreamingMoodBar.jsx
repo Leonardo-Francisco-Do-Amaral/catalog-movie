@@ -1,12 +1,12 @@
 import React from 'react';
-import { Dices, Flame, Lock, Sparkles, Compass, CheckCircle2, Globe } from 'lucide-react';
+import { Dices, Dna, Flame, Pin, Sparkles, Compass, CheckCircle2 } from 'lucide-react';
 
 const MOOD_FILTERS = [
   { id: 'all', label: 'Tudo (Programação do Dia)', icon: Sparkles, cls: 'bg-amber-400 text-slate-950 border-amber-300' },
-  { id: 'queue', label: 'Mix & Cofre', icon: CheckCircle2, cls: 'bg-fuchsia-500 text-white border-fuchsia-300' },
-  { id: 'brazil', label: 'Brasil', icon: Globe, cls: 'bg-emerald-500 text-slate-950 border-emerald-300' },
-  { id: 'missions', label: 'País & Ano Inéditos', icon: Flame, cls: 'bg-cyan-400 text-slate-950 border-cyan-300' },
-  { id: 'capsule', label: 'Só Cápsula do Futuro', icon: Lock, cls: 'bg-purple-500 text-white border-purple-300' },
+  { id: 'pinned', label: 'Fixados', icon: Pin, cls: 'bg-amber-500 text-slate-950 border-amber-300' },
+  { id: 'queue', label: 'Fixados & Mix', icon: CheckCircle2, cls: 'bg-fuchsia-500 text-white border-fuchsia-300' },
+  { id: 'dna', label: 'Meu DNA', icon: Dna, cls: 'bg-purple-500 text-white border-purple-300' },
+  { id: 'missions', label: 'Missões & Metas', icon: Flame, cls: 'bg-cyan-400 text-slate-950 border-cyan-300' },
   { id: 'taste', label: 'Gosto & Descobertas', icon: Compass, cls: 'bg-rose-500 text-white border-rose-300' },
 ];
 
@@ -14,6 +14,7 @@ export default function StreamingMoodBar({
   activeMood = 'all',
   onSelectMood = () => {},
   tasteProfile = null,
+  pinnedCount = 0,
   onPickRoulette = () => {},
 }) {
   return (
@@ -35,6 +36,15 @@ export default function StreamingMoodBar({
             >
               <Icon className="w-3.5 h-3.5 shrink-0" />
               <span>{mood.label}</span>
+              {mood.id === 'pinned' && pinnedCount > 0 && (
+                <span
+                  className={`px-1.5 py-0.2 rounded-full text-[9.5px] font-black ${
+                    active ? 'bg-slate-950/20 text-slate-950' : 'bg-amber-500/20 text-amber-300'
+                  }`}
+                >
+                  {pinnedCount}
+                </span>
+              )}
             </button>
           );
         })}

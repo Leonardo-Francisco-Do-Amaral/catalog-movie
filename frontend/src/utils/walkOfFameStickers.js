@@ -349,6 +349,16 @@ export const resolveWalkMediaUrl = resolveBackendAssetUrl;
  */
 export function resolveWalkAutographName(star) {
   if (!star) return '';
+  if (isCollectiveUnitShowcaseStar(star)) {
+    return getCollectiveThemePreset(star).shortLabel || star.name || '';
+  }
+  if (isCoupleStar(star)) {
+    const customTheme = String(star.coupleThemeSignature || '').trim();
+    if (customTheme) return customTheme;
+    const romanceMeta = getCoupleRomanceData(star);
+    if (romanceMeta?.shortTitle) return romanceMeta.shortTitle;
+    return String(star.name || '').replace(/\s*\([^)]*\)\s*/g, '').trim() || star.name;
+  }
   const members = Array.isArray(star.groupMembers) ? star.groupMembers : [];
   if (members.length > 0) {
     if (star.selectedSkinUrl && Array.isArray(star.skinOptions)) {
@@ -580,6 +590,16 @@ export const ACTOR_RANK_ORDER = ['D', 'C', 'B', 'A', 'A+', 'S', 'SS'];
 export const DIRECTOR_RANK_ORDER = ['C', 'B', 'A', 'A+', 'S', 'SS', 'X', 'X+', 'X++'];
 
 export const WALK_RANK_DISPLAY_META = {
+  E: {
+    rank: 'E',
+    label: 'Figurinhas Rank E',
+    shortLabel: 'Rank E',
+    badgeClass: 'bg-zinc-800/80 text-zinc-300 border-zinc-600/70',
+    barGradient: 'from-zinc-600 to-zinc-400',
+    points: 0,
+    actorHint: '0%–14%',
+    directorHint: '0%–19%',
+  },
   D: {
     rank: 'D',
     label: 'Figurinhas Rank D',
@@ -867,6 +887,728 @@ export const COMPOSER_UNLOCK_ROADMAP = [
   },
 ];
 
+export const COUPLE_UNLOCK_ROADMAP = [
+  { pct: 15, xpReward: 15, tierKey: 'bronze', icon: '💬', title: 'Frase Marcante + Colar no Álbum', short: '15% Frase (+15 XP)' },
+  { pct: 30, xpReward: 25, tierKey: 'silver', icon: '🔍', title: 'Curiosidade do Casal', short: '30% Curiosidade (+25 XP)' },
+  { pct: 45, xpReward: 35, tierKey: 'epic', icon: '🎨', title: '5 Skins (Fotos Reais + Upload/Link)', short: '45% 5 Skins + Foto (+35 XP)' },
+  {
+    pct: 60,
+    xpReward: 50,
+    tierKey: 'gold',
+    icon: '💑',
+    title: 'História do Casal, Casamento & Química em Tela',
+    short: '60% Casal & Química (+50 XP)',
+  },
+  {
+    pct: 75,
+    xpReward: 70,
+    tierKey: 'mythic',
+    icon: '🎞️',
+    title: 'Linha do Tempo Cinemática & Raio-X das Décadas',
+    short: '75% Linha do Tempo (+70 XP)',
+  },
+  {
+    pct: 90,
+    xpReward: 100,
+    tierKey: 'diamond',
+    icon: '💎',
+    title: 'Edição Assinada + 10 Auras por ★ + Obra-Prima',
+    short: '90% Assinada + Auras (+100 XP)',
+  },
+];
+
+export const COLLECTIVE_UNLOCK_ROADMAP = [
+  { pct: 15, xpReward: 15, tierKey: 'bronze', icon: '💬', title: 'Frase do Elenco + Capa & 6 Figurinhas', short: '15% Frase + Elenco (+15 XP)' },
+  { pct: 30, xpReward: 25, tierKey: 'silver', icon: '📸', title: 'Capa Principal do Elenco (Foto do Computador)', short: '30% Foto na Capa (+25 XP)' },
+  { pct: 45, xpReward: 35, tierKey: 'epic', icon: '🔍', title: 'Curiosidade Exclusiva do Elenco', short: '45% Curiosidade (+35 XP)' },
+  { pct: 60, xpReward: 50, tierKey: 'gold', icon: '🌟', title: 'Síntese da Aliança & Radar do MVP', short: '60% Síntese & Radar (+50 XP)' },
+  {
+    pct: 75,
+    xpReward: 70,
+    tierKey: 'mythic',
+    icon: '🎞️',
+    title: 'Linha do Tempo Cinemática & Raio-X das Décadas',
+    short: '75% Linha do Tempo (+70 XP)',
+  },
+  {
+    pct: 90,
+    xpReward: 100,
+    tierKey: 'diamond',
+    icon: '💎',
+    title: 'Assinatura da Aliança + 10 Auras por ★ + Obra-Prima',
+    short: '90% Assinada + Auras (+100 XP)',
+  },
+];
+
+export function isCoupleStar(star) {
+  return Boolean(
+    star &&
+      star.alameda === 'casais' &&
+      !isDirectorStar(star) &&
+      !isDubladorStar(star) &&
+      !isComposerStar(star)
+  );
+}
+
+export function isSpecialCoupleStar(star) {
+  if (!isCoupleStar(star)) return false;
+  const rawId = String(star.baseStarId || star.id || '').replace(/^lab_clone_(solo|couple|group)_/, '');
+  return (
+    rawId === 'cf_familia_russell_hawn' ||
+    (Array.isArray(star.groupMembers) && star.groupMembers.length > 2)
+  );
+}
+
+export function resolveCoupleCardTitle(star) {
+  if (!star) return '';
+  const full = String(star.name || '').trim();
+  if (!isCoupleStar(star)) return full;
+  if (full.includes(' — ')) {
+    return full.split(' — ')[0].trim();
+  }
+  const parenIdx = full.indexOf(' (');
+  if (parenIdx > 0) {
+    return full.slice(0, parenIdx).trim();
+  }
+  const romance = getCoupleRomanceData(star);
+  return romance?.shortTitle || full;
+}
+
+function computeMonthsDiff(startYear, startMonth, endYear, endMonth) {
+  if (!Number.isFinite(startYear)) return 0;
+  const sMonth = Number.isFinite(startMonth) ? startMonth : 1;
+  const total = (endYear - startYear) * 12 + (endMonth - sMonth);
+  return Math.max(0, total);
+}
+
+export function computeCoupleDuration(meta, now = new Date()) {
+  if (!meta || !Number.isFinite(meta.relationshipStartYear)) return null;
+  const nowYear = Math.max(2026, now.getFullYear());
+  const nowMonth = now.getFullYear() > 2026 ? now.getMonth() + 1 : 12;
+
+  const startY = meta.relationshipStartYear;
+  const startM = meta.relationshipStartMonth || 6;
+  const totalMonths = computeMonthsDiff(startY, startM, nowYear, nowMonth);
+  const totalYears = Math.max(1, Math.floor(totalMonths / 12));
+
+  const childrenCount = Number(meta.childrenCount || 0);
+  const hasChildren = childrenCount > 0;
+  const childrenWord =
+    meta.childrenWord || (childrenCount === 1 ? 'filho' : 'filhos');
+  const pronouns = meta.pluralPronoun || 'Juntos';
+  const leadIcon = meta.isSpecialFamily ? '👨‍👩‍👧‍👦' : '💑';
+
+  const yearsLabel = `${totalYears} ${totalYears === 1 ? 'ano' : 'anos'}`;
+  const cardLabel = hasChildren
+    ? `${leadIcon} ${pronouns} há ${yearsLabel} com ${childrenCount} ${childrenWord}`
+    : `${leadIcon} ${pronouns} há ${yearsLabel}`;
+
+  const hasMarriage = Number.isFinite(meta.marriageYear);
+  const originPart = meta.originSummary
+    ? `(${meta.originSummary})`
+    : hasMarriage
+    ? `(desde ${startY} • casados em ${meta.marriageYear})`
+    : `(desde ${startY})`;
+
+  const childrenPart = hasChildren
+    ? meta.childrenNamesSummary
+      ? ` com ${childrenCount} ${childrenWord} (${meta.childrenNamesSummary})`
+      : ` com ${childrenCount} ${childrenWord}`
+    : '';
+
+  const dossierLabel = `${leadIcon} ${pronouns} há ${yearsLabel} ${originPart}${childrenPart}`;
+
+  return {
+    isMarried: hasMarriage,
+    isSpecialFamily: Boolean(meta.isSpecialFamily),
+    totalYears,
+    childrenCount,
+    cardLabel,
+    dossierLabel,
+  };
+}
+
+const DEFAULT_COUPLE_ROMANCE_BY_ID = {
+  cf_zendaya_holland: {
+    shortTitle: 'Casal Aranha',
+    leftTag: '🕸️ Zendaya',
+    rightTag: 'Tom Holland 🕸️',
+    relationshipStartYear: 2021,
+    relationshipStartMonth: 7,
+    marriageYear: 2026,
+    marriageMonth: 3,
+    childrenCount: 0,
+    originSummary: 'namoro desde 2021 • casados em 2026',
+    statusBadge: '💍 Juntos há 5 anos • Casados em 2026',
+    sinceLabel: 'Casados em 2026 • Namoro desde 2021',
+    relationshipSubtitle:
+      'Conheceram-se em 2016 em "Homem-Aranha", assumiram o namoro em 2021 e oficializaram o casamento secreto em 2026.',
+    milestones: [
+      { year: '2016', icon: '🎬', label: 'Onde se Conheceram', detail: 'Testes e set de "Homem-Aranha: De Volta ao Lar"' },
+      { year: '2021', icon: '❤️', label: 'Namoro Assumido', detail: 'Assumem o romance publicamente em julho de 2021' },
+      { year: '2025', icon: '💎', label: 'Pedido de Noivado', detail: 'Anel de noivado revelado no Globo de Ouro de 2025' },
+      { year: '2026', icon: '💍', label: 'Casamento Secreto!', detail: 'Casamento oficializado em 2026 — marido e mulher!' },
+    ],
+  },
+  cf_reynolds_lively: {
+    shortTitle: 'Ryan & Blake',
+    leftTag: '⚔️ Ryan',
+    rightTag: 'Blake ✨',
+    relationshipStartYear: 2011,
+    relationshipStartMonth: 10,
+    marriageYear: 2012,
+    marriageMonth: 9,
+    childrenCount: 4,
+    childrenWord: 'filhos',
+    childrenNamesSummary: 'James, Inez, Betty & Olin',
+    originSummary: 'juntos desde 2011 • casados em 2012',
+    statusBadge: '💍 Juntos há 15 anos • 4 filhos',
+    sinceLabel: 'Juntos desde 2011 • Casados em 2012',
+    relationshipSubtitle:
+      'Conheceram-se em "Lanterna Verde" (2010), casaram em 2012 e formam uma família animada com 4 filhos.',
+    milestones: [
+      { year: '2010', icon: '🎬', label: 'Onde se Conheceram', detail: 'Dividiram o set de filmagens de "Lanterna Verde"' },
+      { year: '2011', icon: '❤️', label: 'Início do Namoro', detail: 'Engatam o romance em outubro após um encontro duplo' },
+      { year: '2012', icon: '💍', label: 'Casamento!', detail: 'Cerimônia reservada em setembro de 2012 na Carolina do Sul' },
+      { year: '2014', icon: '👶', label: 'Nascimento de James', detail: 'Nasce James Reynolds, a primeira filha do casal, em dezembro' },
+      { year: '2016', icon: '👶', label: 'Nascimento de Inez', detail: 'Nasce Inez Reynolds, segunda filha do casal, em setembro' },
+      { year: '2019', icon: '👶', label: 'Nascimento de Betty', detail: 'Nasce Betty Reynolds, terceira filha do casal, em outubro' },
+      { year: '2023', icon: '👶', label: 'Nascimento de Olin', detail: 'Nasce o caçula Olin Reynolds, quarto filho do casal, em fevereiro' },
+    ],
+  },
+  cf_harris_burtka: {
+    shortTitle: 'Neil & David',
+    leftTag: '🎩 Neil',
+    rightTag: 'David 🍰',
+    relationshipStartYear: 2004,
+    relationshipStartMonth: 4,
+    marriageYear: 2014,
+    marriageMonth: 9,
+    childrenCount: 2,
+    childrenWord: 'filhos',
+    childrenNamesSummary: 'gêmeos Gideon & Harper',
+    originSummary: 'juntos desde 2004 • casados em 2014',
+    statusBadge: '💍 Juntos há 22 anos • Gêmeos',
+    sinceLabel: 'Juntos desde 2004 • Casados em 2014',
+    relationshipSubtitle:
+      'Juntos desde 2004, deram as boas-vindas aos gêmeos Gideon e Harper em 2010 via barriga solidária e oficializaram o casamento na Itália em 2014.',
+    milestones: [
+      { year: '2004', icon: '❤️', label: 'Início do Namoro', detail: 'Primeiro encontro e início do namoro em abril de 2004 em NY' },
+      { year: '2007', icon: '💎', label: 'Noivado & TV', detail: 'Ficam noivos e dividem cena em "How I Met Your Mother"' },
+      { year: '2010', icon: '👶', label: 'Nascimento de Gideon Scott', detail: 'Nasce em 12/10/2010 o filho gêmeo Gideon via barriga solidária' },
+      { year: '2010', icon: '👶', label: 'Nascimento de Harper Grace', detail: 'Nasce no mesmo dia sua irmã gêmea Harper Grace' },
+      { year: '2014', icon: '💍', label: 'Casados na Itália!', detail: 'Cerimônia emocionante oficializada na Itália em setembro de 2014' },
+    ],
+  },
+  cf_paulson_taylor: {
+    shortTitle: 'Sarah & Holland',
+    leftTag: '🎭 Sarah',
+    rightTag: 'Holland ⚖️',
+    relationshipStartYear: 2015,
+    relationshipStartMonth: 12,
+    marriageYear: null,
+    marriageMonth: null,
+    childrenCount: 0,
+    pluralPronoun: 'Juntas',
+    originSummary: 'juntas desde 2015',
+    statusBadge: '💑 Juntas há 11 anos',
+    sinceLabel: 'Juntas desde 2015 • Primeiro encontro em 2005',
+    relationshipSubtitle:
+      'Se cruzaram em um jantar em 2005, reconectaram-se pelo Twitter em 2015 e vivem uma parceria sólida há 11 anos.',
+    milestones: [
+      { year: '2005', icon: '🎬', label: 'Primeiro Encontro', detail: 'Breve encontro em um jantar beneficente em 2005' },
+      { year: '2015', icon: '❤️', label: 'Início do Namoro', detail: 'Voltaram a conversar no Twitter e assumiram o namoro' },
+      { year: '2018', icon: '✨', label: 'Tapetes Vermelhos', detail: 'Consolidam uma das relações mais admiradas de Hollywood' },
+      { year: '2026', icon: '💑', label: '11 Anos Juntas!', detail: 'Mais de uma década de parceria nos palcos, TV e cinema' },
+    ],
+  },
+  cf_marco_pigossi_calvani: {
+    shortTitle: 'Marco²',
+    leftTag: '🌊 Pigossi',
+    rightTag: 'Calvani 🎬',
+    relationshipStartYear: 2021,
+    relationshipStartMonth: 11,
+    marriageYear: 2024,
+    marriageMonth: 9,
+    childrenCount: 0,
+    originSummary: 'juntos desde 2021 • casados em 2024',
+    statusBadge: '💍 Juntos há 5 anos • Casados em 2024',
+    sinceLabel: 'Juntos desde 2021 • Casamento na Toscana em 2024',
+    relationshipSubtitle:
+      'Assumiram o romance em 2021, trabalharam juntos em "Maré Alta" e celebraram o casamento na Toscana em 2024.',
+    milestones: [
+      { year: '2021', icon: '❤️', label: 'Romance Público', detail: 'Assumem o relacionamento entre Brasil, EUA e Itália' },
+      { year: '2023', icon: '🎬', label: 'Parceria em Maré Alta', detail: 'Marco Calvani dirige o longa para Marco Pigossi' },
+      { year: '2024', icon: '🏆', label: 'Estreia em Festivais', detail: 'Obra ganha destaque e aplausos internacionais' },
+      { year: '2024', icon: '💍', label: 'Casados na Toscana!', detail: 'Cerimônia íntima na Itália com ternos combinando' },
+    ],
+  },
+  cf_emily_blunt_krasinski: {
+    shortTitle: 'Emily & John',
+    leftTag: '🎬 Emily',
+    rightTag: 'John 🎬',
+    relationshipStartYear: 2008,
+    relationshipStartMonth: 11,
+    marriageYear: 2010,
+    marriageMonth: 7,
+    childrenCount: 2,
+    childrenWord: 'filhas',
+    childrenNamesSummary: 'Hazel & Violet',
+    originSummary: 'juntos desde 2008 • casados em 2010',
+    statusBadge: '💍 Juntos há 18 anos • 2 filhas',
+    sinceLabel: 'Juntos desde 2008 • Casados em 2010',
+    relationshipSubtitle:
+      'Conheceram-se em Los Angeles em 2008, casaram na Itália em 2010 e criam duas filhas enquanto assinam sucessos juntos.',
+    milestones: [
+      { year: '2008', icon: '❤️', label: 'Primeiro Encontro', detail: 'Apresentados em Los Angeles, começam a namorar em 2008' },
+      { year: '2010', icon: '💍', label: 'Casados na Itália!', detail: 'Cerimônia reservada no Lago de Como em julho de 2010' },
+      { year: '2014', icon: '👶', label: 'Nascimento de Hazel', detail: 'Nasce Hazel, primeira filha do casal, em fevereiro de 2014' },
+      { year: '2016', icon: '👶', label: 'Nascimento de Violet', detail: 'Nasce a segunda filha, Violet, em junho de 2016' },
+      { year: '2018', icon: '🎬', label: 'Um Lugar Silencioso', detail: 'John dirige e contracena com Emily no fenômeno mundial' },
+    ],
+  },
+  cf_kirsten_dunst_plemons: {
+    shortTitle: 'Kirsten & Jesse',
+    leftTag: '🌸 Kirsten',
+    rightTag: 'Jesse 🤠',
+    relationshipStartYear: 2016,
+    relationshipStartMonth: 5,
+    marriageYear: 2022,
+    marriageMonth: 7,
+    childrenCount: 2,
+    childrenWord: 'filhos',
+    childrenNamesSummary: 'Ennis & James',
+    originSummary: 'juntos desde 2016 • casados em 2022',
+    statusBadge: '💍 Juntos há 10 anos • 2 filhos',
+    sinceLabel: 'Juntos desde 2016 • Casados em 2022',
+    relationshipSubtitle:
+      'Apaixonaram-se após "Fargo" (2015), tiveram dois filhos e celebraram o casamento na Jamaica após indicações conjuntas ao Oscar.',
+    milestones: [
+      { year: '2015', icon: '🎬', label: 'Set de Fargo', detail: 'Interpretam marido e mulher na 2ª temporada da série' },
+      { year: '2016', icon: '❤️', label: 'Início do Namoro', detail: 'Assumem o romance em maio de 2016 e ficam noivos em 2017' },
+      { year: '2018', icon: '👶', label: 'Nascimento de Ennis', detail: 'Nasce Ennis Howard, o primeiro filho do casal, em 2018' },
+      { year: '2021', icon: '👶', label: 'Nascimento de James', detail: 'Nasce o segundo filho, James Robert, em maio de 2021' },
+      { year: '2022', icon: '💍', label: 'Oscar & Casamento!', detail: 'Indicados por "Ataque dos Cães" e casam na Jamaica' },
+    ],
+  },
+  cf_tais_lazaro: {
+    shortTitle: 'Taís & Lázaro',
+    leftTag: '💛 Taís',
+    rightTag: 'Lázaro 🎬',
+    relationshipStartYear: 2004,
+    relationshipStartMonth: 9,
+    marriageYear: 2011,
+    marriageMonth: 6,
+    childrenCount: 2,
+    childrenWord: 'filhos',
+    childrenNamesSummary: 'João Vicente & Maria Antônia',
+    originSummary: 'juntos desde 2004 • casamento civil em 2011',
+    statusBadge: '💍 Juntos há 22 anos • 2 filhos',
+    sinceLabel: 'Juntos desde 2004 • Casamento civil em 2011',
+    relationshipSubtitle:
+      'Juntos há mais de duas décadas entre cinema, teatro e TV, formando uma família linda com João Vicente e Maria Antônia.',
+    milestones: [
+      { year: '2004', icon: '❤️', label: 'Início do Namoro', detail: 'Começam o relacionamento nos bastidores da TV brasileira' },
+      { year: '2011', icon: '💍', label: 'Casamento Civil!', detail: 'Oficializam a união no civil em 9 de junho de 2011' },
+      { year: '2011', icon: '👶', label: 'Nascimento de João Vicente', detail: 'Nasce João Vicente, primeiro filho do casal, em junho de 2011' },
+      { year: '2015', icon: '👶', label: 'Nascimento de Maria Antônia', detail: 'Nasce a caçula Maria Antônia em janeiro de 2015' },
+      { year: '2022', icon: '🎬', label: 'Medida Provisória', detail: 'Lázaro dirige Taís em um marco do cinema brasileiro' },
+    ],
+  },
+  cf_matt_bomer_simon_halls: {
+    shortTitle: 'Matt & Simon',
+    leftTag: '🥂 Matt',
+    rightTag: 'Simon 🎯',
+    relationshipStartYear: 2008,
+    relationshipStartMonth: 6,
+    marriageYear: 2011,
+    marriageMonth: 6,
+    childrenCount: 3,
+    childrenWord: 'filhos',
+    childrenNamesSummary: 'Kit, Walker & Henry',
+    originSummary: 'juntos desde 2008 • casados em 2011',
+    statusBadge: '💍 Juntos há 18 anos • 3 filhos',
+    sinceLabel: 'Juntos desde 2008 • Casados em 2011',
+    relationshipSubtitle:
+      'Casados desde 2011 em Nova York, criam juntos seus três filhos: Kit e os gêmeos Walker e Henry.',
+    milestones: [
+      { year: '2005', icon: '👶', label: 'Nascimento de Kit', detail: 'Nasce Kit Halls, filho mais velho criado pelo casal (via barriga solidária)' },
+      { year: '2008', icon: '❤️', label: 'União do Casal', detail: 'Matt e Simon consolidam sua história juntos' },
+      { year: '2008', icon: '👶', label: 'Nascimento de Walker', detail: 'Nasce o gêmeo Walker Halls em 2008 via barriga solidária' },
+      { year: '2008', icon: '👶', label: 'Nascimento de Henry', detail: 'Nasce o gêmeo Henry Halls ao lado de seu irmão Walker' },
+      { year: '2011', icon: '💍', label: 'Casamento em NY!', detail: 'Casamento reservado oficializado em Nova York' },
+      { year: '2023', icon: '🏆', label: 'Família & Prêmios', detail: 'Criam os 3 filhos entre sucessos como "Maestro" e "Fellow Travelers"' },
+    ],
+  },
+  cf_gosling_mendes: {
+    shortTitle: 'Ryan & Eva',
+    leftTag: '🌸 Ryan',
+    rightTag: 'Eva 🌺',
+    relationshipStartYear: 2011,
+    relationshipStartMonth: 9,
+    marriageYear: 2022,
+    marriageMonth: 11,
+    childrenCount: 2,
+    childrenWord: 'filhas',
+    childrenNamesSummary: 'Esmeralda & Amada',
+    originSummary: 'juntos desde 2011 • casamento confirmado em 2022',
+    statusBadge: '💍 Juntos há 15 anos • 2 filhas',
+    sinceLabel: 'Juntos desde 2011 • Casamento confirmado em 2022',
+    relationshipSubtitle:
+      'Apaixonaram-se no set de "O Lugar Onde Tudo Termina" (2011) e criam longe dos holofotes suas duas filhas, Esmeralda e Amada.',
+    milestones: [
+      { year: '2011', icon: '❤️', label: 'Onde se Conheceram', detail: 'Filmaram juntos "O Lugar Onde Tudo Termina" e começaram a namorar' },
+      { year: '2014', icon: '👶', label: 'Nascimento de Esmeralda', detail: 'Nasce a primeira filha, Esmeralda Amada, em setembro de 2014' },
+      { year: '2016', icon: '👶', label: 'Nascimento de Amada', detail: 'Nasce a segunda filha, Amada Lee, em abril de 2016' },
+      { year: '2022', icon: '💍', label: 'Casamento Confirmado!', detail: 'Eva chama Ryan de marido publicamente e confirma a união' },
+    ],
+  },
+  cf_realeza_espanha: {
+    shortTitle: 'Bardem & Penélope',
+    leftTag: '👑 Javier',
+    rightTag: 'Penélope 👑',
+    relationshipStartYear: 2007,
+    relationshipStartMonth: 8,
+    marriageYear: 2010,
+    marriageMonth: 7,
+    childrenCount: 2,
+    childrenWord: 'filhos',
+    childrenNamesSummary: 'Leonardo & Luna',
+    originSummary: 'juntos desde 2007 • casados em 2010',
+    statusBadge: '💍 Juntos há 19 anos • 2 filhos',
+    sinceLabel: 'Juntos desde 2007 • Casados em 2010',
+    relationshipSubtitle:
+      'Reencontraram-se em "Vicky Cristina Barcelona" (2007), casaram nas Bahamas em 2010 e são pais de Leonardo e Luna.',
+    milestones: [
+      { year: '1992', icon: '🎬', label: 'Primeiro Filme Juntos', detail: 'Dividiram o clássico espanhol "Jamón, Jamón" ainda jovens' },
+      { year: '2007', icon: '❤️', label: 'Namoro em Barcelona', detail: 'Iniciam o romance após filmarem "Vicky Cristina Barcelona"' },
+      { year: '2010', icon: '💍', label: 'Casados nas Bahamas!', detail: 'Casamento secreto nas Bahamas em julho de 2010' },
+      { year: '2011', icon: '👶', label: 'Nascimento de Leonardo', detail: 'Nasce Leonardo, o primogênito do casal, em janeiro de 2011' },
+      { year: '2013', icon: '👶', label: 'Nascimento de Luna', detail: 'Nasce Luna, a filha caçula, em julho de 2013' },
+      { year: '2022', icon: '🏆', label: 'Oscar em Dobro', detail: 'Indicados no mesmo ano ao Oscar, somando 8 indicações' },
+    ],
+  },
+  cf_daniel_craig_rachel_weisz: {
+    shortTitle: 'Craig & Weisz',
+    leftTag: '🍸 Daniel',
+    rightTag: 'Rachel 🏆',
+    relationshipStartYear: 2010,
+    relationshipStartMonth: 12,
+    marriageYear: 2011,
+    marriageMonth: 6,
+    childrenCount: 1,
+    childrenWord: 'filha',
+    childrenNamesSummary: 'filha nascida em 2018',
+    originSummary: 'juntos desde 2010 • casados em 2011',
+    statusBadge: '💍 Juntos há 16 anos • 1 filha',
+    sinceLabel: 'Juntos desde 2010 • Casados em 2011',
+    relationshipSubtitle:
+      'Amigos dos palcos londrinos desde 1994, casaram em 2011 em Nova York e tiveram uma filha juntos em 2018.',
+    milestones: [
+      { year: '1994', icon: '🎬', label: 'Palcos de Londres', detail: 'Ficam amigos dividindo o teatro em "Les Grandes Horizontales"' },
+      { year: '2010', icon: '❤️', label: 'A Casa dos Sonhos', detail: 'Começam a namorar filmando marido e mulher nas telas' },
+      { year: '2011', icon: '💍', label: 'Casados em NY!', detail: 'Cerimônia secreta para quatro convidados, junto dos filhos Ella (1992) e Henry (2006)' },
+      { year: '2018', icon: '👶', label: 'Nascimento da Filha', detail: 'Nasce em setembro de 2018 a primeira filha de Daniel e Rachel juntos' },
+    ],
+  },
+  cf_familia_russell_hawn: {
+    shortTitle: 'Kurt & Goldie',
+    leftTag: '🤠 Kurt',
+    rightTag: 'Goldie ✨',
+    isSpecialFamily: true,
+    relationshipStartYear: 1983,
+    relationshipStartMonth: 2,
+    marriageYear: null,
+    marriageMonth: null,
+    childrenCount: 4,
+    childrenWord: 'filhos',
+    childrenNamesSummary: 'Oliver, Kate, Boston & Wyatt',
+    originSummary: 'juntos desde 1983 • sem aliança',
+    statusBadge: '👨‍👩‍👧‍👦 43 anos juntos • 4 filhos',
+    sinceLabel: 'Juntos desde 1983 • Sem aliança no cartório',
+    relationshipSubtitle:
+      'Juntos há mais de 40 anos sem nunca assinar papel, uniram Oliver, Kate e Boston no mesmo lar e tiveram Wyatt em 1986.',
+    milestones: [
+      { year: '1983', icon: '❤️', label: 'Início da União', detail: 'Apaixonam-se em "Armas e Amores" e formam família sem casamento formal' },
+      { year: '1983', icon: '🏡', label: 'Criação de Oliver Hudson', detail: 'Nascido em 1976 (filho de Goldie), foi criado desde menino por Kurt como pai' },
+      { year: '1983', icon: '🏡', label: 'Criação de Kate Hudson', detail: 'Nascida em 1979 (filha de Goldie), adotou Kurt de coração como figura paterna' },
+      { year: '1983', icon: '🏡', label: 'Família c/ Boston Russell', detail: 'Nascido em 1980 (filho de Kurt), passa a integrar o lar unido dos dois' },
+      { year: '1986', icon: '👶', label: 'Nascimento de Wyatt Russell', detail: 'Nasce Wyatt Hawn Russell, único filho biológico dos dois juntos, em julho de 1986' },
+      { year: '1987', icon: '🎬', label: 'Um Salto para a Felicidade', detail: 'Imortalizam a sintonia do casal na comédia romântica clássica' },
+      { year: '2026', icon: '💞', label: '43 Anos Sem Aliança!', detail: 'Duas gerações unidas brilhando em Hollywood' },
+    ],
+  },
+  cf_jodie_foster_hedison: {
+    shortTitle: 'Jodie & Alexandra',
+    leftTag: '🦋 Jodie 🏆',
+    rightTag: 'Alexandra 📸',
+    relationshipStartYear: 2013,
+    relationshipStartMonth: 10,
+    marriageYear: 2014,
+    marriageMonth: 4,
+    childrenCount: 2,
+    childrenWord: 'filhos',
+    childrenNamesSummary: 'Charles & Kit',
+    pluralPronoun: 'Juntas',
+    originSummary: 'juntas desde 2013 • casadas em 2014',
+    statusBadge: '💍 Juntas há 13 anos • 2 filhos',
+    sinceLabel: 'Juntas desde 2013 • Casadas em abril de 2014',
+    relationshipSubtitle:
+      'Começaram a namorar em 2013, oficializaram o casamento em abril de 2014 e criam em família os filhos Charles e Kit entre cinema e fotografia.',
+    milestones: [
+      { year: '2013', icon: '❤️', label: 'Início do Namoro', detail: 'Aproximam-se e assumem o relacionamento em meados de 2013' },
+      { year: '2014', icon: '💍', label: 'Casamento!', detail: 'Oficializam a união em cerimônia reservada em abril de 2014' },
+      { year: '2014', icon: '🏡', label: 'Família c/ Charles & Kit', detail: 'Unem a rotina criativa à criação dos filhos Charles (1998) e Kit (2001)' },
+      { year: '2024', icon: '🎬', label: 'Nyad & Indicações', detail: 'Jodie conquista nova indicação ao Oscar celebrada ao lado de Alexandra' },
+    ],
+  },
+  cf_colman_raul_domingo: {
+    shortTitle: 'Colman & Raúl',
+    leftTag: '✨ Colman',
+    rightTag: 'Raúl 🎬',
+    relationshipStartYear: 2005,
+    relationshipStartMonth: 6,
+    marriageYear: 2014,
+    marriageMonth: 8,
+    childrenCount: 0,
+    originSummary: 'juntos desde 2005 • casados em 2014',
+    statusBadge: '💍 Juntos há 21 anos • Casados em 2014',
+    sinceLabel: 'Juntos desde 2005 • Encontro de Craigslist -> Casamento em 2014',
+    relationshipSubtitle:
+      'Trocaram um olhar na porta de uma farmácia em 2005, reencontraram-se pelo Craigslist e fundaram a produtora Edith Productions após o casamento de 2014.',
+    milestones: [
+      { year: '2005', icon: '❤️', label: 'Olhar na Walgreens', detail: 'Sem se falar, os dois postaram no Craigslist na mesma noite procurando um ao outro' },
+      { year: '2014', icon: '💍', label: 'Casamento!', detail: 'Oficializam o casamento em agosto de 2014 após quase uma década juntos' },
+      { year: '2020', icon: '🎬', label: 'Edith Productions', detail: 'Cofundam produtora de cinema e assinam "Sing Sing" e "Identidades em Jogo"' },
+      { year: '2025', icon: '🏆', label: 'Duas Vezes ao Oscar', detail: 'Colman recebe indicações seguidas por "Rustin" e "Sing Sing" ao lado de Raúl' },
+    ],
+  },
+  cf_lily_tomlin_jane_wagner: {
+    shortTitle: 'Lily & Jane',
+    leftTag: '⏳ Lily',
+    rightTag: 'Jane ✍️',
+    relationshipStartYear: 1971,
+    relationshipStartMonth: 3,
+    marriageYear: 2013,
+    marriageMonth: 12,
+    childrenCount: 0,
+    pluralPronoun: 'Juntas',
+    originSummary: 'juntas desde 1971 • casadas em 2013',
+    statusBadge: '💍 Juntas há 55 anos • Casadas em 2013',
+    sinceLabel: 'Juntas desde 1971 • Mais de meio século de amor e roteiro',
+    relationshipSubtitle:
+      'Unidas na vida e na criação artística desde 1971, assinaram peças históricas e filmes juntas antes do casamento na véspera de Ano Novo de 2013.',
+    milestones: [
+      { year: '1971', icon: '❤️', label: 'Início da União', detail: 'Conhecem-se quando Lily convida Jane para colaborar em seu álbum de comédia' },
+      { year: '1981', icon: '🎬', label: 'Cinema Juntas', detail: 'Jane dirige Lily na sátira "A Incrível Mulher Que Encolheu"' },
+      { year: '1985', icon: '🎭', label: 'Triunfo na Broadway', detail: 'A peça criada por elas vence o Tony Award e vira filme-show icônico' },
+      { year: '2013', icon: '💍', label: 'Casadas no Réveillon!', detail: 'Após 42 anos juntas, oficializam o casamento em 31 de dezembro em Los Angeles' },
+    ],
+  },
+  cf_andrew_rannells_tuc_watkins: {
+    shortTitle: 'Andrew & Tuc',
+    leftTag: '🎭 Andrew',
+    rightTag: 'Tuc 🎭',
+    relationshipStartYear: 2019,
+    relationshipStartMonth: 1,
+    marriageYear: null,
+    marriageMonth: null,
+    childrenCount: 0,
+    originSummary: 'juntos desde 2019',
+    statusBadge: '💑 Juntos há 7 anos',
+    sinceLabel: 'Juntos desde 2019 • Química da Broadway em 2018',
+    relationshipSubtitle:
+      'Viveram um casal na Broadway em "The Boys in the Band" (2018), levaram o romance para fora dos palcos em 2019 e contracenaram juntos no filme de 2020.',
+    milestones: [
+      { year: '2018', icon: '🎭', label: 'Palcos da Broadway', detail: 'Contracenam como o casal Hank e Larry em "The Boys in the Band"' },
+      { year: '2019', icon: '❤️', label: 'Romance Público', detail: 'Assumem o namoro fora dos palcos em 2019' },
+      { year: '2020', icon: '🎬', label: 'Filme na Netflix', detail: 'Reprisam os papéis na adaptação cinematográfica produzida por Ryan Murphy' },
+      { year: '2025', icon: '✨', label: 'Parceria em Nova York', detail: 'Seguem juntos dividindo estreias teatrais e projetos no cinema' },
+    ],
+  },
+  cf_nathan_lane_devlin_elliott: {
+    shortTitle: 'Nathan & Devlin',
+    leftTag: '👑 Nathan',
+    rightTag: 'Devlin ✍️',
+    relationshipStartYear: 1997,
+    relationshipStartMonth: 6,
+    marriageYear: 2015,
+    marriageMonth: 11,
+    childrenCount: 0,
+    originSummary: 'juntos desde 1997 • casados em 2015',
+    statusBadge: '💍 Juntos há 29 anos • Casados em 2015',
+    sinceLabel: 'Juntos desde 1997 • Casados na Prefeitura de NY em 2015',
+    relationshipSubtitle:
+      'Após 18 anos de namoro discreto nos bastidores do teatro, oficializaram o casamento em Nova York em novembro de 2015 e cocriaram livros juntos.',
+    milestones: [
+      { year: '1997', icon: '❤️', label: 'Início do Namoro', detail: 'Começam o relacionamento em meio aos palcos de Nova York' },
+      { year: '2015', icon: '📚', label: 'Livro Naughty Mabel', detail: 'Lançam juntos o livro infantil protagonizado por sua buldogue francesa' },
+      { year: '2015', icon: '💍', label: 'Casados em NY!', detail: 'Após 18 anos juntos, oficializam a união em 17 de novembro de 2015' },
+      { year: '2025', icon: '🎭', label: 'Quase 3 Décadas', detail: 'Celebram 28+ anos de companheirismo no teatro e cinema' },
+    ],
+  },
+  cf_gellar_prinze: {
+    shortTitle: 'Sarah & Freddie',
+    leftTag: '🔍 Sarah',
+    rightTag: 'Freddie 🚐',
+    relationshipStartYear: 2000,
+    relationshipStartMonth: 1,
+    marriageYear: 2002,
+    marriageMonth: 9,
+    childrenCount: 2,
+    childrenWord: 'filhos',
+    childrenNamesSummary: 'Charlotte & Rocky',
+    originSummary: 'juntos desde 2000 • casados em 2002',
+    statusBadge: '💍 Juntos há 26 anos • 2 filhos',
+    sinceLabel: 'Juntos desde 2000 • Conheceram-se em 1997 • Casados em 2002',
+    relationshipSubtitle:
+      'Ficaram amigos no set de "Eu Sei o Que Vocês Fizeram no Verão Passado" (1997), namoraram a partir de 2000, casaram no ano de "Scooby-Doo" (2002) e têm dois filhos.',
+    milestones: [
+      { year: '1997', icon: '🎬', label: 'Set do Terror Teen', detail: 'Contracenam em "Eu Sei o Que Vocês Fizeram no Verão Passado"' },
+      { year: '2000', icon: '❤️', label: 'Início do Namoro', detail: 'Um jantar entre amigos vira encontro a dois e começa o romance' },
+      { year: '2002', icon: '💍', label: 'Scooby-Doo & Casamento!', detail: 'Estrelam Daphne e Fred e casam-se no México em 1º de setembro' },
+      { year: '2009', icon: '👶', label: 'Nascimento de Charlotte', detail: 'Nasce Charlotte Grace, primeira filha do casal, em setembro de 2009' },
+      { year: '2012', icon: '👶', label: 'Nascimento de Rocky', detail: 'Nasce o segundo filho, Rocky James, em setembro de 2012' },
+    ],
+  },
+  cf_paul_dano_zoe_kazan: {
+    shortTitle: 'Paul & Zoe',
+    leftTag: '🖋️ Paul',
+    rightTag: 'Zoe 📝',
+    relationshipStartYear: 2007,
+    relationshipStartMonth: 9,
+    marriageYear: null,
+    marriageMonth: null,
+    childrenCount: 2,
+    childrenWord: 'filhos',
+    childrenNamesSummary: 'Alma & filho caçula',
+    originSummary: 'juntos desde 2007 • 2 filhos',
+    statusBadge: '💑 Juntos há 19 anos • 2 filhos',
+    sinceLabel: 'Juntos desde 2007 • Cinema Indie em Parceria',
+    relationshipSubtitle:
+      'Parceiros desde 2007, assinaram juntos "Ruby Sparks" e "Vida Selvagem" e são pais de dois filhos mantidos com extrema privacidade.',
+    milestones: [
+      { year: '2007', icon: '❤️', label: 'Início da União', detail: 'Conhecem-se no teatro de Nova York e começam a namorar em 2007' },
+      { year: '2012', icon: '🎬', label: 'Ruby Sparks', detail: 'Zoe escreve o romance mágico especialmente para contracenar com Paul' },
+      { year: '2018', icon: '👶', label: 'Nascimento da Filha', detail: 'Nasce a primeira filha do casal em agosto, ano de estreia de "Vida Selvagem"' },
+      { year: '2022', icon: '👶', label: 'Nascimento do 2º Filho', detail: 'Nasce o segundo filho do casal no segundo semestre de 2022' },
+    ],
+  },
+  cf_kevin_bacon_kyra_sedgwick: {
+    shortTitle: 'Kevin & Kyra',
+    leftTag: '🕺 Kevin',
+    rightTag: 'Kyra 🌟',
+    relationshipStartYear: 1987,
+    relationshipStartMonth: 6,
+    marriageYear: 1988,
+    marriageMonth: 9,
+    childrenCount: 2,
+    childrenWord: 'filhos',
+    childrenNamesSummary: 'Travis & Sosie',
+    originSummary: 'juntos desde 1987 • casados em 1988',
+    statusBadge: '💍 Juntos há 39 anos • 2 filhos',
+    sinceLabel: 'Juntos desde 1987 • Casados desde 1988',
+    relationshipSubtitle:
+      'Unidos após filmarem "Lemon Sky" (1987), são casados desde setembro de 1988 e formaram uma família artística com os filhos Travis e Sosie.',
+    milestones: [
+      { year: '1987', icon: '❤️', label: 'Set de Lemon Sky', detail: 'Aproximam-se nas gravações da peça televisiva em 1987' },
+      { year: '1988', icon: '💍', label: 'Casamento!', detail: 'Casam-se em 4 de setembro de 1988 dando início a quase 40 anos juntos' },
+      { year: '1989', icon: '👶', label: 'Nascimento de Travis', detail: 'Nasce o primogênito Travis Bacon em junho de 1989' },
+      { year: '1992', icon: '👶', label: 'Nascimento de Sosie', detail: 'Nasce Sosie Bacon em março de 1992 — hoje estrela de "Sorria"' },
+      { year: '2022', icon: '🎬', label: 'Especial Marvel Juntos', detail: 'Reúnem-se em tela em "Guardiões da Galáxia: Especial de Festas"' },
+    ],
+  },
+  cf_george_brad_takei: {
+    shortTitle: 'George & Brad',
+    leftTag: '🖖 George',
+    rightTag: 'Brad 📖',
+    relationshipStartYear: 1987,
+    relationshipStartMonth: 3,
+    marriageYear: 2008,
+    marriageMonth: 9,
+    childrenCount: 0,
+    originSummary: 'juntos desde 1987 • casados em 2008',
+    statusBadge: '💍 Juntos há 39 anos • Casados em 2008',
+    sinceLabel: 'Juntos desde 1987 • Casados em Los Angeles em 2008',
+    relationshipSubtitle:
+      'Conheceram-se num clube de corrida nos anos 1980, construíram 39 anos de parceria e celebraram o casamento histórico em Los Angeles em 2008.',
+    milestones: [
+      { year: '1987', icon: '❤️', label: 'Início da Parceria', detail: 'Iniciam relacionamento após encontros em clube de corrida em L.A.' },
+      { year: '2008', icon: '💍', label: 'Casamento Histórico!', detail: 'Casam-se em 14 de setembro de 2008 e Brad adota o sobrenome Takei' },
+      { year: '2014', icon: '🎬', label: 'To Be Takei', detail: 'Documentário retrata a história de vida, ativismo e casamento dos dois' },
+      { year: '2026', icon: '🖖', label: 'Quase 40 Anos', detail: 'Seguem juntos como vozes influentes de cultura pop e direitos civis' },
+    ],
+  },
+};
+
+export function getCoupleRomanceData(star) {
+  if (!star) return null;
+  if (star.coupleRomanceMeta) {
+    return {
+      ...star.coupleRomanceMeta,
+      duration:
+        star.coupleRomanceMeta.duration || computeCoupleDuration(star.coupleRomanceMeta),
+    };
+  }
+  const rawId = String(star.baseStarId || star.id || '');
+  const cleanId = rawId.replace(/^lab_clone_(solo|couple|group)_/, '');
+  const normName = String(star.name || '').toLowerCase();
+  const resolved =
+    DEFAULT_COUPLE_ROMANCE_BY_ID[rawId] ||
+    DEFAULT_COUPLE_ROMANCE_BY_ID[cleanId] ||
+    (normName.includes('casal aranha') || normName.includes('zendaya')
+      ? DEFAULT_COUPLE_ROMANCE_BY_ID.cf_zendaya_holland
+      : null) || {
+      shortTitle: String(star.name || '').replace(/\s*\([^)]*\)\s*/g, '').trim() || star.name,
+      statusBadge: '💑 Casal',
+      sinceLabel: 'Parceria nas Telas e na Vida Real',
+      relationshipSubtitle: star.knownFor || star.tagline || 'Casal conectado no cinema e fora dele.',
+      milestones: [],
+    };
+  return {
+    ...resolved,
+    duration: computeCoupleDuration(resolved),
+  };
+}
+
+export function computeCoupleChemistry(star) {
+  const members = Array.isArray(star?.groupMembers) ? star.groupMembers : [];
+  const watched = Array.isArray(star?.watchedFilms) ? star.watchedFilms : [];
+  const pending = Array.isArray(star?.pendingFilms) ? star.pendingFilms : [];
+  const left = members[0] || { name: 'Integrante 1' };
+  const right = members[1] || { name: 'Integrante 2' };
+  const childNamesSet = new Set(members.slice(2).map((m) => m?.name).filter(Boolean));
+
+  const jointWatched = watched.filter(
+    (f) => Array.isArray(f.memberNames) && f.memberNames.length >= 2
+  );
+  const leftSoloWatched = watched.filter(
+    (f) => Array.isArray(f.memberNames) && f.memberNames.includes(left.name) && f.memberNames.length < 2
+  );
+  const rightSoloWatched = watched.filter(
+    (f) => Array.isArray(f.memberNames) && f.memberNames.includes(right.name) && f.memberNames.length < 2
+  );
+  const childrenSoloWatched = watched.filter(
+    (f) =>
+      Array.isArray(f.memberNames) &&
+      f.memberNames.length < 2 &&
+      f.memberNames.some((n) => childNamesSet.has(n))
+  );
+  const jointPending = pending.filter(
+    (f) => Array.isArray(f.memberNames) && f.memberNames.length >= 2
+  );
+
+  return {
+    left,
+    right,
+    jointWatched,
+    leftSoloWatched,
+    rightSoloWatched,
+    childrenSoloWatched,
+    jointPending,
+  };
+}
+
 export function isDirectorStar(star) {
   return Boolean(star && (star.kind === 'director' || star.alameda === 'diretores'));
 }
@@ -892,6 +1634,12 @@ export function getUnlockRoadmapForStar(star) {
   if (isComposerStar(star)) {
     return COMPOSER_UNLOCK_ROADMAP;
   }
+  if (isCoupleStar(star)) {
+    return COUPLE_UNLOCK_ROADMAP;
+  }
+  if (isCollectiveUnitShowcaseStar(star)) {
+    return COLLECTIVE_UNLOCK_ROADMAP;
+  }
   return WALK_UNLOCK_ROADMAP;
 }
 
@@ -913,7 +1661,13 @@ export function tierKeyForPct(pct, isDirector = false) {
   return 'carving';
 }
 
-export function resolveUnlocksForPct(pct, isDirector = false, isNewEraVisionary = false, isDublador = false) {
+export function resolveUnlocksForPct(
+  pct,
+  isDirector = false,
+  isNewEraVisionary = false,
+  isDublador = false,
+  isCollectivePrototype = false
+) {
   if (isDirector && isNewEraVisionary) {
     return {
       quoteUnlocked: pct >= 40,
@@ -951,6 +1705,19 @@ export function resolveUnlocksForPct(pct, isDirector = false, isNewEraVisionary 
       immortalUnlocked: pct >= 90,
       verdictUnlocked: false,
       voiceClipsUnlocked: pct >= 60,
+    };
+  }
+  if (isCollectivePrototype) {
+    return {
+      quoteUnlocked: pct >= 15,
+      skinsUnlocked: pct >= 30,
+      curiosity1Unlocked: pct >= 45,
+      curiosities23Unlocked: pct >= 60,
+      timelineUnlocked: pct >= 75,
+      galaUnlocked: pct >= 90,
+      immortalUnlocked: pct >= 90,
+      verdictUnlocked: false,
+      voiceClipsUnlocked: false,
     };
   }
   return {
@@ -1040,6 +1807,7 @@ export function applySimulatedMilestoneToStar(star, simPct, simExtraStars = null
   if (!star) return star;
   const isDir = isDirectorStar(star);
   const isDub = isDubladorStar(star);
+  const isCollective = isCollectiveUnitShowcaseStar(star);
   const isNewEraVisionary = isDir && Boolean(star.isNewEraVisionary);
   const pct = simPct != null ? simPct : star.percentage;
   const tierKey = isNewEraVisionary
@@ -1068,7 +1836,7 @@ export function applySimulatedMilestoneToStar(star, simPct, simExtraStars = null
         : minFilmsForWalkPct(ceiling, pct)
       : star.watchedCount;
 
-  const unlocks = resolveUnlocksForPct(pct, isDir, isNewEraVisionary, isDub);
+  const unlocks = resolveUnlocksForPct(pct, isDir, isNewEraVisionary, isDub, isCollective);
   const featuredMemberName =
     simOverrides?.featuredMemberName !== undefined
       ? simOverrides.featuredMemberName
@@ -1134,7 +1902,9 @@ export function applySimulatedMilestoneToStar(star, simPct, simExtraStars = null
     } else if (simWatchedCount < effectiveWatchedFilms.length) {
       effectiveWatchedFilms = effectiveWatchedFilms.slice(0, simWatchedCount);
     } else if (
-      (pct >= (isDir ? 60 : 75) || (isDir && simWatchedCount > effectiveWatchedFilms.length)) &&
+      (pct >= (isDir ? 60 : 75) ||
+        (isDir && simWatchedCount > effectiveWatchedFilms.length) ||
+        (isCollective && simWatchedCount > effectiveWatchedFilms.length)) &&
       Array.isArray(star.pendingFilms)
     ) {
       const targetFilmTotal =
@@ -1222,7 +1992,23 @@ export function applySimulatedMilestoneToStar(star, simPct, simExtraStars = null
       : star.decadeBreakdown;
 
   const rawBaseMilestones = Array.isArray(star.milestones) ? star.milestones : [];
-  const baseMilestones = isNewEraVisionary
+  const baseMilestones = isCoupleStar(star)
+    ? COUPLE_UNLOCK_ROADMAP.map((r) => ({
+        thresholdPct: r.pct,
+        tierKey: r.tierKey,
+        label: r.title,
+        icon: r.icon,
+        xpReward: r.xpReward,
+      }))
+    : isCollective
+    ? COLLECTIVE_UNLOCK_ROADMAP.map((r) => ({
+        thresholdPct: r.pct,
+        tierKey: r.tierKey,
+        label: r.title,
+        icon: r.icon,
+        xpReward: r.xpReward,
+      }))
+    : isNewEraVisionary
     ? RISING_STAR_UNLOCK_ROADMAP.map((r) => ({
         thresholdPct: r.pct,
         id: `estrela_ascensao_${r.pct}`,
@@ -1261,13 +2047,39 @@ export function applySimulatedMilestoneToStar(star, simPct, simExtraStars = null
     isNewEraVisionary
   );
 
+  const simGroupMembers =
+    isCollective && simPct != null && Array.isArray(star.groupMembers)
+      ? star.groupMembers.map((gm) => {
+          const memberFilms = effectiveWatchedFilms.filter(
+            (f) => Array.isArray(f.memberNames) && f.memberNames.includes(gm.name)
+          );
+          const rated = memberFilms
+            .filter((f) => typeof f.userRating === 'number')
+            .sort(
+              (a, b) => Number(b.userRating) - Number(a.userRating) || (b.releaseYear || 0) - (a.releaseYear || 0)
+            );
+          const avg =
+            rated.length > 0
+              ? Number((rated.reduce((s, f) => s + f.userRating, 0) / rated.length).toFixed(1))
+              : null;
+          return {
+            ...gm,
+            watchedCount: memberFilms.length,
+            avgUserRating: avg,
+            topUserFilm: rated[0] || memberFilms[0] || null,
+            worstUserFilm: rated.length > 0 ? rated[rated.length - 1] : null,
+          };
+        })
+      : star.groupMembers;
+
   return {
     ...star,
+    groupMembers: simGroupMembers,
     percentage: Math.min(100, pct),
     watchedCount: simWatchedCount,
     extraStars,
     rpgRank: resolveWalkRpgRank(Math.min(100, pct), extraStars, isDir, isNewEraVisionary),
-    rpgClassLabel: star.rpgClassLabel || star.rpgTitle || star.tagline,
+    rpgClassLabel: isCoupleStar(star) ? null : star.rpgClassLabel || star.rpgTitle || star.tagline,
     statusTierKey: tierKey,
     statusLabel: theme.label,
     statusIcon: theme.icon,
@@ -1434,7 +2246,8 @@ export function maskStarUntilPackOpened(star) {
     maskedPct,
     isDir,
     isNewEraVisionary,
-    isDub
+    isDub,
+    isCollectiveUnitShowcaseStar(star)
   );
   const rawMilestones = Array.isArray(star.milestones) ? star.milestones : [];
   const maskedMilestones = rawMilestones.map((m) => {
@@ -1481,5 +2294,911 @@ export function maskStarUntilPackOpened(star) {
     voiceClipsUnlocked: Boolean(maskedUnlocks.voiceClipsUnlocked),
     milestones: maskedMilestones,
     nextMilestone: maskedNextMilestone,
+  };
+}
+
+export const COLLECTIVE_UNIT_SHOWCASE_IDS = new Set(['cf_infancia_ouro_br']);
+
+export function isCollectiveUnitShowcaseStar(star) {
+  if (!star) return false;
+  if (COLLECTIVE_UNIT_SHOWCASE_IDS.has(star.id)) return true;
+  return (
+    star.alameda === 'grupos' &&
+    Array.isArray(star.groupMembers) &&
+    star.groupMembers.length >= 2
+  );
+}
+
+function parseBrDateNumeric(dateStr) {
+  const match = String(dateStr || '').trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!match) return null;
+  return Number(`${match[3]}${match[2]}${match[1]}`);
+}
+
+function resolveCollectiveMemberBirthYear(member) {
+  const dob = parseBrDateNumeric(member?.birthdayBr);
+  if (dob !== null) return Math.floor(dob / 10000);
+  const yearMatch = String(member?.lifespanLabel || '').match(/\b(19\d{2}|20\d{2})\b/);
+  if (yearMatch) return Number(yearMatch[1]);
+  if (!member?.isDeceased && typeof member?.age === 'number') {
+    return new Date().getFullYear() - member.age;
+  }
+  return null;
+}
+
+export function sortCollectiveMembersOldestFirst(members) {
+  const list = Array.isArray(members) ? [...members] : [];
+  return list.sort((a, b) => {
+    const dobA = parseBrDateNumeric(a?.birthdayBr);
+    const dobB = parseBrDateNumeric(b?.birthdayBr);
+    if (dobA !== null && dobB !== null && dobA !== dobB) {
+      return dobA - dobB;
+    }
+
+    const birthYearA = resolveCollectiveMemberBirthYear(a);
+    const birthYearB = resolveCollectiveMemberBirthYear(b);
+    if (birthYearA !== null && birthYearB !== null && birthYearA !== birthYearB) {
+      return birthYearA - birthYearB;
+    }
+
+    const ageA = typeof a?.age === 'number' ? a.age : null;
+    const ageB = typeof b?.age === 'number' ? b.age : null;
+    if (ageA !== null && ageB !== null && ageA !== ageB) {
+      return ageB - ageA;
+    }
+    if (birthYearA !== null && birthYearB === null) return -1;
+    if (birthYearA === null && birthYearB !== null) return 1;
+    if (ageA !== null && ageB === null) return -1;
+    if (ageA === null && ageB !== null) return 1;
+
+    return String(a?.name || '').localeCompare(String(b?.name || ''), 'pt-BR');
+  });
+}
+
+export function sortCollectiveMembersForRanking(members) {
+  const list = Array.isArray(members) ? [...members] : [];
+  return list.sort((a, b) => {
+    const watchedDiff = Number(b?.watchedCount || 0) - Number(a?.watchedCount || 0);
+    if (watchedDiff !== 0) return watchedDiff;
+
+    const ageA = typeof a?.age === 'number' ? a.age : null;
+    const ageB = typeof b?.age === 'number' ? b.age : null;
+    if (ageA !== null && ageB !== null && ageA !== ageB) {
+      return ageA - ageB; // Desempate no mais jovem
+    }
+    if (ageA !== null && ageB === null) return -1;
+    if (ageA === null && ageB !== null) return 1;
+
+    const dobA = parseBrDateNumeric(a?.birthdayBr);
+    const dobB = parseBrDateNumeric(b?.birthdayBr);
+    if (dobA !== null && dobB !== null && dobA !== dobB) {
+      return dobB - dobA; // Data de nascimento mais recente = mais jovem
+    }
+
+    const ratingDiff =
+      Number(b?.avgUserRating ?? -1) - Number(a?.avgUserRating ?? -1);
+    if (ratingDiff !== 0) return ratingDiff;
+
+    return String(a?.name || '').localeCompare(String(b?.name || ''), 'pt-BR');
+  });
+}
+
+export function resolveCollectiveMvpMember(members) {
+  const ranked = sortCollectiveMembersForRanking(members);
+  return ranked.find((m) => Number(m?.watchedCount || 0) > 0) || null;
+}
+
+const COLLECTIVE_MEMBER_FEATURE_FILM_FALLBACK = {
+  // Turma de Hawkins (Stranger Things)
+  'Millie Bobby Brown': 'Enola Holmes (2020)',
+  'Finn Wolfhard': 'It: A Coisa (2017)',
+  'Sadie Sink': 'A Baleia (2022)',
+  'Gaten Matarazzo': 'Honor Society (2022)',
+  'Caleb McLaughlin': 'Alma de Cowboy (2020)',
+  'Noah Schnapp': 'Ponte dos Espiões (2015)',
+  // Clã Skarsgård
+  'Stellan Skarsgård': 'Duna (2021)',
+  'Alexander Skarsgård': 'O Homem do Norte (2022)',
+  'Gustaf Skarsgård': 'Oppenheimer (2023)',
+  'Bill Skarsgård': 'It: A Coisa (2017)',
+  'Valter Skarsgård': 'Lords of Chaos (2018)',
+  'Ossian Skarsgård': 'A Esposa (2017)',
+  'Kolbjörn Skarsgård': null,
+  // Infância de Ouro do Brasil
+  'Vinícius de Oliveira': 'Central do Brasil (1998)',
+  'Douglas Silva': 'Cidade de Deus (2002)',
+  'Michel Joelsas': 'O Ano em que Meus Pais Saíram de Férias (2006)',
+  'Guilherme Silveira': 'Ainda Estou Aqui (2024)',
+  'Cícero Lucas': 'Marte Um (2022)',
+  'Yuri Gomes': 'Feito Pipa (2026)',
+  // Família Adams Foster
+  'Teri Polo': 'Entrando Numa Fria (2000)',
+  'Sherri Saum': 'Uma Incrível História de Adoção (2003)',
+  'Maia Mitchell': 'Teen Beach Movie (2013)',
+  'Hayden Byerly': '11/11/11 (2011)',
+  'David Lambert': 'A Salva-Vidas (2013)',
+  'Cierra Ramirez': 'Garota em Progresso (2012)',
+  'Noah Centineo': 'Para Todos os Garotos que Já Amei (2018)',
+  'Jake T. Austin': 'Rio (2011)',
+  // Corações de Truham (Heartstopper)
+  'Kit Connor': 'Robô Selvagem (2024)',
+  'Joe Locke': null,
+  'Yasmin Finney': null,
+  'William Gao': null,
+  'Olivia Colman': 'A Favorita (2018)',
+  'Hayley Atwell': 'Capitão América: O Primeiro Vingador (2011)',
+  // Lendas da Mansão X
+  'Halle Berry': 'X-Men: O Filme (2000)',
+  'Famke Janssen': 'X-Men: O Filme (2000)',
+  'Alan Cumming': 'X-Men 2 (2003)',
+  'Anna Paquin': 'O Piano (1993)',
+  'Rebecca Romijn': 'X-Men: O Filme (2000)',
+  'Shawn Ashmore': 'X-Men: O Filme (2000)',
+  // Grey's Anatomy
+  'Ellen Pompeo': 'Prenda-me se For Capaz (2002)',
+  'Patrick Dempsey': 'Encantada (2007)',
+  'Sandra Oh': 'Red: Crescer é uma Fera (2022)',
+  'Eric Dane': 'Marley & Eu (2008)',
+  'Katherine Heigl': 'Ligeiramente Grávidos (2007)',
+  'Kate Walsh': 'As Vantagens de Ser Invisível (2012)',
+  'Greg Germann': 'Bolt: Supercão (2008)',
+  'Martin Henderson': 'O Chamado (2002)',
+  // Golpe da Garça (Karatê Kid)
+  'Ralph Macchio': 'Karatê Kid: A Hora da Verdade (1984)',
+  'William Zabka': 'Karatê Kid: A Hora da Verdade (1984)',
+  'Yuji Okumoto': 'Karatê Kid II (1986)',
+  'Hilary Swank': 'Menina de Ouro (2004)',
+  'Jaden Smith': 'Karatê Kid (2010)',
+  'Ben Wang': 'Karatê Kid: Lendas (2025)',
+  // Irmandade Ninja
+  'Alan Ritchson': 'As Tartarugas Ninja (2014)',
+  'Corey Feldman': 'Os Goonies (1985)',
+  'Brian Tochi': 'As Tartarugas Ninja (1990)',
+  'Brady Noon': 'As Tartarugas Ninja: Caos Mutante (2023)',
+  'Max Elliott Slade': '3 Ninjas (1992)',
+  'Michael Treanor': '3 Ninjas (1992)',
+  // Esquadrão Morfar
+  'Dacre Montgomery': 'Power Rangers (2017)',
+  'Naomi Scott': 'Aladdin (2019)',
+  'Ludi Lin': 'Power Rangers (2017)',
+  'Bill Hader': 'Divertida Mente (2015)',
+  'David Yost': 'Power Rangers: O Filme (1995)',
+  'Johnny Yong Bosch': 'Power Rangers: O Filme (1995)',
+  // Meninos Que Nunca Crescem (Peter Pan)
+  'Betty Bronson': 'Peter Pan (1924)',
+  'Bobby Driscoll': 'Peter Pan (1953)',
+  'Blayne Weaver': 'De Volta à Terra do Nunca (2002)',
+  'Jeremy Sumpter': 'Peter Pan (2003)',
+  'Levi Miller': 'Peter Pan (2015)',
+  'Jordan A. Nash': 'Alice e Peter: Onde Nascem os Sonhos (2020)',
+  'Alexander Molony': 'Peter Pan & Wendy (2023)',
+  'Freddie Highmore': 'Em Busca da Terra do Nunca (2004)',
+  // Quintetos, Quartetos, Trios & Duplas restantes de Elencos
+  'Jensen Ackles': 'Dia dos Namorados Macabro 3D (2009)',
+  'Jared Padalecki': 'A Casa de Cera (2005)',
+  'Misha Collins': 'Garota, Interrompida (1999)',
+  'Vera Farmiga': 'Invocação do Mal (2013)',
+  'Patrick Wilson': 'Invocação do Mal (2013)',
+  'Christopher Judge': null,
+  'Sunny Suljic': 'Anos 90 (2018)',
+  'Meryl Streep': 'O Diabo Veste Prada (2006)',
+  'Viola Davis': 'Um Limite Entre Nós (2016)',
+  'Regina Casé': 'Que Horas Ela Volta? (2015)',
+  'Adriana Esteves': 'Benzinho (2018)',
+  'Murilo Benício': 'O Homem do Ano (2003)',
+  'Glória Pires': 'Se Eu Fosse Você (2006)',
+  'Gael García Bernal': 'Diários de Motocicleta (2004)',
+  'Diego Luna': 'Rogue One: Uma História Star Wars (2016)',
+  'Ken Watanabe': 'O Último Samurai (2003)',
+  'Hiroyuki Sanada': 'John Wick 4: Baba Yaga (2023)',
+  'Cillian Murphy': 'Oppenheimer (2023)',
+  'Saoirse Ronan': 'Lady Bird: A Hora de Voar (2017)',
+  'Andrew Scott': 'Todos Nós Desconhecidos (2023)',
+  'Jessie Buckley': 'A Filha Perdida (2021)',
+  'Brendan Fraser': 'A Baleia (2022)',
+  'Michelle Yeoh': 'Tudo em Todo o Lugar ao Mesmo Tempo (2022)',
+  'Ke Huy Quan': 'Tudo em Todo o Lugar ao Mesmo Tempo (2022)',
+  'River Phoenix': 'Conta Comigo (1986)',
+  'Joaquin Phoenix': 'Coringa (2019)',
+  'Sir Patrick Stewart': 'Logan (2017)',
+  'Sir Ian McKellen': 'Deuses e Monstros (1998)',
+  'Dakota Fanning': 'Guerra dos Mundos (2005)',
+  'Elle Fanning': 'Malévola (2014)',
+  'Eden Dambrine': 'Close (2022)',
+  'Lou Goossens': 'Corações Jovens (2024)',
+  'Soya Kurokawa': 'Monster (2023)',
+  'Yuya Yagira': 'Ninguém Pode Saber (2004)',
+  'Sônia Braga': 'Bacurau (2019)',
+  'Alice Braga': 'Cidade de Deus (2002)',
+  'Macaulay Culkin': 'Esqueceram de Mim (1990)',
+  'Elijah Wood': 'O Senhor dos Anéis: A Sociedade do Anel (2001)',
+  'Simu Liu': 'Shang-Chi e a Lenda dos Dez Anéis (2021)',
+  'Gemma Chan': 'Podres de Ricos (2018)',
+  'Henry Golding': 'Podres de Ricos (2018)',
+  'Matheus Nachtergaele': 'O Auto da Compadecida (2000)',
+  'Ingrid Guimarães': 'De Pernas pro Ar (2010)',
+  'Fábio Porchat': 'Meu Passado Me Condena (2013)',
+  'Humberto Carrão': 'Ainda Estou Aqui (2024)',
+  'Gregório Duvivier': 'A Vida Invisível (2019)',
+  'Adam Driver': 'História de um Casamento (2019)',
+  'Samara Weaving': 'Casamento Sangrento (2019)',
+  'Christopher Abbott': 'Pobres Criaturas (2023)',
+  'Inde Navarrette': 'Wander Darkly (2020)',
+  'Maya Boyd': null,
+  'Elliot Page': 'Juno (2007)',
+  'Emma Corrin': 'Deadpool & Wolverine (2024)',
+  'Janelle Monáe': 'Moonlight: Sob a Luz do Luar (2016)',
+  'Daniel Radcliffe': 'Harry Potter e a Pedra Filosofal (2001)',
+  'Emma Watson': 'Adoráveis Mulheres (2019)',
+  'Rupert Grint': 'Batem à Porta (2023)',
+  'Haley Joel Osment': 'O Sexto Sentido (1999)',
+  'Taylor Lautner': 'As Aventuras de Sharkboy e Lavagirl (2005)',
+  'Cayden Boyd': 'As Aventuras de Sharkboy e Lavagirl (2005)',
+  'Daryl Sabara': 'Pequenos Espiões (2001)',
+  'Alexa PenaVega': 'Pequenos Espiões (2001)',
+  'Grace Kelly': 'Janela Indiscreta (1954)',
+  'Ray Milland': 'Farrapo Humano (1945)',
+  'Farley Granger': 'Festim Diabólico (1948)',
+  'Chris Tucker': 'A Hora do Rush (1998)',
+  'Martin Lawrence': 'Bad Boys (1995)',
+  'Hailee Steinfeld': 'Bumblebee (2018)',
+  'Megan Fox': 'Transformers (2007)',
+  'John Turturro': 'Batman (2022)',
+  'Josh Duhamel': 'Transformers (2007)',
+  'Tyrese Gibson': 'Transformers (2007)',
+  'Dira Paes': '2 Filhos de Francisco (2005)',
+  'Irandhir Santos': 'Tropa de Elite 2 (2010)',
+  'Seu Jorge': 'Cidade de Deus (2002)',
+  'Owen Cooper': 'O Morro dos Ventos Uivantes (2026)',
+  'Woody Norman': 'Sempre em Frente (2021)',
+  'Roman Griffin Davis': 'Jojo Rabbit (2019)',
+  'Dafne Keen': 'Logan (2017)',
+  'Mason Thames': 'Como Treinar o Seu Dragão (2025)',
+  'Nico Parker': 'Como Treinar o Seu Dragão (2025)',
+  'Julian Dennison': 'Deadpool 2 (2018)',
+  'Benjamin Evan Ainsworth': 'Pinóquio (2022)',
+  'Bo Bragason': 'Os Radleys (2024)',
+  'Cary Christopher': 'A Hora do Mal (2025)',
+  'Luke Speakman': 'A Hora do Mal (2025)',
+  'Bruna Marquezine': 'Besouro Azul (2023)',
+  'Maisa Silva': 'Carrossel: O Filme (2015)',
+  'Larissa Manoela': 'O Palhaço (2011)',
+  'Donald Sutherland': 'Jogos Vorazes (2012)',
+  'Kiefer Sutherland': 'Conta Comigo (1986)',
+  'Jaeden Martell': 'It: A Coisa (2017)',
+  'Sophia Lillis': 'It: A Coisa (2017)',
+  'Jackson Robert Scott': 'It: A Coisa (2017)',
+  // Dinastia Hawke
+  'Ethan Hawke': 'Sociedade dos Poetas Mortos (1989)',
+  'Maya Hawke': 'Divertida Mente 2 (2024)',
+  // Mestres da Transformação
+  'Andy Serkis': 'O Senhor dos Anéis: A Sociedade do Anel (2001)',
+  'Doug Jones': 'O Labirinto do Fauno (2006)',
+  'Javier Botet': 'REC (2007)',
+  // Dupla Cornetto
+  'Simon Pegg': 'Todo Mundo Quase Morto (2004)',
+  'Nick Frost': 'Chumbo Grosso (2007)',
+  // Onda Coreana: Hallyu de Ouro
+  'Gong Yoo': 'Invasão Zumbi (2016)',
+  'Ma Dong-seok': 'Invasão Zumbi (2016)',
+  'Choi Woo-shik': 'Parasita (2019)',
+  'Bae Doona': 'O Hospedeiro (2006)',
+  // Por Trás da Máscara (Jason)
+  'Kane Hodder': 'Terror no Pântano (2006)',
+  'Derek Mears': 'Sexta-Feira 13 (2009)',
+  'Ted White': 'Sexta-Feira 13 - Parte IV: O Capítulo Final (1984)',
+  'Ken Kirzinger': 'Freddy vs. Jason (2003)',
+  'Ari Lehman': 'Sexta-Feira 13 (1980)',
+  'Steve Dash': 'Sexta-Feira 13 - Parte 2 (1981)',
+  // Divas do Microfone ao Oscar
+  'Cher': 'Feitiço da Lua (1987)',
+  'Lady Gaga': 'Nasce Uma Estrela (2018)',
+  'Barbra Streisand': 'Funny Girl: A Garota Genial (1968)',
+  'Rihanna': 'Oito Mulheres e um Segredo (2018)',
+  'Jennifer Hudson': 'Dreamgirls: Em Busca de um Sonho (2006)',
+  // Da Rima Para as Telonas
+  'Queen Latifah': 'Chicago (2002)',
+  'Ludacris': 'Velozes & Furiosos 5: Operação Rio (2011)',
+  'Common': 'John Wick: Um Novo Dia para Matar (2017)',
+  'Kid Cudi': 'X: A Marca da Morte (2022)',
+  'LL Cool J': 'Do Fundo do Mar (1999)',
+  'Awkwafina': 'Shang-Chi e a Lenda dos Dez Anéis (2021)',
+  // Infância Sombria
+  'Mckenna Grace': 'Annabelle 3: De Volta para Casa (2019)',
+  'Isabelle Fuhrman': 'A Órfã (2009)',
+  'Christina Ricci': 'A Família Addams (1991)',
+  'Abigail Breslin': 'Sinais (2002)',
+  // Infância da Sessão da Tarde
+  'Drew Barrymore': 'E.T.: O Extraterrestre (1982)',
+  'Sean Astin': 'O Senhor dos Anéis: A Sociedade do Anel (2001)',
+  'Mara Wilson': 'Matilda (1996)',
+  'Anna Chlumsky': 'Meu Primeiro Amor (1991)',
+  "Jerry O'Connell": 'Conta Comigo (1986)',
+};
+
+export function extractMemberPrincipalFilm(member) {
+  if (!member) return null;
+  if (member?.topUserFilm?.title) {
+    return member.topUserFilm.releaseYear
+      ? `${member.topUserFilm.title} (${member.topUserFilm.releaseYear})`
+      : member.topUserFilm.title;
+  }
+  if (member?.principalFeatureFilm?.title) {
+    return member.principalFeatureFilm.releaseYear
+      ? `${member.principalFeatureFilm.title} (${member.principalFeatureFilm.releaseYear})`
+      : member.principalFeatureFilm.title;
+  }
+  if (Object.prototype.hasOwnProperty.call(COLLECTIVE_MEMBER_FEATURE_FILM_FALLBACK, member.name)) {
+    return COLLECTIVE_MEMBER_FEATURE_FILM_FALLBACK[member.name] || null;
+  }
+  return null;
+}
+
+const COLLECTIVE_THEME_PRESETS_BY_ID = {
+  cf_infancia_ouro_br: {
+    shortLabel: 'INFÂNCIA DE OURO',
+    headerBadge: '🇧🇷 TEMA • INFÂNCIA DE OURO DO BRASIL',
+    accentTextClass: 'text-amber-300',
+    badgeBgClass: 'bg-gradient-to-r from-emerald-950/90 via-amber-950/90 to-emerald-950/90 border-amber-400/55 text-amber-200',
+    panelBgClass: 'bg-gradient-to-br from-[#081d14] via-[#131006] to-[#0a1318]',
+    innerLineColor: 'rgba(251, 191, 36, 0.38)',
+  },
+  cf_stranger_things_kids: {
+    shortLabel: 'TURMA DE HAWKINS',
+    headerBadge: '🚲 TEMA • HAWKINS & MUNDO INVERTIDO',
+    accentTextClass: 'text-rose-300',
+    badgeBgClass: 'bg-gradient-to-r from-rose-950/90 via-indigo-950/90 to-zinc-950 border-rose-400/55 text-rose-200',
+    panelBgClass: 'bg-gradient-to-br from-[#1b0910] via-[#0e0c1a] to-[#09121a]',
+    innerLineColor: 'rgba(244, 63, 94, 0.38)',
+  },
+  cf_cla_skarsgard: {
+    shortLabel: 'CLÃ SKARSGÅRD',
+    headerBadge: '🇸🇪 TEMA • DINASTIA SKARSGÅRD',
+    accentTextClass: 'text-sky-300',
+    badgeBgClass: 'bg-gradient-to-r from-sky-950/90 via-amber-950/80 to-indigo-950/90 border-sky-400/55 text-sky-200',
+    panelBgClass: 'bg-gradient-to-br from-[#081322] via-[#111019] to-[#191307]',
+    innerLineColor: 'rgba(56, 189, 248, 0.36)',
+  },
+  cf_familia_adams_foster: {
+    shortLabel: 'ADAMS FOSTER',
+    headerBadge: '🏡 TEMA • FAMÍLIA ADAMS FOSTER',
+    accentTextClass: 'text-amber-300',
+    badgeBgClass: 'bg-gradient-to-r from-teal-950/90 via-rose-950/85 to-zinc-950 border-teal-400/55 text-teal-200',
+    panelBgClass: 'bg-gradient-to-br from-[#091b1a] via-[#130f17] to-[#1a0e13]',
+    innerLineColor: 'rgba(45, 212, 191, 0.35)',
+  },
+  cf_heartstopper_nelson_truham: {
+    shortLabel: 'TRUHAM & NELSON',
+    headerBadge: '🍂 TEMA • CORAÇÕES DE TRUHAM',
+    accentTextClass: 'text-amber-300',
+    badgeBgClass: 'bg-gradient-to-r from-amber-950/90 via-teal-950/85 to-indigo-950/90 border-amber-400/55 text-amber-200',
+    panelBgClass: 'bg-gradient-to-br from-[#0a1b1c] via-[#15130a] to-[#0b131d]',
+    innerLineColor: 'rgba(251, 191, 36, 0.36)',
+  },
+  cf_lendas_mansao_x_2000: {
+    shortLabel: 'LENDAS MANSÃO X',
+    headerBadge: '🧬 TEMA • SEXTETO DA MANSÃO X',
+    accentTextClass: 'text-amber-300',
+    badgeBgClass: 'bg-gradient-to-r from-blue-950/90 via-amber-950/85 to-slate-950 border-amber-400/55 text-amber-200',
+    panelBgClass: 'bg-gradient-to-br from-[#081324] via-[#0e101b] to-[#191306]',
+    innerLineColor: 'rgba(250, 204, 21, 0.38)',
+  },
+  cf_greys_anatomy: {
+    shortLabel: 'PLANTÃO SEATTLE',
+    headerBadge: '🩺 TEMA • GREY SLOAN MEMORIAL',
+    accentTextClass: 'text-cyan-300',
+    badgeBgClass: 'bg-gradient-to-r from-cyan-950/90 via-slate-900 to-teal-950/90 border-cyan-400/55 text-cyan-200',
+    panelBgClass: 'bg-gradient-to-br from-[#071821] via-[#0d131a] to-[#0f171d]',
+    innerLineColor: 'rgba(34, 211, 238, 0.36)',
+  },
+  cf_golpe_da_garca: {
+    shortLabel: 'FAIXA ETERNA',
+    headerBadge: '🥋 TEMA • DOJO & FAIXA ETERNA',
+    accentTextClass: 'text-amber-300',
+    badgeBgClass: 'bg-gradient-to-r from-red-950/90 via-amber-950/85 to-zinc-950 border-amber-400/55 text-amber-200',
+    panelBgClass: 'bg-gradient-to-br from-[#1d0b09] via-[#13100b] to-[#1a1207]',
+    innerLineColor: 'rgba(245, 158, 11, 0.36)',
+  },
+  cf_irmandade_ninja: {
+    shortLabel: 'IRMANDADE NINJA',
+    headerBadge: '🥷 TEMA • IRMANDADE & TATAME',
+    accentTextClass: 'text-emerald-300',
+    badgeBgClass: 'bg-gradient-to-r from-emerald-950/90 via-red-950/80 to-zinc-950 border-emerald-400/55 text-emerald-200',
+    panelBgClass: 'bg-gradient-to-br from-[#081b12] via-[#0f1215] to-[#1a0b0e]',
+    innerLineColor: 'rgba(52, 211, 153, 0.36)',
+  },
+  cf_esquadrao_morfar: {
+    shortLabel: 'ESQUADRÃO RANGER',
+    headerBadge: '⚡ TEMA • HORA DE MORFAR',
+    accentTextClass: 'text-cyan-300',
+    badgeBgClass: 'bg-gradient-to-r from-blue-950/90 via-purple-950/85 to-amber-950/85 border-cyan-400/55 text-cyan-200',
+    panelBgClass: 'bg-gradient-to-br from-[#091224] via-[#120b1f] to-[#1a1306]',
+    innerLineColor: 'rgba(56, 189, 248, 0.38)',
+  },
+  cf_meninos_nunca_crescem: {
+    shortLabel: 'TERRA DO NUNCA',
+    headerBadge: '✨ TEMA • RUMO À TERRA DO NUNCA',
+    accentTextClass: 'text-emerald-300',
+    badgeBgClass: 'bg-gradient-to-r from-emerald-950/90 via-indigo-950/85 to-amber-950/85 border-emerald-400/55 text-emerald-200',
+    panelBgClass: 'bg-gradient-to-br from-[#071d18] via-[#0a1220] to-[#161306]',
+    innerLineColor: 'rgba(16, 185, 129, 0.38)',
+  },
+  cf_pilares_tela_verde_amarela: {
+    shortLabel: 'TELA VERDE-AMARELA',
+    headerBadge: '🇧🇷 TEMA • PILARES DO BRASIL',
+    accentTextClass: 'text-amber-300',
+    badgeBgClass: 'bg-gradient-to-r from-emerald-950/90 via-amber-950/85 to-sky-950/90 border-emerald-400/55 text-amber-200',
+    panelBgClass: 'bg-gradient-to-br from-[#071c12] via-[#131206] to-[#08121f]',
+    innerLineColor: 'rgba(52, 211, 153, 0.36)',
+  },
+  cf_nova_era_mutante_2028: {
+    shortLabel: 'NOVA ERA X-2028',
+    headerBadge: '🧬 TEMA • NOVA ERA MUTANTE',
+    accentTextClass: 'text-amber-300',
+    badgeBgClass: 'bg-gradient-to-r from-blue-950/90 via-indigo-950/85 to-amber-950/85 border-amber-400/55 text-amber-200',
+    panelBgClass: 'bg-gradient-to-br from-[#091224] via-[#100e1c] to-[#181207]',
+    innerLineColor: 'rgba(250, 204, 21, 0.36)',
+  },
+  cf_tubaroes_espioes_videntes: {
+    shortLabel: 'CLÁSSICOS DA SESSÃO',
+    headerBadge: '🦈 TEMA • TUBARÕES, ESPIÕES & VIDENTES',
+    accentTextClass: 'text-cyan-300',
+    badgeBgClass: 'bg-gradient-to-r from-cyan-950/90 via-fuchsia-950/85 to-zinc-950 border-cyan-400/55 text-cyan-200',
+    panelBgClass: 'bg-gradient-to-br from-[#081822] via-[#150b1c] to-[#101018]',
+    innerLineColor: 'rgba(34, 211, 238, 0.35)',
+  },
+  cf_aliados_autobots: {
+    shortLabel: 'SETOR 7',
+    headerBadge: '🤖 TEMA • ALIADOS DOS AUTOBOTS',
+    accentTextClass: 'text-sky-300',
+    badgeBgClass: 'bg-gradient-to-r from-sky-950/90 via-amber-950/85 to-zinc-950 border-sky-400/55 text-sky-200',
+    panelBgClass: 'bg-gradient-to-br from-[#081320] via-[#111319] to-[#181207]',
+    innerLineColor: 'rgba(56, 189, 248, 0.36)',
+  },
+  cf_realeza_novelas_br: {
+    shortLabel: 'HORÁRIO NOBRE',
+    headerBadge: '📺 TEMA • REALEZA BRASILEIRA',
+    accentTextClass: 'text-amber-300',
+    badgeBgClass: 'bg-gradient-to-r from-amber-950/90 via-rose-950/85 to-emerald-950/90 border-amber-400/55 text-amber-200',
+    panelBgClass: 'bg-gradient-to-br from-[#191108] via-[#140a14] to-[#081911]',
+    innerLineColor: 'rgba(251, 191, 36, 0.36)',
+  },
+  cf_quarteto_irlanda: {
+    shortLabel: 'TREVO DA IRLANDA',
+    headerBadge: '☘️ TEMA • QUARTETO DA IRLANDA',
+    accentTextClass: 'text-emerald-300',
+    badgeBgClass: 'bg-gradient-to-r from-emerald-950/90 via-zinc-900 to-amber-950/85 border-emerald-400/55 text-emerald-200',
+    panelBgClass: 'bg-gradient-to-br from-[#061d14] via-[#0d1414] to-[#161307]',
+    innerLineColor: 'rgba(16, 185, 129, 0.36)',
+  },
+  cf_futuro_fora_eua: {
+    shortLabel: 'SEM FRONTEIRAS',
+    headerBadge: '🌍 TEMA • FUTURO FORA DOS EUA',
+    accentTextClass: 'text-sky-300',
+    badgeBgClass: 'bg-gradient-to-r from-sky-950/90 via-rose-950/80 to-amber-950/85 border-sky-400/55 text-sky-200',
+    panelBgClass: 'bg-gradient-to-br from-[#091522] via-[#160b14] to-[#171206]',
+    innerLineColor: 'rgba(56, 189, 248, 0.36)',
+  },
+  cf_nova_onda_britanica: {
+    shortLabel: 'NOVA ONDA UK',
+    headerBadge: '🇬🇧 TEMA • NOVA ONDA BRITÂNICA',
+    accentTextClass: 'text-rose-300',
+    badgeBgClass: 'bg-gradient-to-r from-blue-950/90 via-rose-950/85 to-zinc-950 border-rose-400/55 text-rose-200',
+    panelBgClass: 'bg-gradient-to-br from-[#091124] via-[#190b12] to-[#0c111a]',
+    innerLineColor: 'rgba(244, 63, 94, 0.35)',
+  },
+  cf_supernatural_trio: {
+    shortLabel: 'IMPALA 67',
+    headerBadge: '🚘 TEMA • SUPERNATURAL',
+    accentTextClass: 'text-amber-300',
+    badgeBgClass: 'bg-gradient-to-r from-amber-950/90 via-zinc-900 to-sky-950/85 border-amber-400/55 text-amber-200',
+    panelBgClass: 'bg-gradient-to-br from-[#161006] via-[#0e0f15] to-[#08121d]',
+    innerLineColor: 'rgba(245, 158, 11, 0.35)',
+  },
+  cf_grande_volta_por_cima: {
+    shortLabel: 'VOLTA TRIUNFAL',
+    headerBadge: '🏆 TEMA • A GRANDE VOLTA',
+    accentTextClass: 'text-amber-300',
+    badgeBgClass: 'bg-gradient-to-r from-amber-950/90 via-yellow-950/80 to-zinc-950 border-amber-400/55 text-amber-200',
+    panelBgClass: 'bg-gradient-to-br from-[#1a1206] via-[#12100d] to-[#0a131a]',
+    innerLineColor: 'rgba(251, 191, 36, 0.38)',
+  },
+  cf_dragoes_sem_fronteiras: {
+    shortLabel: 'DRAGÕES',
+    headerBadge: '🐉 TEMA • DRAGÕES SEM FRONTEIRAS',
+    accentTextClass: 'text-emerald-300',
+    badgeBgClass: 'bg-gradient-to-r from-emerald-950/90 via-amber-950/85 to-red-950/80 border-emerald-400/55 text-emerald-200',
+    panelBgClass: 'bg-gradient-to-br from-[#071c15] via-[#171106] to-[#1a090d]',
+    innerLineColor: 'rgba(16, 185, 129, 0.35)',
+  },
+  cf_trio_prisma_lgbt: {
+    shortLabel: 'PRISMA QUEER',
+    headerBadge: '🏳️‍🌈 TEMA • TRIO PRISMA',
+    accentTextClass: 'text-fuchsia-300',
+    badgeBgClass: 'bg-gradient-to-r from-rose-950/90 via-violet-950/85 to-sky-950/90 border-fuchsia-400/55 text-fuchsia-200',
+    panelBgClass: 'bg-gradient-to-br from-[#1c0916] via-[#120b20] to-[#071722]',
+    innerLineColor: 'rgba(217, 70, 239, 0.36)',
+  },
+  cf_trio_hogwarts: {
+    shortLabel: 'TRIO DE OURO',
+    headerBadge: '⚡ TEMA • TRIO DE HOGWARTS',
+    accentTextClass: 'text-amber-300',
+    badgeBgClass: 'bg-gradient-to-r from-red-950/90 via-amber-950/85 to-zinc-950 border-amber-400/55 text-amber-200',
+    panelBgClass: 'bg-gradient-to-br from-[#1c090a] via-[#151107] to-[#0b0e17]',
+    innerLineColor: 'rgba(251, 191, 36, 0.38)',
+  },
+  cf_triade_hitchcock: {
+    shortLabel: 'TRÍADE CLÁSSICA',
+    headerBadge: '🎞️ TEMA • ERA DOURADA',
+    accentTextClass: 'text-zinc-200',
+    badgeBgClass: 'bg-gradient-to-r from-zinc-900 via-amber-950/75 to-zinc-900 border-amber-300/45 text-amber-100',
+    panelBgClass: 'bg-gradient-to-br from-[#141417] via-[#18140d] to-[#0d0d12]',
+    innerLineColor: 'rgba(212, 212, 216, 0.32)',
+  },
+  cf_raizes_cinema_br: {
+    shortLabel: 'RAÍZES DO BRASIL',
+    headerBadge: '🇧🇷 TEMA • RAÍZES DO CINEMA BR',
+    accentTextClass: 'text-emerald-300',
+    badgeBgClass: 'bg-gradient-to-r from-emerald-950/90 via-amber-950/85 to-zinc-950 border-emerald-400/55 text-emerald-200',
+    panelBgClass: 'bg-gradient-to-br from-[#071d12] via-[#151307] to-[#0a131a]',
+    innerLineColor: 'rgba(52, 211, 153, 0.36)',
+  },
+  cf_cavaleiros_de_berk: {
+    shortLabel: 'BERK & DRAGÕES',
+    headerBadge: '🐉 TEMA • CAVALEIROS DE BERK',
+    accentTextClass: 'text-emerald-300',
+    badgeBgClass: 'bg-gradient-to-r from-emerald-950/90 via-sky-950/85 to-amber-950/80 border-emerald-400/55 text-emerald-200',
+    panelBgClass: 'bg-gradient-to-br from-[#081c18] via-[#091522] to-[#171206]',
+    innerLineColor: 'rgba(16, 185, 129, 0.36)',
+  },
+  cf_estrelas_teen_br: {
+    shortLabel: 'ESTRELAS TEEN BR',
+    headerBadge: '✨ TEMA • ESTRELAS TEEN BR',
+    accentTextClass: 'text-pink-300',
+    badgeBgClass: 'bg-gradient-to-r from-pink-950/90 via-amber-950/85 to-emerald-950/85 border-pink-400/55 text-pink-200',
+    panelBgClass: 'bg-gradient-to-br from-[#1d0917] via-[#161208] to-[#071a13]',
+    innerLineColor: 'rgba(244, 114, 182, 0.36)',
+  },
+  cf_trio_de_derry: {
+    shortLabel: 'TRIO DE DERRY',
+    headerBadge: '🎈 TEMA • CLUBE DOS OTÁRIOS',
+    accentTextClass: 'text-rose-300',
+    badgeBgClass: 'bg-gradient-to-r from-red-950/90 via-zinc-900 to-amber-950/85 border-rose-400/55 text-rose-200',
+    panelBgClass: 'bg-gradient-to-br from-[#1e080c] via-[#111014] to-[#171207]',
+    innerLineColor: 'rgba(244, 63, 94, 0.38)',
+  },
+  cf_casal_warren: {
+    shortLabel: 'DUPLA WARREN',
+    headerBadge: '🕯️ TEMA • ARQUIVOS WARREN',
+    accentTextClass: 'text-amber-300',
+    badgeBgClass: 'bg-gradient-to-r from-stone-900 via-rose-950/85 to-zinc-950 border-amber-400/50 text-amber-200',
+    panelBgClass: 'bg-gradient-to-br from-[#170e10] via-[#121014] to-[#0d1016]',
+    innerLineColor: 'rgba(245, 158, 11, 0.34)',
+  },
+  cf_god_of_war: {
+    shortLabel: 'KRATOS & ATREUS',
+    headerBadge: '🪓 TEMA • REINO NÓRDICO',
+    accentTextClass: 'text-sky-300',
+    badgeBgClass: 'bg-gradient-to-r from-sky-950/90 via-red-950/85 to-zinc-950 border-sky-400/55 text-sky-200',
+    panelBgClass: 'bg-gradient-to-br from-[#091522] via-[#180a0b] to-[#0d1218]',
+    innerLineColor: 'rgba(56, 189, 248, 0.36)',
+  },
+  cf_lendas_femininas_ouro: {
+    shortLabel: 'LENDAS DE OURO',
+    headerBadge: '🏆 TEMA • RAINHAS DA ACADEMIA',
+    accentTextClass: 'text-amber-300',
+    badgeBgClass: 'bg-gradient-to-r from-amber-950/90 via-yellow-950/80 to-zinc-950 border-amber-400/60 text-amber-200',
+    panelBgClass: 'bg-gradient-to-br from-[#1a1306] via-[#14100d] to-[#0e0c14]',
+    innerLineColor: 'rgba(251, 191, 36, 0.4)',
+  },
+  cf_gael_diego: {
+    shortLabel: 'CHAROLASTRAS',
+    headerBadge: '🇲🇽 TEMA • CHAROLASTRAS DO MÉXICO',
+    accentTextClass: 'text-emerald-300',
+    badgeBgClass: 'bg-gradient-to-r from-emerald-950/90 via-red-950/80 to-zinc-950 border-emerald-400/55 text-emerald-200',
+    panelBgClass: 'bg-gradient-to-br from-[#071c12] via-[#121112] to-[#1b090c]',
+    innerLineColor: 'rgba(16, 185, 129, 0.36)',
+  },
+  cf_watanabe_sanada: {
+    shortLabel: 'SAMURAIS IMORTAIS',
+    headerBadge: '🇯🇵 TEMA • LÂMINA & HONRA',
+    accentTextClass: 'text-rose-300',
+    badgeBgClass: 'bg-gradient-to-r from-red-950/90 via-zinc-900 to-amber-950/80 border-rose-400/55 text-rose-200',
+    panelBgClass: 'bg-gradient-to-br from-[#1b080d] via-[#111014] to-[#171207]',
+    innerLineColor: 'rgba(244, 63, 94, 0.35)',
+  },
+  cf_irmaos_phoenix: {
+    shortLabel: 'IRMÃOS PHOENIX',
+    headerBadge: '🕊️ TEMA • IRMANDADE PHOENIX',
+    accentTextClass: 'text-amber-300',
+    badgeBgClass: 'bg-gradient-to-r from-amber-950/90 via-zinc-900 to-indigo-950/85 border-amber-400/55 text-amber-200',
+    panelBgClass: 'bg-gradient-to-br from-[#171107] via-[#111015] to-[#0b1020]',
+    innerLineColor: 'rgba(251, 191, 36, 0.35)',
+  },
+  cf_stewart_mckellen: {
+    shortLabel: 'DUPLA REAL UK',
+    headerBadge: '👑 TEMA • SIRS DO TEATRO & X-MEN',
+    accentTextClass: 'text-sky-300',
+    badgeBgClass: 'bg-gradient-to-r from-indigo-950/90 via-amber-950/80 to-zinc-950 border-sky-400/55 text-sky-200',
+    panelBgClass: 'bg-gradient-to-br from-[#0a1224] via-[#121018] to-[#181207]',
+    innerLineColor: 'rgba(56, 189, 248, 0.36)',
+  },
+  cf_irmas_fanning: {
+    shortLabel: 'IRMÃS FANNING',
+    headerBadge: '🌟 TEMA • IRMÃS FANNING',
+    accentTextClass: 'text-pink-300',
+    badgeBgClass: 'bg-gradient-to-r from-pink-950/90 via-purple-950/85 to-zinc-950 border-pink-400/55 text-pink-200',
+    panelBgClass: 'bg-gradient-to-br from-[#1b0a17] via-[#140c1f] to-[#0e1018]',
+    innerLineColor: 'rgba(244, 114, 182, 0.36)',
+  },
+  cf_alice_sonia_braga: {
+    shortLabel: 'DINASTIA BRAGA',
+    headerBadge: '🇧🇷 TEMA • DINASTIA BRAGA',
+    accentTextClass: 'text-emerald-300',
+    badgeBgClass: 'bg-gradient-to-r from-emerald-950/90 via-amber-950/85 to-zinc-950 border-emerald-400/55 text-amber-200',
+    panelBgClass: 'bg-gradient-to-br from-[#071c12] via-[#151206] to-[#0b1318]',
+    innerLineColor: 'rgba(16, 185, 129, 0.36)',
+  },
+  cf_culkin_wood: {
+    shortLabel: 'PRODÍGIOS ANOS 90',
+    headerBadge: '📼 TEMA • CLÁSSICOS DOS ANOS 90',
+    accentTextClass: 'text-amber-300',
+    badgeBgClass: 'bg-gradient-to-r from-amber-950/90 via-sky-950/85 to-zinc-950 border-amber-400/55 text-amber-200',
+    panelBgClass: 'bg-gradient-to-br from-[#171106] via-[#0d121a] to-[#091522]',
+    innerLineColor: 'rgba(251, 191, 36, 0.36)',
+  },
+  cf_tucker_lawrence: {
+    shortLabel: 'HORA DO RUSH',
+    headerBadge: '🚓 TEMA • BAD BOYS & RUSH HOUR',
+    accentTextClass: 'text-amber-300',
+    badgeBgClass: 'bg-gradient-to-r from-blue-950/90 via-rose-950/80 to-amber-950/85 border-amber-400/55 text-amber-200',
+    panelBgClass: 'bg-gradient-to-br from-[#0a1324] via-[#190a10] to-[#171206]',
+    innerLineColor: 'rgba(251, 191, 36, 0.36)',
+  },
+  cf_herois_de_hyrule: {
+    shortLabel: 'HERÓIS DE HYRULE',
+    headerBadge: '🛡️ TEMA • LINK & ZELDA',
+    accentTextClass: 'text-emerald-300',
+    badgeBgClass: 'bg-gradient-to-r from-emerald-950/90 via-amber-950/85 to-sky-950/85 border-emerald-400/55 text-emerald-200',
+    panelBgClass: 'bg-gradient-to-br from-[#061d14] via-[#161306] to-[#081522]',
+    innerLineColor: 'rgba(16, 185, 129, 0.38)',
+  },
+  cf_pequenos_pesadelos: {
+    shortLabel: 'PEQUENOS PESADELOS',
+    headerBadge: '🕯️ TEMA • NOVA SAFRA DO TERROR',
+    accentTextClass: 'text-rose-300',
+    badgeBgClass: 'bg-gradient-to-r from-rose-950/90 via-zinc-900 to-amber-950/80 border-rose-400/55 text-rose-200',
+    panelBgClass: 'bg-gradient-to-br from-[#1b080e] via-[#0f0e13] to-[#161107]',
+    innerLineColor: 'rgba(244, 63, 94, 0.36)',
+  },
+  cf_donald_kiefer_sutherland: {
+    shortLabel: 'PAI & FILHO',
+    headerBadge: '🎭 TEMA • LEGADO SUTHERLAND',
+    accentTextClass: 'text-amber-300',
+    badgeBgClass: 'bg-gradient-to-r from-zinc-900 via-amber-950/85 to-sky-950/85 border-amber-400/55 text-amber-200',
+    panelBgClass: 'bg-gradient-to-br from-[#141210] via-[#171207] to-[#091320]',
+    innerLineColor: 'rgba(245, 158, 11, 0.36)',
+  },
+  cf_ethan_maya_hawke: {
+    shortLabel: 'DINASTIA HAWKE',
+    headerBadge: '🎬 TEMA • PAI & FILHA',
+    accentTextClass: 'text-amber-300',
+    badgeBgClass: 'bg-gradient-to-r from-amber-950/90 via-indigo-950/85 to-rose-950/85 border-amber-400/55 text-amber-200',
+    panelBgClass: 'bg-gradient-to-br from-[#171108] via-[#0e101c] to-[#190b12]',
+    innerLineColor: 'rgba(251, 191, 36, 0.36)',
+  },
+  cf_dupla_cornetto: {
+    shortLabel: 'TRILOGIA CORNETTO',
+    headerBadge: '🍦 TEMA • TRILOGIA CORNETTO',
+    accentTextClass: 'text-rose-300',
+    badgeBgClass: 'bg-gradient-to-r from-rose-950/90 via-sky-950/85 to-emerald-950/85 border-rose-400/55 text-rose-200',
+    panelBgClass: 'bg-gradient-to-br from-[#1b090e] via-[#091320] to-[#071a12]',
+    innerLineColor: 'rgba(244, 63, 94, 0.36)',
+  },
+  cf_mestres_transformacao: {
+    shortLabel: 'TRANSFORMAÇÃO',
+    headerBadge: '🎭 TEMA • CRIATURAS & MOCAP',
+    accentTextClass: 'text-emerald-300',
+    badgeBgClass: 'bg-gradient-to-r from-emerald-950/90 via-zinc-900 to-purple-950/85 border-emerald-400/55 text-emerald-200',
+    panelBgClass: 'bg-gradient-to-br from-[#071b16] via-[#101016] to-[#160b20]',
+    innerLineColor: 'rgba(16, 185, 129, 0.36)',
+  },
+  cf_onda_coreana: {
+    shortLabel: 'ONDA COREANA',
+    headerBadge: '🇰🇷 TEMA • HALLYU DE OURO',
+    accentTextClass: 'text-sky-300',
+    badgeBgClass: 'bg-gradient-to-r from-sky-950/90 via-rose-950/80 to-zinc-950 border-sky-400/55 text-sky-200',
+    panelBgClass: 'bg-gradient-to-br from-[#081524] via-[#180b12] to-[#0c0e14]',
+    innerLineColor: 'rgba(56, 189, 248, 0.38)',
+  },
+  cf_mascara_jason: {
+    shortLabel: 'CRYSTAL LAKE',
+    headerBadge: '🏒 TEMA • SEXTA-FEIRA 13',
+    accentTextClass: 'text-rose-300',
+    badgeBgClass: 'bg-gradient-to-r from-red-950/90 via-zinc-900 to-stone-900 border-rose-500/55 text-rose-200',
+    panelBgClass: 'bg-gradient-to-br from-[#1d070a] via-[#100f12] to-[#0b1312]',
+    innerLineColor: 'rgba(244, 63, 94, 0.38)',
+  },
+  cf_divas_microfone_oscar: {
+    shortLabel: 'DIVAS & OSCAR',
+    headerBadge: '🎤 TEMA • MICROFONE AO OSCAR',
+    accentTextClass: 'text-amber-300',
+    badgeBgClass: 'bg-gradient-to-r from-amber-950/90 via-fuchsia-950/85 to-rose-950/85 border-amber-400/60 text-amber-200',
+    panelBgClass: 'bg-gradient-to-br from-[#1b1207] via-[#1a091b] to-[#190910]',
+    innerLineColor: 'rgba(251, 191, 36, 0.4)',
+  },
+  cf_da_rima_telonas: {
+    shortLabel: 'DA RIMA AO CINEMA',
+    headerBadge: '🎧 TEMA • RIMA & TELONAS',
+    accentTextClass: 'text-amber-300',
+    badgeBgClass: 'bg-gradient-to-r from-amber-950/90 via-purple-950/85 to-zinc-950 border-amber-400/55 text-amber-200',
+    panelBgClass: 'bg-gradient-to-br from-[#181107] via-[#150b20] to-[#0b0e14]',
+    innerLineColor: 'rgba(245, 158, 11, 0.36)',
+  },
+  cf_infancia_sombria: {
+    shortLabel: 'INFÂNCIA SOMBRIA',
+    headerBadge: '🩸 TEMA • TERROR MIRIM',
+    accentTextClass: 'text-rose-300',
+    badgeBgClass: 'bg-gradient-to-r from-rose-950/90 via-zinc-950 to-purple-950/85 border-rose-500/55 text-rose-200',
+    panelBgClass: 'bg-gradient-to-br from-[#1d070c] via-[#0e0c12] to-[#15081d]',
+    innerLineColor: 'rgba(244, 63, 94, 0.38)',
+  },
+  cf_infancia_sessao_tarde: {
+    shortLabel: 'SESSÃO DA TARDE',
+    headerBadge: '🚲 TEMA • NOSTALGIA 80s/90s',
+    accentTextClass: 'text-amber-300',
+    badgeBgClass: 'bg-gradient-to-r from-amber-950/90 via-sky-950/85 to-emerald-950/80 border-amber-400/55 text-amber-200',
+    panelBgClass: 'bg-gradient-to-br from-[#181207] via-[#081522] to-[#081a13]',
+    innerLineColor: 'rgba(251, 191, 36, 0.38)',
+  },
+};
+
+export const COLLECTIVE_MEMBER_PHOTO_FALLBACK = {
+  'Ossian Skarsgård': '/images/walk-of-fame/ossian-skarsgard.jpg',
+  'Kolbjörn Skarsgård': '/images/walk-of-fame/kolbjorn-skarsgard.jpg',
+};
+
+export function resolveCollectiveMemberPhotoUrl(member) {
+  if (!member) return null;
+  return resolveWalkMediaUrl(
+    member.photoUrl || COLLECTIVE_MEMBER_PHOTO_FALLBACK[member.name] || null
+  );
+}
+
+export function resolveFullResWalkMediaUrl(url) {
+  const resolved = resolveWalkMediaUrl(url);
+  if (!resolved) return null;
+  if (/^https:\/\/image\.tmdb\.org\/t\/p\/w\d+\//i.test(resolved)) {
+    return resolved.replace(/\/t\/p\/w\d+\//i, '/t/p/original/');
+  }
+  return resolved;
+}
+
+const CRISP_PREVIEW_CACHE = new Map();
+
+export function isSameOriginCanvasReadableUrl(src) {
+  if (!src || typeof src !== 'string') return false;
+  if (src.startsWith('data:') || src.startsWith('blob:') || src.startsWith('/')) {
+    return true;
+  }
+  try {
+    return typeof window !== 'undefined' && src.startsWith(window.location.origin);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Reduz imagens locais muito grandes (ex.: ilustrações 1664x2496) em etapas suaves
+ * via Canvas com imageSmoothingQuality='high' para eliminar aspecto serrilhado/pixelado
+ * causado pela redução direta em 1 passo no navegador.
+ */
+export function buildCrispImagePreviewUrl(src, maxWidth = 760) {
+  if (!src || typeof document === 'undefined' || !isSameOriginCanvasReadableUrl(src)) {
+    return Promise.resolve({ previewUrl: src, naturalWidth: null, naturalHeight: null });
+  }
+  const cacheKey = `${src}::${maxWidth}`;
+  if (CRISP_PREVIEW_CACHE.has(cacheKey)) {
+    return Promise.resolve(CRISP_PREVIEW_CACHE.get(cacheKey));
+  }
+
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      const nw = Number(img.naturalWidth || 0);
+      const nh = Number(img.naturalHeight || 0);
+      if (!nw || !nh || nw <= maxWidth * 1.2) {
+        const res = { previewUrl: src, naturalWidth: nw || null, naturalHeight: nh || null };
+        CRISP_PREVIEW_CACHE.set(cacheKey, res);
+        resolve(res);
+        return;
+      }
+      try {
+        let currCanvas = document.createElement('canvas');
+        currCanvas.width = nw;
+        currCanvas.height = nh;
+        let currCtx = currCanvas.getContext('2d');
+        if (!currCtx) {
+          resolve({ previewUrl: src, naturalWidth: nw, naturalHeight: nh });
+          return;
+        }
+        currCtx.imageSmoothingEnabled = true;
+        currCtx.imageSmoothingQuality = 'high';
+        currCtx.drawImage(img, 0, 0, nw, nh);
+
+        let w = nw;
+        let h = nh;
+        while (w * 0.5 >= maxWidth) {
+          const nextW = Math.max(maxWidth, Math.round(w * 0.5));
+          const nextH = Math.max(1, Math.round((h * nextW) / w));
+          const stepCanvas = document.createElement('canvas');
+          stepCanvas.width = nextW;
+          stepCanvas.height = nextH;
+          const stepCtx = stepCanvas.getContext('2d');
+          if (!stepCtx) break;
+          stepCtx.imageSmoothingEnabled = true;
+          stepCtx.imageSmoothingQuality = 'high';
+          stepCtx.drawImage(currCanvas, 0, 0, w, h, 0, 0, nextW, nextH);
+          currCanvas = stepCanvas;
+          w = nextW;
+          h = nextH;
+        }
+
+        if (w > maxWidth) {
+          const finalW = maxWidth;
+          const finalH = Math.max(1, Math.round((nh * finalW) / nw));
+          const finalCanvas = document.createElement('canvas');
+          finalCanvas.width = finalW;
+          finalCanvas.height = finalH;
+          const finalCtx = finalCanvas.getContext('2d');
+          if (finalCtx) {
+            finalCtx.imageSmoothingEnabled = true;
+            finalCtx.imageSmoothingQuality = 'high';
+            finalCtx.drawImage(currCanvas, 0, 0, w, h, 0, 0, finalW, finalH);
+            currCanvas = finalCanvas;
+          }
+        }
+
+        currCanvas.toBlob(
+          (blob) => {
+            if (!blob) {
+              resolve({ previewUrl: src, naturalWidth: nw, naturalHeight: nh });
+              return;
+            }
+            const blobUrl = URL.createObjectURL(blob);
+            const res = { previewUrl: blobUrl, naturalWidth: nw, naturalHeight: nh };
+            if (CRISP_PREVIEW_CACHE.size > 40) {
+              const firstKey = CRISP_PREVIEW_CACHE.keys().next().value;
+              CRISP_PREVIEW_CACHE.delete(firstKey);
+            }
+            CRISP_PREVIEW_CACHE.set(cacheKey, res);
+            resolve(res);
+          },
+          'image/webp',
+          0.94
+        );
+      } catch {
+        resolve({ previewUrl: src, naturalWidth: nw || null, naturalHeight: nh || null });
+      }
+    };
+    img.onerror = () => {
+      resolve({ previewUrl: src, naturalWidth: null, naturalHeight: null });
+    };
+    img.src = src;
+  });
+}
+
+export function getCollectiveThemePreset(star) {
+  if (star?.id && COLLECTIVE_THEME_PRESETS_BY_ID[star.id]) {
+    return COLLECTIVE_THEME_PRESETS_BY_ID[star.id];
+  }
+  return {
+    shortLabel: star?.name || 'ELENCO',
+    headerBadge: '👥 ALIANÇA DO ELENCO',
+    accentTextClass: 'text-amber-300',
+    badgeBgClass: 'bg-zinc-900/90 border-amber-400/45 text-amber-200',
+    panelBgClass: 'bg-gradient-to-br from-emerald-950/80 via-zinc-950 to-amber-950/50',
+    innerLineColor: 'rgba(245, 158, 11, 0.3)',
   };
 }

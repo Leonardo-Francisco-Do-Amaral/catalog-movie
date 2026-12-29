@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import { ArrowRight, Cake, ChevronLeft, ChevronRight, Sparkles, Trophy, User } from 'lucide-react';
 import { resolveBackendAssetUrl } from '../../utils/apiConfig';
+import { getStreamingPinKey } from './streamingHelpers';
 import StreamingPosterCard from './StreamingPosterCard';
 
 function getRankBadgeClass(rank) {
@@ -27,11 +28,14 @@ function BirthdayPersonRow({
   onEditMovie = () => {},
   onNavigateTab = () => {},
   onOpenAlbum = () => {},
+  onTogglePin = null,
+  pinningKeys = null,
 }) {
   const scrollRef = useRef(null);
   const photoUrl = person.photoUrl ? resolveBackendAssetUrl(person.photoUrl) : null;
 
   const scrollRow = (dir) => {
+    onSetActiveHoverKey(null);
     if (!scrollRef.current) return;
     const { clientWidth } = scrollRef.current;
     scrollRef.current.scrollBy({
@@ -179,12 +183,13 @@ function BirthdayPersonRow({
       )}
 
       {/* Carrossel dos Filmes Para Assistir dessa Pessoa */}
-      <div className="relative w-full">
+      <div data-carousel-track="1" className="relative w-full">
         <button
           type="button"
+          onMouseEnter={() => onSetActiveHoverKey(null)}
           onClick={() => scrollRow('left')}
           aria-label={`Rolar filmes de ${person.name} para esquerda`}
-          className="hidden sm:flex absolute left-1 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-zinc-950/90 hover:bg-amber-500 hover:text-slate-950 text-zinc-200 border border-white/15 items-center justify-center shadow-xl opacity-0 group-hover/bday:opacity-100 transition cursor-pointer"
+          className="hidden sm:flex absolute left-1 top-1/2 -translate-y-1/2 z-30 w-9 h-9 rounded-full bg-zinc-950/90 hover:bg-amber-500 hover:text-slate-950 text-zinc-200 border border-white/20 items-center justify-center shadow-xl opacity-70 group-hover/bday:opacity-100 transition cursor-pointer"
         >
           <ChevronLeft className="w-4 h-4" />
         </button>
@@ -195,6 +200,7 @@ function BirthdayPersonRow({
         >
           {person.items.map((item) => {
             const hoverKey = `bday_${person.starId}::${item.uid}`;
+            const pinKey = getStreamingPinKey(item);
             return (
               <div
                 key={hoverKey}
@@ -210,6 +216,8 @@ function BirthdayPersonRow({
                   onRegisterMovie={onRegisterMovie}
                   onEditMovie={onEditMovie}
                   onNavigateTab={onNavigateTab}
+                  onTogglePin={onTogglePin}
+                  isPinning={Boolean(pinningKeys?.has(pinKey))}
                 />
               </div>
             );
@@ -218,9 +226,10 @@ function BirthdayPersonRow({
 
         <button
           type="button"
+          onMouseEnter={() => onSetActiveHoverKey(null)}
           onClick={() => scrollRow('right')}
           aria-label={`Rolar filmes de ${person.name} para direita`}
-          className="hidden sm:flex absolute right-1 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-zinc-950/90 hover:bg-amber-500 hover:text-slate-950 text-zinc-200 border border-white/15 items-center justify-center shadow-xl opacity-0 group-hover/bday:opacity-100 transition cursor-pointer"
+          className="hidden sm:flex absolute right-1 top-1/2 -translate-y-1/2 z-30 w-9 h-9 rounded-full bg-zinc-950/90 hover:bg-amber-500 hover:text-slate-950 text-zinc-200 border border-white/20 items-center justify-center shadow-xl opacity-70 group-hover/bday:opacity-100 transition cursor-pointer"
         >
           <ChevronRight className="w-4 h-4" />
         </button>
@@ -239,6 +248,8 @@ export default function StreamingBirthdaySection({
   onEditMovie = () => {},
   onNavigateTab = () => {},
   onOpenAlbum = () => {},
+  onTogglePin = null,
+  pinningKeys = null,
 }) {
   if (!Array.isArray(celebrations) || celebrations.length === 0) return null;
 
@@ -279,6 +290,8 @@ export default function StreamingBirthdaySection({
             onEditMovie={onEditMovie}
             onNavigateTab={onNavigateTab}
             onOpenAlbum={onOpenAlbum}
+            onTogglePin={onTogglePin}
+            pinningKeys={pinningKeys}
           />
         ))}
       </div>

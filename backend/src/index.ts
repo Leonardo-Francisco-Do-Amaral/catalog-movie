@@ -179,6 +179,7 @@ import {
   getPhysicalShelfPendingSummary,
   matchPhysicalShelfOnMovieAdd,
   resolvePhysicalShelfBatchFromTmdb,
+  resolvePhysicalShelfMatchForCatalogDraft,
   searchPhysicalShelfTmdb,
 } from './services/physicalShelfService';
 import {
@@ -206,9 +207,13 @@ import {
   linkCapsuleToTmdb,
 } from './services/futureCapsuleService';
 import {
+  ensureTmdbMetaBatch,
+} from './services/tmdbMetaCacheService';
+import {
   buildPrincipalStreamingFeed,
   getStreamingTrailerForMovie,
   invalidatePrincipalStreamingCache,
+  togglePrincipalStreamingPin,
 } from './services/principalStreamingService';
 import multer from 'multer';
 import path from 'path';
@@ -285,12 +290,13 @@ const storage = multer.diskStorage({
 const upload = multer({
   storage,
   fileFilter: (req, file, cb) => {
-    const allowedExtensions = ['.jpg', '.jpeg', '.png', '.webp'];
-    const ext = path.extname(file.originalname).toLowerCase();
-    if (allowedExtensions.includes(ext)) {
+    const allowedExtensions = ['.jpg', '.jpeg', '.png', '.webp', '.jfif', '.avif', '.gif', '.bmp'];
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    const isImageMime = String(file.mimetype || '').toLowerCase().startsWith('image/');
+    if (allowedExtensions.includes(ext) || isImageMime) {
       cb(null, true);
     } else {
-      cb(new Error('Formato inválido. Apenas imagens (.jpg, .jpeg, .png, .webp) são permitidas.'));
+      cb(new Error('Formato inválido. Envie uma imagem válida (.jpg, .png, .webp, .jfif, .avif).'));
     }
   }
 });
@@ -674,7 +680,19 @@ app.get('/api/movies/details-api', async (req: Request, res: Response) => {
   }
   try {
     const movieData = await fetchMovieDetailsByTitle('', undefined, Number(id));
-    return res.json({ success: true, data: movieData });
+    const physicalShelfMatch = await resolvePhysicalShelfMatchForCatalogDraft({
+      tmdbId: movieData?.tmdb_id ? Number(movieData.tmdb_id) : Number(id),
+      title: String(movieData?.title || ''),
+      originalTitle: movieData?.original_title ? String(movieData.original_title) : null,
+      releaseYear: movieData?.release_year ? Number(movieData.release_year) : null,
+    }).catch(() => null);
+
+    return res.json({
+      success: true,
+      data: physicalShelfMatch
+        ? { ...movieData, physical_shelf_match: physicalShelfMatch }
+        : movieData,
+    });
   } catch (err: any) {
     console.error('[Express] Erro ao obter detalhes do filme na API:', err.message);
     return res.status(500).json({ success: false, error: err.message });
@@ -1248,7 +1266,6 @@ app.post('/api/movies/add', upload.single('poster_file'), async (req: Request, r
     await dbClient.query('COMMIT');
     invalidateWalkOfFameCache();
     invalidateWorldChallengeCache();
-    invalidatePrincipalStreamingCache();
     const secretDrawCompleted = await checkAndCompleteActiveDrawOnMovieSave({
       movieId,
       tmdbId: effectiveTmdbId,
@@ -1348,6 +1365,7 @@ app.post('/api/movies/add', upload.single('poster_file'), async (req: Request, r
       console.warn('[PhysicalShelf] Erro ao verificar disco na estante pós-cadastro:', psErr?.message);
       return null;
     });
+    invalidatePrincipalStreamingCache();
     return res.json({
       success: true,
       isGhost: false,
@@ -2024,6 +2042,18 @@ app.get('/api/streaming/trailer', async (req: Request, res: Response) => {
   }
 });
 
+// Rota: Fixar / Desafixar filme no Saguão de Streaming para aparecer em "O Que Assistir Hoje"
+app.post('/api/streaming/pins/toggle', async (req: Request, res: Response) => {
+  try {
+    const rawItem = req.body?.item && typeof req.body.item === 'object' ? req.body.item : req.body;
+    const data = await togglePrincipalStreamingPin(rawItem);
+    return res.json({ success: true, data });
+  } catch (err: any) {
+    console.error('[Express] Erro ao fixar/desafixar filme no Saguão:', err.message);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
 // Rota: Buscar Plataformas Ativas
 app.get('/api/platforms/active', async (req: Request, res: Response) => {
   try {
@@ -2415,6 +2445,35 @@ app.post('/api/walk-of-fame/refresh', async (_req: Request, res: Response) => {
     return res.json({ success: true, data });
   } catch (err: any) {
     console.error('[WalkOfFame] Erro ao atualizar cache da Calçada da Fama:', err.message);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/walk-of-fame/dossier-meta', async (req: Request, res: Response) => {
+  try {
+    const rawIds = String(req.query.ids || '')
+      .split(',')
+      .map((s) => Number(s.trim()))
+      .filter((id) => Number.isFinite(id) && id > 0)
+      .slice(0, 30);
+    const metaMap = await ensureTmdbMetaBatch(rawIds, {
+      maxFetch: 20,
+      budgetMs: 4200,
+      concurrency: 5,
+    });
+    const out: Record<number, any> = {};
+    for (const [tid, entry] of metaMap.entries()) {
+      out[tid] = {
+        tmdbId: entry.tmdbId,
+        runtime: entry.runtime,
+        countries: entry.countries,
+        isShort: entry.isShort,
+        isSpecialOrVideo: entry.isSpecialOrVideo,
+      };
+    }
+    return res.json({ success: true, data: out });
+  } catch (err: any) {
+    console.error('[WalkOfFame] Erro ao hidratar metadados de dossiê:', err.message);
     return res.status(500).json({ success: false, error: err.message });
   }
 });

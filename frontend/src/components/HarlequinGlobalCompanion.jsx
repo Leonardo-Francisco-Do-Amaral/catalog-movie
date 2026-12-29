@@ -4,6 +4,7 @@ import { API_BASE_URL } from '../utils/apiConfig';
 import HarlequinCompanionPopup from './HarlequinCompanionPopup';
 import { resolveHarlequinWorldEvent } from '../utils/harlequinEvents';
 import { playHarlequinCardTapSound } from '../utils/harlequinAudio';
+import { isTrophyToastActive } from '../utils/xpSystem';
 
 export default function HarlequinGlobalCompanion() {
   const [profile, setProfile] = useState(null);
@@ -52,11 +53,13 @@ export default function HarlequinGlobalCompanion() {
       });
       if (!reaction) return;
 
-      if (!reaction.silentSound) {
+      const suppressAudio = Boolean(reaction.silentSound || isTrophyToastActive());
+      if (!suppressAudio) {
         playHarlequinCardTapSound(reaction.skinId, reaction.soundMood, false);
       }
       setActiveEvent({
         ...reaction,
+        suppressAudio,
         key: `global_${reaction.eventId}_${Date.now()}`,
       });
     };
@@ -74,7 +77,7 @@ export default function HarlequinGlobalCompanion() {
   return (
     <HarlequinCompanionPopup
       event={activeEvent}
-      soundEnabled
+      soundEnabled={!activeEvent.suppressAudio}
       autoCloseMs={11000}
       onDismiss={() => setActiveEvent(null)}
     />

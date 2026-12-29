@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Gift, X, Lock } from 'lucide-react';
 import { playWalkOfFameLockUnlockSound } from '../utils/trophyAudio';
+import { isTrophyToastActive } from '../utils/xpSystem';
 
 const TOAST_DURATION_MS = 14000;
 
@@ -38,10 +39,12 @@ export default function WalkOfFamePackToast({
     if (lastPlayedKeyRef.current === key) return;
     lastPlayedKeyRef.current = key;
 
-    try {
-      playWalkOfFameLockUnlockSound({ isFinal: false });
-    } catch {
-      // ignora erro de áudio caso o navegador bloqueie antes da interação
+    if (!isTrophyToastActive()) {
+      try {
+        playWalkOfFameLockUnlockSound({ isFinal: false });
+      } catch {
+        // ignora erro de áudio caso o navegador bloqueie antes da interação
+      }
     }
   }, [first, count]);
 

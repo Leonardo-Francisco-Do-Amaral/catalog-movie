@@ -9501,22 +9501,69 @@ export const WALK_OF_FAME_CURATED_MOVIES: Record<string, WalkCuratedMovieReq[]> 
     { "name": "Corações Jovens (2024)", "patterns": ["coracoes jovens", "corações jovens", "young hearts"], "year": 2024, "character": "Elias", "memberNames": ["Lou Goossens"] },
     { "name": "Monster (2023)", "patterns": ["monster"], "year": 2023, "exclude": ["monster hunter", "monster house", "monsters"], "character": "Minato Mugino", "memberNames": ["Soya Kurokawa"] },
     { "name": "Ninguém Pode Saber (2004)", "patterns": ["ninguem pode saber", "ninguém pode saber", "nobody knows", "dare mo shiranai"], "year": 2004, "character": "Akira", "memberNames": ["Yuya Yagira"] },
-    { "name": "Um Lugar Silencioso (2018)", "patterns": ["um lugar silencioso", "a quiet place"], "year": 2018, "exclude": ["parte ii", "part ii", "parte 2", "dia um", "day one"], "character": "Marcus Abbott", "memberNames": ["Noah Jupe"] },
-    { "name": "O Preço do Talento (2019)", "patterns": ["o preco do talento", "o preço do talento", "honey boy"], "year": 2019, "character": "Otis Lort (12 anos)", "memberNames": ["Noah Jupe"] },
-    { "name": "Extraordinário (2017)", "patterns": ["extraordinario", "extraordinário", "wonder"], "year": 2017, "exclude": ["mulher-maravilha", "wonder woman"], "character": "Jack Will", "memberNames": ["Noah Jupe"] },
-    { "name": "Logan (2017)", "patterns": ["logan"], "year": 2017, "exclude": ["lucky logan", "logan lucky"], "character": "Laura / X-23", "memberNames": ["Dafne Keen"] },
-    { "name": "Deadpool & Wolverine (2024)", "patterns": ["deadpool & wolverine", "deadpool e wolverine", "deadpool and wolverine"], "year": 2024, "character": "Laura / X-23", "memberNames": ["Dafne Keen"] },
-    { "name": "Fuga Para a Liberdade (2016)", "patterns": ["fuga para a liberdade", "hunt for the wilderpeople"], "year": 2016, "character": "Ricky Baker", "memberNames": ["Julian Dennison"] },
     { "name": "Kokuho: O Preço da Perfeição (2025)", "patterns": ["kokuho"], "year": 2025, "character": "Kikuo (jovem)", "memberNames": ["Soya Kurokawa"] },
     { "name": "Velocidade do Obturador (2025)", "patterns": ["velocidade do obturador", "shutter speed"], "year": 2025, "character": "Cas", "memberNames": ["Lou Goossens"] },
-    { "name": "Hamnet: A Vida Antes de Hamlet (2025)", "patterns": ["hamnet"], "year": 2025, "character": "Hamlet", "memberNames": ["Noah Jupe"] },
     { "name": "Gintama (2017)", "patterns": ["gintama"], "year": 2017, "exclude": ["gintama 2", "final"], "character": "Toshiro Hijikata", "memberNames": ["Yuya Yagira"] },
-    { "name": "O Menino de Asakusa (2021)", "patterns": ["o menino de asakusa", "asakusa kid"], "year": 2021, "character": "Takeshi Kitano", "memberNames": ["Yuya Yagira"] },
+    { "name": "O Menino de Asakusa (2021)", "patterns": ["o menino de asakusa", "asakusa kid"], "year": 2021, "character": "Takeshi Kitano", "memberNames": ["Yuya Yagira"] }
+  ],
+  "cf_noah_jupe": [
+    { "name": "Um Lugar Silencioso (2018)", "patterns": ["um lugar silencioso", "a quiet place"], "year": 2018, "exclude": ["parte ii", "part ii", "parte 2", "dia um", "day one"], "character": "Marcus Abbott" },
+    { "name": "Um Lugar Silencioso - Parte II (2021)", "patterns": ["um lugar silencioso - parte ii", "um lugar silencioso: parte ii", "a quiet place part ii"], "year": 2021, "character": "Marcus Abbott" },
+    { "name": "Extraordinário (2017)", "patterns": ["extraordinario", "extraordinário", "wonder"], "year": 2017, "exclude": ["mulher-maravilha", "wonder woman"], "character": "Jack Will" },
+    { "name": "O Preço do Talento (2019)", "patterns": ["o preco do talento", "o preço do talento", "honey boy"], "year": 2019, "character": "Otis Lort (12 anos)" },
+    { "name": "Ford vs Ferrari (2019)", "patterns": ["ford vs ferrari", "ford v ferrari"], "year": 2019, "character": "Peter Miles" },
+    { "name": "Hamnet: A Vida Antes de Hamlet (2025)", "patterns": ["hamnet"], "year": 2025, "character": "Hamlet" },
+    { "name": "Sem Movimentos Bruscos (2021)", "patterns": ["sem movimentos bruscos", "no sudden move"], "year": 2021, "character": "Matthew Wertz Jr." }
+  ],
+  "cf_nova_onda_britanica": [
+    { "name": "O Morro dos Ventos Uivantes (2026)", "patterns": ["morro dos ventos uivantes", "wuthering heights"], "year": 2026, "character": "Jovem Heathcliff", "memberNames": ["Owen Cooper"] },
+    { "name": "Sempre em Frente (2021)", "patterns": ["sempre em frente", "c'mon c'mon", "cmon cmon"], "year": 2021, "character": "Jesse", "memberNames": ["Woody Norman"] },
+    { "name": "TOC TOC TOC - Ecos do Além (2023)", "patterns": ["toc toc toc", "ecos do alem", "ecos do além", "cobweb"], "year": 2023, "character": "Peter", "memberNames": ["Woody Norman"] },
+    { "name": "The Electric State (2025)", "patterns": ["the electric state", "electric state"], "year": 2025, "character": "Christopher", "memberNames": ["Woody Norman"] },
+    { "name": "Jojo Rabbit (2019)", "patterns": ["jojo rabbit"], "year": 2019, "character": "Johannes \"Jojo\" Betzler", "memberNames": ["Roman Griffin Davis"] },
+    { "name": "A Longa Marcha: Caminhe ou Morra (2025)", "patterns": ["a longa marcha", "caminhe ou morra", "the long walk"], "year": 2025, "character": "Arthur Baker", "memberNames": ["Roman Griffin Davis"] },
+    { "name": "Logan (2017)", "patterns": ["logan"], "year": 2017, "exclude": ["lucky logan", "logan lucky"], "character": "Laura / X-23", "memberNames": ["Dafne Keen"] },
+    { "name": "Deadpool & Wolverine (2024)", "patterns": ["deadpool & wolverine", "deadpool e wolverine", "deadpool and wolverine"], "year": 2024, "character": "Laura / X-23", "memberNames": ["Dafne Keen"] },
+    { "name": "O Som da Morte (2026)", "patterns": ["o som da morte", "whistle"], "year": 2026, "character": "Chrys Willet", "memberNames": ["Dafne Keen"] },
+    { "name": "O Rei dos Reis (2025)", "patterns": ["o rei dos reis", "the king of kings"], "year": 2025, "character": "Walter Dickens (voz)", "memberNames": ["Roman Griffin Davis"] }
+  ],
+  "cf_cavaleiros_de_berk": [
+    { "name": "Como Treinar o Seu Dragão (2025)", "patterns": ["como treinar o seu dragao", "como treinar o seu dragão", "how to train your dragon"], "year": 2025, "exclude": ["2010", "2014", "2019", "mundo escondido", "dragao 2", "dragão 2"], "character": "Soluço, Astrid & Perna-de-Peixe", "memberNames": ["Mason Thames", "Nico Parker", "Julian Dennison"] },
+    { "name": "Como Treinar o Seu Dragão 2 (2027)", "patterns": ["como treinar o seu dragao 2", "como treinar o seu dragão 2", "how to train your dragon 2"], "year": 2027, "exclude": ["2014"], "character": "Soluço & Astrid", "memberNames": ["Mason Thames", "Nico Parker"] },
+    { "name": "O Telefone Preto (2022)", "patterns": ["o telefone preto", "the black phone"], "year": 2022, "exclude": ["telefone preto 2", "black phone 2"], "character": "Finney Blake", "memberNames": ["Mason Thames"] },
+    { "name": "O Telefone Preto 2 (2025)", "patterns": ["o telefone preto 2", "the black phone 2", "black phone 2"], "year": 2025, "character": "Finney Blake", "memberNames": ["Mason Thames"] },
     { "name": "Deadpool 2 (2018)", "patterns": ["deadpool 2"], "year": 2018, "exclude": ["wolverine", "era uma vez"], "character": "Russell Collins / Firefist", "memberNames": ["Julian Dennison"] },
-    { "name": "Como Treinar o Seu Dragão (2025)", "patterns": ["como treinar o seu dragao", "como treinar o seu dragão", "how to train your dragon"], "year": 2025, "exclude": ["2010", "2014", "2019", "mundo escondido"], "character": "Perna-de-Peixe (Fishlegs)", "memberNames": ["Julian Dennison"] },
-    { "name": "Um Lugar Silencioso - Parte II (2021)", "patterns": ["um lugar silencioso - parte ii", "um lugar silencioso: parte ii", "a quiet place part ii"], "year": 2021, "character": "Marcus Abbott", "memberNames": ["Noah Jupe"] },
-    { "name": "Ford vs Ferrari (2019)", "patterns": ["ford vs ferrari", "ford v ferrari"], "year": 2019, "character": "Peter Miles", "memberNames": ["Noah Jupe"] },
-    { "name": "O Som da Morte (2026)", "patterns": ["o som da morte", "whistle"], "year": 2026, "character": "Chrys Willet", "memberNames": ["Dafne Keen"] }
+    { "name": "Dumbo (2019)", "patterns": ["dumbo"], "year": 2019, "exclude": ["1941"], "character": "Milly Farrier", "memberNames": ["Nico Parker"] },
+    { "name": "Godzilla vs. Kong (2021)", "patterns": ["godzilla vs. kong", "godzilla vs kong"], "year": 2021, "character": "Josh Valentine", "memberNames": ["Julian Dennison"] },
+    { "name": "Suncoast (2024)", "patterns": ["suncoast"], "year": 2024, "character": "Doris", "memberNames": ["Nico Parker"] },
+    { "name": "Fuga Para a Liberdade / A Incrível Aventura de Rick Baker (2016)", "patterns": ["fuga para a liberdade", "a incrivel aventura de rick baker", "a incrível aventura de rick baker", "hunt for the wilderpeople"], "year": 2016, "character": "Ricky Baker", "memberNames": ["Julian Dennison"] }
+  ],
+  "cf_herois_de_hyrule": [
+    { "name": "The Legend of Zelda (2027)", "patterns": ["a lenda de zelda", "the legend of zelda"], "year": 2027, "character": "Link & Princesa Zelda", "memberNames": ["Benjamin Evan Ainsworth", "Bo Bragason"] },
+    { "name": "Pinóquio (2022)", "patterns": ["pinoquio", "pinóquio", "pinocchio"], "year": 2022, "exclude": ["guillermo del toro", "1940"], "character": "Pinóquio (voz)", "memberNames": ["Benjamin Evan Ainsworth"] },
+    { "name": "All Fun and Games / O Jogo da Invocação (2023)", "patterns": ["o jogo da invocacao", "o jogo da invocação", "all fun and games"], "year": 2023, "character": "Jonah Fletcher", "memberNames": ["Benjamin Evan Ainsworth"] },
+    { "name": "Os Radleys (2024)", "patterns": ["os radleys", "os radley", "the radleys"], "year": 2024, "character": "Clara Radley", "memberNames": ["Bo Bragason"] },
+    { "name": "Censor (2021)", "patterns": ["censor"], "year": 2021, "character": "Garota do passado", "memberNames": ["Bo Bragason"] },
+    { "name": "Flora e Ulysses (2021)", "patterns": ["flora e ulysses", "flora & ulysses"], "year": 2021, "character": "William Spiver", "memberNames": ["Benjamin Evan Ainsworth"] }
+  ],
+  "cf_pequenos_pesadelos": [
+    { "name": "A Hora do Mal (2025)", "patterns": ["a hora do mal", "weapons"], "year": 2025, "character": "Alex & Matthew", "memberNames": ["Cary Christopher", "Luke Speakman"] },
+    { "name": "Buddy (2026)", "patterns": ["buddy"], "year": 2026, "exclude": ["buddy games", "buddy the elf", "air bud"], "character": "Buddy", "memberNames": ["Luke Speakman"] },
+    { "name": "Consequência (2026)", "patterns": ["consequencia", "consequência", "outcome"], "year": 2026, "character": "Elenco", "memberNames": ["Cary Christopher"] },
+    { "name": "Cut Off (2026)", "patterns": ["cut off"], "year": 2026, "character": "Elenco", "memberNames": ["Cary Christopher"] },
+    { "name": "Mank (2020)", "patterns": ["mank"], "year": 2020, "character": "Younger Boy", "memberNames": ["Cary Christopher"] },
+    { "name": "The Invisible Raptor (2024)", "patterns": ["invisible raptor"], "year": 2024, "character": "Billy", "memberNames": ["Luke Speakman"] }
+  ],
+  "cf_estrelas_teen_br": [
+    { "name": "Besouro Azul (2023)", "patterns": ["besouro azul", "blue beetle"], "year": 2023, "character": "Jenny Kord", "memberNames": ["Bruna Marquezine"] },
+    { "name": "Carrossel: O Filme (2015)", "patterns": ["carrossel: o filme", "carrossel o filme"], "year": 2015, "exclude": ["carrossel 2", "sumico"], "character": "Valéria & Maria Joaquina", "memberNames": ["Maisa Silva", "Larissa Manoela"] },
+    { "name": "Carrossel 2: O Sumiço de Maria Joaquina (2016)", "patterns": ["carrossel 2", "sumico de maria joaquina", "sumiço de maria joaquina"], "year": 2016, "character": "Valéria & Maria Joaquina", "memberNames": ["Maisa Silva", "Larissa Manoela"] },
+    { "name": "O Palhaço (2011)", "patterns": ["o palhaco", "o palhaço"], "year": 2011, "character": "Guilhermina", "memberNames": ["Larissa Manoela"] },
+    { "name": "Modo Avião (2020)", "patterns": ["modo aviao", "modo avião", "airplane mode"], "year": 2020, "character": "Ana", "memberNames": ["Larissa Manoela"] },
+    { "name": "Desapega! (2023)", "patterns": ["desapega!", "desapega"], "year": 2023, "character": "Duda", "memberNames": ["Maisa Silva"] },
+    { "name": "Velhos Bandidos (2026)", "patterns": ["velhos bandidos"], "year": 2026, "character": "Elenco", "memberNames": ["Bruna Marquezine"] },
+    { "name": "Cinderela Pop (2019)", "patterns": ["cinderela pop"], "year": 2019, "character": "Cíntia Dorella", "memberNames": ["Maisa Silva"] },
+    { "name": "Lulli (2021)", "patterns": ["lulli"], "year": 2021, "character": "Lulli", "memberNames": ["Larissa Manoela"] }
   ],
   "cf_familia_adams_foster": [
     { "name": "Liga da Justiça vs. Jovens Titãs (2016)", "patterns": ["liga da justica vs. jovens titas", "liga da justiça vs. jovens titãs", "justice league vs. teen titans", "justice league vs teen titans"], "year": 2016, "character": "Jaime Reyes / Besouro Azul (voz)", "memberNames": ["Jake T. Austin"] },

@@ -3,6 +3,7 @@
  * Respeita o silêncio global do app e permite toggle local sem depender de MP3 externo.
  */
 import { isAudioMuted as isGlobalAudioMuted } from './trophyAudio';
+import { isTrophyToastActive } from './xpSystem';
 
 const SHELF_SOUND_KEY = 'cine_physical_shelf_sound_enabled_v1';
 let shelfCtx = null;
@@ -29,6 +30,7 @@ export function setShelfSoundEnabled(enabled) {
 function getCtx() {
   if (typeof window === 'undefined') return null;
   if (!isShelfSoundEnabled()) return null;
+  if (isTrophyToastActive()) return null;
   try {
     if (!shelfCtx) {
       const AC = window.AudioContext || window.webkitAudioContext;

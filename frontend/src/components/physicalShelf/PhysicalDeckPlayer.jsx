@@ -246,8 +246,8 @@ export default function PhysicalDeckPlayer({
           <div className="flex items-center gap-2 text-sky-100">
             <Disc3 className="w-4 h-4 text-sky-300 shrink-0 animate-spin" />
             <span>
-              Você registrou <strong>{film.title}</strong> no catálogo! O disco está na bandeja — clique em{' '}
-              <strong>Retirar &amp; Guardar no Estojo</strong> quando recolhê-lo.
+              Você registrou <strong>{film.title}</strong> no catálogo! A retirada é obrigatória para colorir o filme na estante — clique em{' '}
+              <strong>Retirar &amp; Guardar no Estojo</strong>.
             </span>
           </div>
         </div>

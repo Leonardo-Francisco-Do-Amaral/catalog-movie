@@ -138,6 +138,30 @@ export async function fetchTrailerCached(item, includeLab = false) {
   return reqPromise;
 }
 
+export function getStreamingPinKey(item) {
+  if (!item) return '';
+  if (item.pinKey) return String(item.pinKey);
+  const tid = item.tmdbId != null && Number.isFinite(Number(item.tmdbId)) && Number(item.tmdbId) > 0
+    ? Number(item.tmdbId)
+    : null;
+  if (tid) return `tmdb:${tid}`;
+  const norm = String(item.title || item.originalTitle || '')
+    .replace(/\u00A0/g, ' ')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[’'`´"]/g, '')
+    .replace(/&/g, ' e ')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const yr =
+    item.releaseYear != null && Number.isFinite(Number(item.releaseYear))
+      ? Number(item.releaseYear)
+      : 'any';
+  return `title:${norm || 'untitled'}:${yr}`;
+}
+
 export function clearTrailerSessionCache() {
   trailerSessionCache.clear();
 }

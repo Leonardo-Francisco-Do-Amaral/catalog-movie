@@ -20,8 +20,15 @@ import {
   X,
 } from 'lucide-react';
 import { API_BASE_URL, resolveBackendAssetUrl } from '../utils/apiConfig';
+import {
+  CastStarsCluster,
+  CastTierStarIcon,
+  OscarSummaryBadge,
+} from '../components/physicalShelf/PhysicalShelfBadges';
+import { buildShelfCastAndOscarSummary } from '../components/physicalShelf/physicalShelfBadgesUtils';
 import PhysicalDeckPlayer from '../components/physicalShelf/PhysicalDeckPlayer';
 import PhysicalEjectToCaseModal from '../components/physicalShelf/PhysicalEjectToCaseModal';
+import PhysicalRevealStarsOverlay from '../components/physicalShelf/PhysicalRevealStarsOverlay';
 import PhysicalShelfAddModal from '../components/physicalShelf/PhysicalShelfAddModal';
 import PhysicalShelfBatchModal from '../components/physicalShelf/PhysicalShelfBatchModal';
 import { SHELF_PENDING_OPEN_STORAGE_KEY } from '../components/physicalShelf/PhysicalShelfMatchedToast';
@@ -36,6 +43,8 @@ import {
 import '../components/physicalShelf/physicalShelf.css';
 
 const VIEW_MODE_STORAGE_KEY = 'cine_physical_shelf_view_mode_v3';
+const DARK_TEXT_OUTLINE_SHADOW =
+  '-1px -1px 0 #050507, 1px -1px 0 #050507, -1px 1px 0 #050507, 1px 1px 0 #050507, 0 -1px 0 #050507, 0 1px 0 #050507, -1px 0 0 #050507, 1px 0 0 #050507';
 
 const CATEGORY_THEME = {
   bluray_original: {
@@ -140,83 +149,329 @@ function packRowsForBookcase(items, interiorWidth, viewMode) {
   return rows;
 }
 
-function SpineXlItem({ item, idxInRow, rowLength, isHovered, onHoverChange, onSelect }) {
+function SpineXlFace({
+  item,
+  theme,
+  posterUrl,
+  isLocked,
+  spineBg,
+  spineAccent,
+  isGrayscale,
+  displayRating,
+  ratingPopping = false,
+  castOscarSummary = null,
+}) {
+  // Sem borda colorida especial em volta: visual limpo com P&B nos não vistos e visual próprio no Cofre
+  const rimCls = isLocked
+    ? 'border border-purple-400/65'
+    : isGrayscale
+      ? 'border border-zinc-700/70'
+      : 'border border-white/25';
+
+  const titleColor = isLocked ? '#f3e8ff' : isGrayscale ? '#f4f4f5' : spineAccent || '#ffffff';
+  const showWatchedBadges = !isLocked && !isGrayscale;
+  const castStars = showWatchedBadges ? castOscarSummary?.castStars || [] : [];
+  const oscarWins = showWatchedBadges ? Number(castOscarSummary?.oscarWins || 0) : 0;
+  const oscarNominations = showWatchedBadges ? Number(castOscarSummary?.oscarNominations || 0) : 0;
+  const hasOscarMarker = oscarWins > 0 || oscarNominations > 0;
+
+  return (
+    <div
+      className={`ps-spine-xl w-full h-full overflow-hidden ${rimCls} ${
+        item.isBoxSet ? 'ps-box-grooves' : ''
+      }`}
+      style={{
+        background: isLocked
+          ? `linear-gradient(180deg, ${spineBg} 0%, #09090b 100%)`
+          : isGrayscale
+            ? 'linear-gradient(180deg, #18181b 0%, #09090b 100%)'
+            : `linear-gradient(180deg, ${spineAccent}44 0%, ${spineBg} 50%, ${spineAccent}33 100%)`,
+        borderColor: !isLocked && !isGrayscale && spineAccent ? `${spineAccent}80` : undefined,
+      }}
+    >
+      {/* Fundo da lombada: imagem + cor bem visíveis nos vistos, P&B discreto nos não vistos */}
+      <div
+        className={`absolute inset-0 pointer-events-none ${isGrayscale ? 'ps-bw-unwatched' : ''}`}
+      >
+        {posterUrl && (
+          <img
+            src={posterUrl}
+            alt=""
+            aria-hidden="true"
+            loading="lazy"
+            className={`absolute inset-0 w-full h-full object-cover ${
+              isLocked ? 'opacity-10' : isGrayscale ? 'opacity-20' : 'opacity-55'
+            }`}
+          />
+        )}
+        <div
+          className="absolute inset-0"
+          style={{
+            background: isLocked
+              ? `linear-gradient(180deg, ${spineBg}df 0%, #09090be0 55%, #050507f5 100%)`
+              : isGrayscale
+                ? 'linear-gradient(180deg, rgba(24,24,27,0.78) 0%, rgba(9,9,11,0.76) 55%, rgba(5,5,7,0.88) 100%)'
+                : `linear-gradient(180deg, ${spineAccent}55 0%, rgba(9,9,11,0.46) 50%, ${spineAccent}42 100%)`,
+          }}
+        />
+      </div>
+
+      {/* Cabeçalho da caixinha em P&B nos filmes não vistos */}
+      <div className={`relative z-10 w-full flex flex-col shrink-0 ${isGrayscale ? 'ps-bw-unwatched' : ''}`}>
+        <div
+          className={`w-full h-7 sm:h-8 flex items-center justify-center text-[8px] sm:text-[8.5px] font-black tracking-[0.16em] ${theme.spineCapClass}`}
+        >
+          {item.isBoxSet ? 'BOX 3x' : theme.capText}
+        </div>
+
+        <span
+          className="w-full h-[3px] opacity-90"
+          style={{ backgroundColor: spineAccent }}
+        />
+
+        {(isLocked || item.editionLabel || hasOscarMarker) && (
+          <div className="pt-1.5 px-1 flex flex-col items-center gap-1">
+            {isLocked ? (
+              <span className="px-1.5 py-0.5 rounded bg-purple-500/30 border border-purple-300/60 text-purple-100 text-[8px] font-black inline-flex items-center gap-0.5">
+                <Lock className="w-2.5 h-2.5" />
+                COFRE
+              </span>
+            ) : (
+              <>
+                {item.editionLabel && (
+                  <span className="px-1 py-0.5 rounded bg-amber-400/15 border border-amber-300/40 text-amber-200 text-[7.5px] font-black uppercase tracking-tight leading-none text-center max-w-full truncate">
+                    {item.editionLabel === 'Edição de 2 discos' ? '2 DISCOS' : item.editionLabel}
+                  </span>
+                )}
+                {hasOscarMarker && (
+                  <OscarSummaryBadge
+                    oscarWins={oscarWins}
+                    oscarNominations={oscarNominations}
+                    compact
+                  />
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Letreiro: branco nos não vistos (P&B) e colorido com contorno escuro + glow nos vistos */}
+      <div className="relative z-20 flex-1 w-full flex items-center justify-center px-1.5 py-1.5 overflow-hidden">
+        <span
+          className={`ps-spine-title-xl font-black tracking-wide select-none ${
+            castStars.length > 0 ? 'max-h-[168px] sm:max-h-[188px]' : 'max-h-[176px] sm:max-h-[196px]'
+          } ${getSpineTitleSizeClass(item.displayTitle, item.isBoxSet)}`}
+          style={{
+            color: titleColor,
+            textShadow:
+              !isLocked && !isGrayscale
+                ? `${DARK_TEXT_OUTLINE_SHADOW}, 0 2px 6px rgba(0,0,0,0.95), 0 0 12px ${
+                    spineAccent || '#ffffff'
+                  }66`
+                : '0 2px 8px rgba(0,0,0,0.95)',
+          }}
+        >
+          {item.displayTitle}
+        </span>
+      </div>
+
+      {/* Rodapé da caixinha: até 3 estrelas maiores do elenco + mini-pôster + nota + ano */}
+      <div
+        className={`relative z-10 w-full pb-2.5 pt-1 px-1 flex flex-col items-center gap-1.5 shrink-0 ${
+          isGrayscale ? 'ps-bw-unwatched' : ''
+        }`}
+      >
+        {castStars.length > 0 && (
+          <CastStarsCluster castStars={castStars} maxVisible={3} size={12} />
+        )}
+
+        <div className="relative w-7 h-10 sm:w-8 sm:h-11 rounded overflow-hidden border-2 border-[#050507] bg-zinc-900 shadow-[0_2px_8px_rgba(0,0,0,0.95)]">
+          {posterUrl ? (
+            <img
+              src={posterUrl}
+              alt={item.displayTitle}
+              loading="lazy"
+              className={`w-full h-full object-cover ${isLocked ? 'brightness-50 saturate-50' : ''}`}
+            />
+          ) : (
+            <div className="w-full h-full flex items-center justify-center">
+              <Film className="w-3 h-3 text-zinc-600" />
+            </div>
+          )}
+          {isLocked && (
+            <div className="absolute inset-0 bg-purple-950/50 flex items-center justify-center">
+              <Lock className="w-3 h-3 text-purple-100" />
+            </div>
+          )}
+        </div>
+
+        {!isLocked && displayRating > 0 && (
+          <span
+            title={`Nota no catálogo: ${Number(displayRating).toFixed(2)}`}
+            className={`inline-flex items-center gap-0.5 px-1.5 py-[1px] rounded bg-[#141008]/92 border-2 border-[#050507] text-[8.5px] font-mono font-black text-amber-300 leading-none shadow-[0_2px_8px_rgba(0,0,0,0.95),inset_0_0_8px_rgba(251,191,36,0.22)] ${
+              ratingPopping ? 'ps-rating-stamp-pop' : ''
+            }`}
+            style={{ textShadow: DARK_TEXT_OUTLINE_SHADOW }}
+          >
+            <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
+            <span>{Number(displayRating).toFixed(1)}</span>
+          </span>
+        )}
+
+        <span
+          className="text-[9.5px] font-mono font-bold text-zinc-100 leading-none"
+          style={{ textShadow: `${DARK_TEXT_OUTLINE_SHADOW}, 0 2px 6px rgba(0,0,0,0.98)` }}
+        >
+          {item.isBoxSet ? '07–11' : item.releaseYear || '—'}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function SpineXlItem({
+  item,
+  idxInRow,
+  rowLength,
+  isHovered,
+  revealState,
+  registerRef,
+  onHoverChange,
+  onSelect,
+}) {
   const theme = CATEGORY_THEME[item.category] || CATEGORY_THEME.bluray_original;
   const posterUrl = resolveBackendAssetUrl(item.primaryPosterUrl);
   const isLocked = Boolean(item.anyCapsuleLocked);
   const spineBg = isLocked ? '#1e1033' : item.spineStyle?.bg || '#18181b';
   const spineAccent = isLocked ? '#c084fc' : item.spineStyle?.accent || '#38bdf8';
-  const films = Array.isArray(item.films) ? item.films : [];
-  const primaryConns = !isLocked ? films[0]?.connections || [] : [];
+
+  const revealPhase = revealState?.itemId === item.id ? revealState.phase : null;
+  const isNaturallyColored = isLocked || (item.allWatched && !item.hasPendingReturn);
+  const isBwNormally = !isLocked && !isNaturallyColored;
 
   const alignRight = idxInRow >= rowLength - 2 && rowLength > 4;
   const alignLeft = idxInRow <= 1 && rowLength > 4;
 
+  const widthClass = item.isBoxSet ? 'w-[114px] sm:w-[132px]' : 'w-[60px] sm:w-[70px]';
+  const ratingForReveal = revealState?.ratingValue ?? item.bestUserRating;
+  const castOscarSummary = useMemo(() => buildShelfCastAndOscarSummary(item), [item]);
+  const hasCastOrOscar =
+    !isLocked &&
+    !isBwNormally &&
+    (castOscarSummary.castStars.length > 0 ||
+      castOscarSummary.oscarWins > 0 ||
+      castOscarSummary.oscarNominations > 0);
+
   return (
     <div
-      className="relative shrink-0"
+      ref={(el) => registerRef(item.id, el)}
+      className={`relative shrink-0 ${revealPhase ? 'z-30' : ''}`}
       onMouseEnter={() => onHoverChange(item.id)}
       onMouseLeave={() => onHoverChange(null)}
     >
       {/* Preview flutuante ao passar o mouse na lombada */}
-      {isHovered && (
+      {isHovered && !revealPhase && (
         <div
-          className={`pointer-events-none hidden sm:flex absolute bottom-[calc(100%+18px)] z-50 w-60 rounded-2xl border border-amber-300/30 bg-zinc-950/95 backdrop-blur-md p-2.5 shadow-[0_20px_55px_rgba(0,0,0,0.95)] gap-2.5 items-center ${
+          className={`pointer-events-none hidden sm:flex flex-col gap-2 absolute bottom-[calc(100%+18px)] z-50 w-64 rounded-2xl border border-amber-300/30 bg-zinc-950/95 backdrop-blur-md p-2.5 shadow-[0_20px_55px_rgba(0,0,0,0.95)] ${
             alignRight ? 'right-0' : alignLeft ? 'left-0' : 'left-1/2 -translate-x-1/2'
           }`}
         >
-          <div className="relative w-12 h-[72px] rounded-lg overflow-hidden bg-zinc-900 border border-white/15 shrink-0">
-            {posterUrl ? (
-              <img
-                src={posterUrl}
-                alt={item.displayTitle}
-                className={`w-full h-full object-cover ${isLocked ? 'brightness-50 saturate-50' : ''}`}
-              />
-            ) : (
-              <div className="w-full h-full flex items-center justify-center">
-                <Film className="w-4 h-4 text-zinc-600" />
-              </div>
-            )}
-            {isLocked && (
-              <div className="absolute inset-0 bg-purple-950/55 flex items-center justify-center">
-                <Lock className="w-3.5 h-3.5 text-purple-100" />
-              </div>
-            )}
-          </div>
-          <div className="min-w-0 flex-1 flex flex-col gap-1">
-            <div className="text-[9.5px] font-black uppercase tracking-wider text-zinc-400">
-              {theme.fullLabel}
-            </div>
-            <div className="text-[11.5px] font-black text-white leading-tight line-clamp-2">
-              {item.displayTitle}
-            </div>
-            <div className="flex items-center gap-1.5 text-[10px] font-mono text-zinc-400">
-              <span>{item.isBoxSet ? '2007–2011' : item.releaseYear || '—'}</span>
-              {item.editionLabel && (
-                <span className="text-amber-300 truncate">• {item.editionLabel}</span>
-              )}
-            </div>
-            <div className="text-[10px] font-bold">
-              {isLocked ? (
-                <span className="text-purple-200 inline-flex items-center gap-1">
-                  <Lock className="w-3 h-3" />
-                  Cofre Anti-Spoiler
-                </span>
-              ) : item.isBoxSet ? (
-                <span className="text-emerald-300">
-                  {item.watchedCount}/{item.totalFilms} assistidos
-                </span>
-              ) : item.allWatched ? (
-                <span className="text-emerald-300 inline-flex items-center gap-1">
-                  <CheckCircle2 className="w-3 h-3" />
-                  Assistido
-                  {item.bestUserRating ? ` • ★ ${Number(item.bestUserRating).toFixed(1)}` : ''}
-                </span>
+          <div className="flex gap-2.5 items-center">
+            <div className="relative w-12 h-[72px] rounded-lg overflow-hidden bg-zinc-900 border border-white/15 shrink-0">
+              {posterUrl ? (
+                <img
+                  src={posterUrl}
+                  alt={item.displayTitle}
+                  className={`w-full h-full object-cover ${
+                    isLocked
+                      ? 'brightness-50 saturate-50'
+                      : isBwNormally
+                        ? 'ps-bw-unwatched'
+                        : ''
+                  }`}
+                />
               ) : (
-                <span className="text-zinc-400">Na estante • Não visto</span>
+                <div className="w-full h-full flex items-center justify-center">
+                  <Film className="w-4 h-4 text-zinc-600" />
+                </div>
+              )}
+              {isLocked && (
+                <div className="absolute inset-0 bg-purple-950/55 flex items-center justify-center">
+                  <Lock className="w-3.5 h-3.5 text-purple-100" />
+                </div>
               )}
             </div>
+            <div className="min-w-0 flex-1 flex flex-col gap-1">
+              <div className="text-[9.5px] font-black uppercase tracking-wider text-zinc-400">
+                {theme.fullLabel}
+              </div>
+              <div className="text-[11.5px] font-black text-white leading-tight line-clamp-2">
+                {item.displayTitle}
+              </div>
+              <div className="flex items-center gap-1.5 text-[10px] font-mono text-zinc-400">
+                <span>{item.isBoxSet ? '2007–2011' : item.releaseYear || '—'}</span>
+                {item.editionLabel && (
+                  <span className="text-amber-300 truncate">• {item.editionLabel}</span>
+                )}
+              </div>
+              <div className="text-[10px] font-bold">
+                {isLocked ? (
+                  <span className="text-purple-200 inline-flex items-center gap-1">
+                    <Lock className="w-3 h-3" />
+                    Cofre Anti-Spoiler
+                  </span>
+                ) : item.hasPendingReturn ? (
+                  <span className="text-sky-300 inline-flex items-center gap-1">
+                    <Disc3 className="w-3 h-3" />
+                    Na Bandeja • Retirar &amp; Guardar
+                  </span>
+                ) : item.isBoxSet ? (
+                  <span className="text-emerald-300">
+                    {item.watchedCount}/{item.totalFilms} assistidos
+                  </span>
+                ) : item.allWatched ? (
+                  <span className="text-emerald-300 inline-flex items-center gap-1">
+                    <CheckCircle2 className="w-3 h-3" />
+                    Assistido
+                    {item.bestUserRating ? ` • ★ ${Number(item.bestUserRating).toFixed(1)}` : ''}
+                  </span>
+                ) : (
+                  <span className="text-zinc-400">Na estante • Não visto (P&amp;B)</span>
+                )}
+              </div>
+            </div>
           </div>
+
+          {hasCastOrOscar && (
+            <div className="pt-2 border-t border-white/10 flex flex-col gap-1.5">
+              {(castOscarSummary.oscarWins > 0 || castOscarSummary.oscarNominations > 0) && (
+                <div className="flex items-center gap-1.5">
+                  <OscarSummaryBadge
+                    oscarWins={castOscarSummary.oscarWins}
+                    oscarNominations={castOscarSummary.oscarNominations}
+                    compact={false}
+                  />
+                </div>
+              )}
+              {castOscarSummary.castStars.length > 0 && (
+                <div className="flex flex-col gap-1">
+                  {castOscarSummary.castStars.slice(0, 3).map((st) => (
+                    <div key={st.key} className="flex items-center gap-1.5 text-[10px] leading-tight">
+                      <CastTierStarIcon entry={st} size={11} />
+                      <span className="text-zinc-100 font-bold truncate flex-1">{st.name}</span>
+                      <span className="text-zinc-400 text-[9px] shrink-0">{st.shortTag}</span>
+                    </div>
+                  ))}
+                  {castOscarSummary.castStars.length > 3 && (
+                    <span className="text-[9px] text-zinc-500 font-semibold">
+                      +{castOscarSummary.castStars.length - 3} na aba ⭐ Elenco
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -224,169 +479,258 @@ function SpineXlItem({ item, idxInRow, rowLength, isHovered, onHoverChange, onSe
         type="button"
         onClick={() => onSelect(item)}
         aria-label={`${item.displayTitle} (${theme.fullLabel})`}
-        className={`ps-spine-xl shrink-0 cursor-pointer overflow-hidden border ${
-          isLocked ? 'border-purple-400/60' : 'border-white/20'
-        } ${theme.spineHeightClass} ${
-          item.isBoxSet ? 'w-[114px] sm:w-[132px] ps-box-grooves' : 'w-[60px] sm:w-[70px]'
-        }`}
-        style={{
-          background: `linear-gradient(180deg, ${spineBg} 0%, #09090b 100%)`,
-        }}
+        className={`relative block shrink-0 cursor-pointer text-left focus:outline-none ${theme.spineHeightClass} ${widthClass}`}
       >
-        {/* Arte sutil desfocada do pôster ao fundo da lombada */}
-        {posterUrl && (
-          <img
-            src={posterUrl}
-            alt=""
-            aria-hidden="true"
-            loading="lazy"
-            className={`absolute inset-0 w-full h-full object-cover pointer-events-none ${
-              isLocked ? 'opacity-10 blur-sm' : 'opacity-20 blur-[1px]'
-            }`}
+        {revealPhase && <span className="ps-target-spotlight-ring" />}
+
+        {revealPhase ? (
+          <>
+            {/* Base P&B (antes ou por baixo da subida da cor) */}
+            <SpineXlFace
+              item={item}
+              theme={theme}
+              posterUrl={posterUrl}
+              isLocked={isLocked}
+              spineBg={spineBg}
+              spineAccent={spineAccent}
+              isGrayscale
+              displayRating={null}
+              castOscarSummary={castOscarSummary}
+            />
+
+            {/* Camada colorida subindo de baixo p/ cima via cortina 100% GPU */}
+            {revealPhase === 'colorizing' && (
+              <div className="ps-reveal-curtain-outer">
+                <div className="ps-reveal-beam" />
+                <div className="ps-reveal-curtain-inner">
+                  <SpineXlFace
+                    item={item}
+                    theme={theme}
+                    posterUrl={posterUrl}
+                    isLocked={isLocked}
+                    spineBg={spineBg}
+                    spineAccent={spineAccent}
+                    isGrayscale={false}
+                    displayRating={null}
+                    castOscarSummary={castOscarSummary}
+                  />
+                </div>
+              </div>
+            )}
+
+            {revealPhase === 'rating' && (
+              <div className="pointer-events-none absolute inset-0">
+                <SpineXlFace
+                  item={item}
+                  theme={theme}
+                  posterUrl={posterUrl}
+                  isLocked={isLocked}
+                  spineBg={spineBg}
+                  spineAccent={spineAccent}
+                  isGrayscale={false}
+                  displayRating={ratingForReveal}
+                  ratingPopping
+                  castOscarSummary={castOscarSummary}
+                />
+              </div>
+            )}
+
+            <PhysicalRevealStarsOverlay phase={revealPhase} />
+          </>
+        ) : (
+          <SpineXlFace
+            item={item}
+            theme={theme}
+            posterUrl={posterUrl}
+            isLocked={isLocked}
+            spineBg={spineBg}
+            spineAccent={spineAccent}
+            isGrayscale={isBwNormally}
+            displayRating={isLocked || isBwNormally ? null : item.bestUserRating}
+            castOscarSummary={castOscarSummary}
           />
         )}
-        <div
-          className="absolute inset-0 pointer-events-none"
-          style={{
-            background: `linear-gradient(180deg, ${spineBg}d9 0%, #09090bd9 55%, #050507f2 100%)`,
-          }}
-        />
-
-        {/* Topo característico (Blu-ray azul / BD Alt violeta / DVD preto mais alto) */}
-        <div
-          className={`relative z-10 w-full h-7 sm:h-8 shrink-0 flex items-center justify-center text-[8px] sm:text-[8.5px] font-black tracking-[0.16em] ${theme.spineCapClass}`}
-        >
-          {item.isBoxSet ? 'BOX 3x' : theme.capText}
-        </div>
-
-        <span
-          className="relative z-10 w-full h-[3px] shrink-0 opacity-90"
-          style={{ backgroundColor: spineAccent }}
-        />
-
-        {(isLocked || item.editionLabel) && (
-          <div className="relative z-10 pt-1.5 px-1 flex justify-center shrink-0">
-            {isLocked ? (
-              <span className="px-1.5 py-0.5 rounded bg-purple-500/30 border border-purple-300/60 text-purple-100 text-[8px] font-black inline-flex items-center gap-0.5">
-                <Lock className="w-2.5 h-2.5" />
-                COFRE
-              </span>
-            ) : (
-              <span className="px-1 py-0.5 rounded bg-amber-400/15 border border-amber-300/40 text-amber-200 text-[7.5px] font-black uppercase tracking-tight leading-none text-center max-w-full truncate">
-                {item.editionLabel === 'Edição de 2 discos' ? '2 DISCOS' : item.editionLabel}
-              </span>
-            )}
-          </div>
-        )}
-
-        {/* Título vertical em até 2 linhas sem cortes */}
-        <div className="relative z-10 flex-1 w-full flex items-center justify-center px-1.5 py-2 overflow-hidden">
-          <span
-            className={`ps-spine-title-xl font-black tracking-wide text-zinc-100 select-none max-h-[176px] sm:max-h-[196px] ${getSpineTitleSizeClass(
-              item.displayTitle,
-              item.isBoxSet
-            )}`}
-          >
-            {item.displayTitle}
-          </span>
-        </div>
-
-        {/* Mini-pôster + nota + ano + pontinhos de status */}
-        <div className="relative z-10 w-full pb-2 pt-1.5 px-1.5 flex flex-col items-center gap-1 bg-black/55 border-t border-white/10 shrink-0">
-          <div className="relative w-7 h-10 sm:w-8 sm:h-11 rounded overflow-hidden border border-white/20 bg-zinc-900 shadow">
-            {posterUrl ? (
-              <img
-                src={posterUrl}
-                alt={item.displayTitle}
-                loading="lazy"
-                className={`w-full h-full object-cover ${isLocked ? 'brightness-50 saturate-50' : ''}`}
-              />
-            ) : (
-              <div className="w-full h-full flex items-center justify-center">
-                <Film className="w-3 h-3 text-zinc-600" />
-              </div>
-            )}
-            {isLocked && (
-              <div className="absolute inset-0 bg-purple-950/50 flex items-center justify-center">
-                <Lock className="w-3 h-3 text-purple-100" />
-              </div>
-            )}
-          </div>
-
-          {!isLocked && item.bestUserRating > 0 && (
-            <span
-              title={`Nota no catálogo: ${Number(item.bestUserRating).toFixed(2)}`}
-              className="inline-flex items-center gap-0.5 px-1.5 py-[1px] rounded bg-amber-400/20 border border-amber-300/55 text-[8.5px] font-mono font-black text-amber-200 leading-none shadow-[0_0_8px_rgba(251,191,36,0.28)]"
-            >
-              <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
-              <span>{Number(item.bestUserRating).toFixed(1)}</span>
-            </span>
-          )}
-
-          <span className="text-[9.5px] font-mono font-bold text-zinc-300 leading-none">
-            {item.isBoxSet ? '07–11' : item.releaseYear || '—'}
-          </span>
-
-          <div className="flex items-center justify-center gap-1">
-            {item.isBoxSet ? (
-              films.map((f) => (
-                <span
-                  key={f.tmdbId}
-                  className={`w-2 h-2 rounded-full ${
-                    f.watched
-                      ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]'
-                      : 'bg-zinc-600'
-                  }`}
-                />
-              ))
-            ) : (
-              <>
-                <span
-                  className={`w-2 h-2 rounded-full ${
-                    isLocked
-                      ? 'bg-purple-400 shadow-[0_0_6px_rgba(192,132,252,0.9)]'
-                      : item.hasPendingReturn
-                        ? 'bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.95)] animate-ping'
-                        : item.allWatched
-                          ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]'
-                          : 'bg-zinc-600'
-                  }`}
-                />
-                {item.hasPendingReturn && (
-                  <span
-                    className="w-2 h-2 rounded-full bg-sky-300 shadow-[0_0_6px_rgba(56,189,248,0.95)]"
-                    title="Assistido no catálogo • Abrir caixinha para guardar o CD"
-                  />
-                )}
-                {primaryConns.length > 0 && (
-                  <span
-                    className="w-2 h-2 rounded-full bg-amber-400/90"
-                    title={`${primaryConns.length} conexão(ões) com o site`}
-                  />
-                )}
-              </>
-            )}
-          </div>
-        </div>
       </button>
     </div>
   );
 }
 
-function FrontCoverCase({ item, onSelect }) {
+function FrontCoverBody({
+  item,
+  theme,
+  posterUrl,
+  films,
+  isLocked,
+  connCount,
+  isGrayscale,
+  displayRating,
+  ratingPopping = false,
+  castOscarSummary = null,
+}) {
+  const showWatchedOscar =
+    !isLocked &&
+    !isGrayscale &&
+    ((castOscarSummary?.oscarWins || 0) > 0 || (castOscarSummary?.oscarNominations || 0) > 0);
+  return (
+    <div
+      className={`relative rounded-xl overflow-hidden bg-zinc-900 transition-all duration-300 group-hover:-translate-y-1.5 ${
+        isLocked
+          ? 'border-2 border-purple-400/65 shadow-[0_14px_30px_rgba(168,85,247,0.3)]'
+          : isGrayscale
+            ? 'border-2 border-zinc-700/75 shadow-[0_12px_26px_rgba(0,0,0,0.65)]'
+            : `border-2 ${theme.caseFrameClass}`
+      }`}
+    >
+      {/* Toda a caixinha não vista fica em P&B (sem efeito extra em volta) */}
+      <div className={isGrayscale ? 'ps-bw-unwatched' : ''}>
+        <div
+          className={`h-5 px-2 flex items-center justify-between text-[8.5px] font-black tracking-[0.18em] ${theme.caseTopClass}`}
+        >
+          <span>{theme.frontCapText}</span>
+          {item.isBoxSet ? (
+            <span className="px-1.5 rounded bg-amber-400 text-slate-950 tracking-normal">
+              BOX 3x
+            </span>
+          ) : item.editionLabel ? (
+            <span className="text-[7.5px] font-bold tracking-normal opacity-90 truncate max-w-[70px]">
+              {item.editionLabel === 'Edição de 2 discos' ? '2 DISCOS' : item.editionLabel}
+            </span>
+          ) : null}
+        </div>
+
+        <div className={`relative w-full bg-zinc-900 overflow-hidden ${theme.coverAspectClass}`}>
+        {item.isBoxSet && films.length === 3 ? (
+          <div className="w-full h-full grid grid-cols-3 gap-0.5 bg-zinc-950">
+            {films.map((f) => {
+              const fPoster = resolveBackendAssetUrl(f.posterUrl);
+              return (
+                <div key={f.tmdbId} className="relative h-full overflow-hidden">
+                  {fPoster ? (
+                    <img
+                      src={fPoster}
+                      alt={f.title}
+                      loading="lazy"
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center bg-zinc-800">
+                      <Film className="w-4 h-4 text-zinc-500" />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ) : posterUrl ? (
+          <img
+            src={posterUrl}
+            alt={item.displayTitle}
+            loading="lazy"
+            className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ${
+              isLocked ? 'brightness-55 saturate-50' : ''
+            }`}
+          />
+        ) : (
+          <div className="w-full h-full flex flex-col items-center justify-center p-2 text-center">
+            <Film className="w-6 h-6 text-zinc-500 mb-1" />
+            <span className="text-[10px] font-bold text-zinc-400 line-clamp-3">
+              {item.displayTitle}
+            </span>
+          </div>
+        )}
+
+        {isLocked && (
+          <div className="absolute inset-0 bg-purple-950/50 flex flex-col items-center justify-center gap-1">
+            <Lock className="w-6 h-6 text-purple-100 drop-shadow" />
+            <span className="px-2 py-0.5 rounded-full bg-black/75 border border-purple-300/50 text-[8.5px] font-black uppercase tracking-widest text-amber-200">
+              Cofre
+            </span>
+          </div>
+        )}
+
+        <div className="ps-case-sheen absolute inset-0" />
+
+        {!isGrayscale && item.hasPendingReturn ? (
+          <div className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full bg-sky-400 text-slate-950 text-[8.5px] font-black uppercase tracking-wider shadow-lg animate-pulse inline-flex items-center gap-0.5">
+            <Disc3 className="w-2.5 h-2.5" />
+            <span>Na Bandeja</span>
+          </div>
+        ) : null}
+
+        {!isLocked && !isGrayscale && connCount > 0 && (
+          <div className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/80 border border-amber-400/40 text-[9px] font-black text-amber-200">
+            ✨ {connCount}
+          </div>
+        )}
+
+        {showWatchedOscar && (
+          <div className="absolute bottom-1.5 left-1.5 z-10">
+            <OscarSummaryBadge
+              oscarWins={castOscarSummary.oscarWins}
+              oscarNominations={castOscarSummary.oscarNominations}
+              compact
+            />
+          </div>
+        )}
+
+        {isLocked ? (
+          <div className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-purple-950/90 border border-purple-300/50 text-[9px] font-black text-purple-100">
+            Anti-Spoiler
+          </div>
+        ) : isGrayscale ? (
+          <div className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-black/80 border border-white/15 text-[9px] font-bold text-zinc-300">
+            {item.hasPendingReturn ? 'Na bandeja' : 'Na estante'}
+          </div>
+        ) : item.isBoxSet ? (
+          <div className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-black/85 border border-emerald-400/50 text-[9.5px] font-mono font-black text-emerald-300">
+            {item.watchedCount}/{item.totalFilms} vistos
+          </div>
+        ) : (
+          <div
+            className={`absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-black/85 border border-emerald-400/55 text-[9.5px] font-mono font-black text-emerald-300 inline-flex items-center gap-1 ${
+              ratingPopping ? 'ps-rating-stamp-pop' : ''
+            }`}
+          >
+            <CheckCircle2 className="w-2.5 h-2.5" />
+            {displayRating > 0 ? (
+              <span className="inline-flex items-center gap-0.5 text-amber-300">
+                <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
+                {Number(displayRating).toFixed(1)}
+              </span>
+            ) : (
+              <span>Visto</span>
+            )}
+          </div>
+        )}
+      </div>
+      </div>
+    </div>
+  );
+}
+
+function FrontCoverCase({ item, revealState, registerRef, onSelect }) {
   const theme = CATEGORY_THEME[item.category] || CATEGORY_THEME.bluray_original;
   const posterUrl = resolveBackendAssetUrl(item.primaryPosterUrl);
   const films = Array.isArray(item.films) ? item.films : [];
   const isLocked = Boolean(item.anyCapsuleLocked);
   const connCount = !isLocked ? (films[0]?.connections || []).length : 0;
 
+  const revealPhase = revealState?.itemId === item.id ? revealState.phase : null;
+  const isNaturallyColored = isLocked || (item.allWatched && !item.hasPendingReturn);
+  const isBwNormally = !isLocked && !isNaturallyColored;
+  const ratingForReveal = revealState?.ratingValue ?? item.bestUserRating;
+  const isUnwatchedCover = isBwNormally && !revealPhase;
+  const castOscarSummary = useMemo(() => buildShelfCastAndOscarSummary(item), [item]);
+
   return (
     <button
+      ref={(el) => registerRef(item.id, el)}
       type="button"
       onClick={() => onSelect(item)}
       className="group w-[130px] sm:w-[148px] shrink-0 text-left flex flex-col gap-1.5 cursor-pointer focus:outline-none"
     >
       <div className="relative w-full">
+        {revealPhase && <span className="ps-target-spotlight-ring" />}
         {item.isBoxSet && (
           <>
             <div className="absolute -top-1.5 -right-1.5 inset-0 rounded-xl border border-amber-400/35 bg-zinc-900/90 translate-x-1 -translate-y-1 pointer-events-none" />
@@ -394,133 +738,109 @@ function FrontCoverCase({ item, onSelect }) {
           </>
         )}
 
-        <div
-          className={`relative rounded-xl overflow-hidden border-2 bg-zinc-900 transition-all duration-300 group-hover:-translate-y-1.5 ${
-            isLocked
-              ? 'border-purple-400/65 shadow-[0_14px_30px_rgba(168,85,247,0.3)]'
-              : theme.caseFrameClass
-          }`}
-        >
-          <div
-            className={`h-5 px-2 flex items-center justify-between text-[8.5px] font-black tracking-[0.18em] ${theme.caseTopClass}`}
-          >
-            <span>{theme.frontCapText}</span>
-            {item.isBoxSet ? (
-              <span className="px-1.5 rounded bg-amber-400 text-slate-950 tracking-normal">
-                BOX 3x
-              </span>
-            ) : item.editionLabel ? (
-              <span className="text-[7.5px] font-bold tracking-normal opacity-90 truncate max-w-[70px]">
-                {item.editionLabel === 'Edição de 2 discos' ? '2 DISCOS' : item.editionLabel}
-              </span>
-            ) : null}
+        {revealPhase ? (
+          <div className="relative w-full">
+            <FrontCoverBody
+              item={item}
+              theme={theme}
+              posterUrl={posterUrl}
+              films={films}
+              isLocked={isLocked}
+              connCount={connCount}
+              isGrayscale
+              displayRating={null}
+              castOscarSummary={castOscarSummary}
+            />
+
+            {revealPhase === 'colorizing' && (
+              <div className="ps-reveal-curtain-outer rounded-xl">
+                <div className="ps-reveal-beam" />
+                <div className="ps-reveal-curtain-inner">
+                  <FrontCoverBody
+                    item={item}
+                    theme={theme}
+                    posterUrl={posterUrl}
+                    films={films}
+                    isLocked={isLocked}
+                    connCount={connCount}
+                    isGrayscale={false}
+                    displayRating={null}
+                    castOscarSummary={castOscarSummary}
+                  />
+                </div>
+              </div>
+            )}
+
+            {revealPhase === 'rating' && (
+              <div className="pointer-events-none absolute inset-0">
+                <FrontCoverBody
+                  item={item}
+                  theme={theme}
+                  posterUrl={posterUrl}
+                  films={films}
+                  isLocked={isLocked}
+                  connCount={connCount}
+                  isGrayscale={false}
+                  displayRating={ratingForReveal}
+                  ratingPopping
+                  castOscarSummary={castOscarSummary}
+                />
+              </div>
+            )}
+
+            <PhysicalRevealStarsOverlay phase={revealPhase} />
           </div>
-
-          <div className={`relative w-full bg-zinc-900 overflow-hidden ${theme.coverAspectClass}`}>
-            {item.isBoxSet && films.length === 3 ? (
-              <div className="w-full h-full grid grid-cols-3 gap-0.5 bg-zinc-950">
-                {films.map((f) => {
-                  const fPoster = resolveBackendAssetUrl(f.posterUrl);
-                  return (
-                    <div key={f.tmdbId} className="relative h-full overflow-hidden">
-                      {fPoster ? (
-                        <img
-                          src={fPoster}
-                          alt={f.title}
-                          loading="lazy"
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center bg-zinc-800">
-                          <Film className="w-4 h-4 text-zinc-500" />
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            ) : posterUrl ? (
-              <img
-                src={posterUrl}
-                alt={item.displayTitle}
-                loading="lazy"
-                className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ${
-                  isLocked ? 'brightness-55 saturate-50' : ''
-                }`}
-              />
-            ) : (
-              <div className="w-full h-full flex flex-col items-center justify-center p-2 text-center">
-                <Film className="w-6 h-6 text-zinc-500 mb-1" />
-                <span className="text-[10px] font-bold text-zinc-400 line-clamp-3">
-                  {item.displayTitle}
-                </span>
-              </div>
-            )}
-
-            {isLocked && (
-              <div className="absolute inset-0 bg-purple-950/50 flex flex-col items-center justify-center gap-1">
-                <Lock className="w-6 h-6 text-purple-100 drop-shadow" />
-                <span className="px-2 py-0.5 rounded-full bg-black/75 border border-purple-300/50 text-[8.5px] font-black uppercase tracking-widest text-amber-200">
-                  Cofre
-                </span>
-              </div>
-            )}
-
-            <div className="ps-case-sheen absolute inset-0" />
-
-            {item.hasPendingReturn ? (
-              <div className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full bg-sky-400 text-slate-950 text-[8.5px] font-black uppercase tracking-wider shadow-lg animate-pulse inline-flex items-center gap-0.5">
-                <Disc3 className="w-2.5 h-2.5" />
-                <span>Guardar</span>
-              </div>
-            ) : null}
-
-            {!isLocked && connCount > 0 && (
-              <div className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/80 border border-amber-400/40 text-[9px] font-black text-amber-200">
-                ✨ {connCount}
-              </div>
-            )}
-
-            {isLocked ? (
-              <div className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-purple-950/90 border border-purple-300/50 text-[9px] font-black text-purple-100">
-                Anti-Spoiler
-              </div>
-            ) : item.isBoxSet ? (
-              <div className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-black/85 border border-emerald-400/50 text-[9.5px] font-mono font-black text-emerald-300">
-                {item.watchedCount}/{item.totalFilms} vistos
-              </div>
-            ) : item.allWatched ? (
-              <div className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-black/85 border border-emerald-400/55 text-[9.5px] font-mono font-black text-emerald-300 inline-flex items-center gap-1">
-                <CheckCircle2 className="w-2.5 h-2.5" />
-                {item.bestUserRating ? (
-                  <span className="inline-flex items-center gap-0.5 text-amber-300">
-                    <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
-                    {Number(item.bestUserRating).toFixed(1)}
-                  </span>
-                ) : (
-                  <span>Visto</span>
-                )}
-              </div>
-            ) : (
-              <div className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-black/80 border border-white/15 text-[9px] font-bold text-zinc-300">
-                Na estante
-              </div>
-            )}
-          </div>
-        </div>
+        ) : (
+          <FrontCoverBody
+            item={item}
+            theme={theme}
+            posterUrl={posterUrl}
+            films={films}
+            isLocked={isLocked}
+            connCount={connCount}
+            isGrayscale={isBwNormally}
+            displayRating={isLocked || isBwNormally ? null : item.bestUserRating}
+            castOscarSummary={castOscarSummary}
+          />
+        )}
       </div>
 
-      {/* Plaquinha abaixo do estojo na prateleira */}
+      {/* Plaquinha abaixo do estojo: neutra nos não vistos, colorida e limpa nos vistos */}
       <div className="px-0.5 pb-1">
-        <div className="text-[11px] font-black text-zinc-100 group-hover:text-amber-200 leading-tight line-clamp-2">
+        <div
+          className="text-[11px] font-black leading-tight line-clamp-2"
+          style={{
+            color: isLocked
+              ? '#f3e8ff'
+              : isUnwatchedCover
+                ? '#d4d4d8'
+                : item.spineStyle?.accent || '#f4f4f5',
+            textShadow:
+              !isLocked && !isUnwatchedCover ? '0 1px 3px rgba(0,0,0,0.95)' : undefined,
+          }}
+        >
           {item.displayTitle}
         </div>
         <div className="flex items-center gap-1.5 text-[9.5px] font-mono text-zinc-400 mt-0.5">
           <span>{item.isBoxSet ? '2007–2011' : item.releaseYear || '—'}</span>
           {item.editionLabel && (
-            <span className="text-amber-300/90 truncate">• {item.editionLabel}</span>
+            <span
+              className={`truncate ${
+                isBwNormally && !revealPhase ? 'text-zinc-500' : 'text-amber-300/90'
+              }`}
+            >
+              • {item.editionLabel}
+            </span>
           )}
         </div>
+        {!isLocked && !isUnwatchedCover && castOscarSummary.castStars.length > 0 && (
+          <CastStarsCluster
+            castStars={castOscarSummary.castStars}
+            maxVisible={3}
+            size={14}
+            className="justify-start mt-1"
+          />
+        )}
       </div>
     </button>
   );
@@ -546,6 +866,7 @@ export default function PhysicalShelfPage({
   const [selectedInitialFace, setSelectedInitialFace] = useState('front');
   const [completingRitual, setCompletingRitual] = useState(false);
   const [ejectRitualTarget, setEjectRitualTarget] = useState(null);
+  const [revealState, setRevealState] = useState(null); // { itemId, phase: 'scrolling'|'colorizing'|'rating', ratingValue }
   const [activeInsertion, setActiveInsertion] = useState(null);
   const [hoveredSpineId, setHoveredSpineId] = useState(null);
   const [soundEnabled, setSoundEnabled] = useState(() => isShelfSoundEnabled());
@@ -555,7 +876,25 @@ export default function PhysicalShelfPage({
   const hasLoadedRef = useRef(false);
   const deckAnchorRef = useRef(null);
   const interiorRef = useRef(null);
+  const itemRefsMap = useRef(new Map());
+  const revealTimersRef = useRef([]);
+  const completingItemIdsRef = useRef(new Set());
   const [interiorWidth, setInteriorWidth] = useState(960);
+
+  const registerItemRef = useCallback((id, el) => {
+    if (el) {
+      itemRefsMap.current.set(id, el);
+    } else {
+      itemRefsMap.current.delete(id);
+    }
+  }, []);
+
+  const clearRevealTimers = useCallback(() => {
+    revealTimersRef.current.forEach((id) => clearTimeout(id));
+    revealTimersRef.current = [];
+  }, []);
+
+  useEffect(() => () => clearRevealTimers(), [clearRevealTimers]);
 
   const [viewMode, setViewMode] = useState(() => {
     try {
@@ -611,7 +950,10 @@ export default function PhysicalShelfPage({
 
   // Atualiza silenciosamente sempre que Cofre, Sessão Secreta, Quimera, Observatório ou Estante mudarem
   useEffect(() => {
-    const onExternalSync = () => {
+    const onExternalSync = (ev) => {
+      if (ev?.type === 'cine-physical-shelf-sync' && ev?.detail?.completedItemId) {
+        return;
+      }
       fetchShelf({ silent: true });
     };
     const syncEvents = [
@@ -736,13 +1078,22 @@ export default function PhysicalShelfPage({
 
   // Quando há disco aguardando na bandeja (assistido no catálogo), carrega automaticamente na Bandeja!
   useEffect(() => {
+    if (ejectRitualTarget || revealState || completingRitual) return;
     if (pendingItemsList.length === 0 || activeInsertion) return;
-    const firstPending = pendingItemsList[0];
-    const targetFilm = resolvePendingFilmForItem(firstPending);
+    const nextPending = pendingItemsList.find((it) => !completingItemIdsRef.current.has(it.id));
+    if (!nextPending) return;
+    const targetFilm = resolvePendingFilmForItem(nextPending);
     if (targetFilm) {
-      setActiveInsertion({ item: firstPending, film: targetFilm });
+      setActiveInsertion({ item: nextPending, film: targetFilm });
     }
-  }, [pendingItemsList, activeInsertion, resolvePendingFilmForItem]);
+  }, [
+    ejectRitualTarget,
+    revealState,
+    completingRitual,
+    pendingItemsList,
+    activeInsertion,
+    resolvePendingFilmForItem,
+  ]);
 
   // Atende clique em notificação externa ("Ir p/ Bandeja & Retirar") ou pedido de abertura de estojo
   useEffect(() => {
@@ -788,11 +1139,48 @@ export default function PhysicalShelfPage({
     return () => window.removeEventListener('cine-physical-shelf-open-case', onOpenRequest);
   }, [allItems, handleSelectCase, resolvePendingFilmForItem]);
 
+  const markItemReturnedLocally = useCallback((itemId) => {
+    if (!itemId) return;
+    setPayload((prev) => {
+      if (!prev?.shelves) return prev;
+      let removedCount = 0;
+      const nextShelves = prev.shelves.map((shelf) => ({
+        ...shelf,
+        items: (shelf.items || []).map((it) => {
+          if (it.id !== itemId || (!it.hasPendingReturn && !(it.pendingRituals || []).length)) {
+            return it;
+          }
+          removedCount += 1;
+          return {
+            ...it,
+            hasPendingReturn: false,
+            pendingRituals: [],
+          };
+        }),
+      }));
+      if (removedCount === 0) return prev;
+      const prevPending = Number(prev.summary?.pendingReturnCount || 0);
+      return {
+        ...prev,
+        summary: prev.summary
+          ? {
+              ...prev.summary,
+              pendingReturnCount: Math.max(0, prevPending - removedCount),
+            }
+          : prev.summary,
+        shelves: nextShelves,
+      };
+    });
+  }, []);
+
   const handleCompleteReturnRitual = useCallback(
-    async (targetItem, targetFilm) => {
+    async (targetItem, targetFilm, { silentFeedback = false } = {}) => {
       if (!targetItem?.id || completingRitual) return;
       const includeLab =
         typeof window !== 'undefined' && window.localStorage.getItem('future_capsule_show_lab') === '1';
+      completingItemIdsRef.current.add(targetItem.id);
+      markItemReturnedLocally(targetItem.id);
+      setActiveInsertion((prev) => (prev?.item?.id === targetItem.id ? null : prev));
       setCompletingRitual(true);
       try {
         const res = await axios.post(`${API_BASE_URL}/physical-shelf/rituals/complete`, {
@@ -804,25 +1192,29 @@ export default function PhysicalShelfPage({
         if (typeof window !== 'undefined') {
           window.dispatchEvent(
             new CustomEvent('cine-physical-shelf-sync', {
-              detail: { pendingCount: nextPendingCount },
+              detail: { pendingCount: nextPendingCount, completedItemId: targetItem.id },
             })
           );
         }
-        setSaveFeedback({
-          tone: 'emerald',
-          text: `"${targetItem.displayTitle}" foi retirado da bandeja e guardado na caixinha!`,
-        });
+        if (!silentFeedback) {
+          setSaveFeedback({
+            tone: 'emerald',
+            text: `"${targetItem.displayTitle}" foi retirado da bandeja e guardado na caixinha!`,
+          });
+        }
         await fetchShelf({ silent: true });
+        setActiveInsertion((prev) => (prev?.item?.id === targetItem.id ? null : prev));
       } catch (err) {
         setSaveFeedback({
           tone: 'purple',
           text: err?.response?.data?.error || 'Não foi possível retirar a pendência do disco.',
         });
       } finally {
+        completingItemIdsRef.current.delete(targetItem.id);
         setCompletingRitual(false);
       }
     },
-    [completingRitual, fetchShelf]
+    [completingRitual, fetchShelf, markItemReturnedLocally]
   );
 
   const handleTriggerEjectToCase = useCallback((targetItem, targetFilm) => {
@@ -833,6 +1225,63 @@ export default function PhysicalShelfPage({
     setEjectRitualTarget({ item: targetItem, film: targetFilm });
   }, []);
 
+  const runPostCloseShelfReveal = useCallback(
+    (targetItem, targetRating = null) => {
+      if (!targetItem?.id) return;
+      clearRevealTimers();
+
+      // Se algum filtro esconder o item recém-assistido (ex: "Não vistos"), limpa para a câmera achá-lo!
+      if (statusFilter === 'unwatched' || statusFilter === 'locked') {
+        setStatusFilter('all');
+      }
+
+      const resolvedRating =
+        targetRating ?? targetItem.bestUserRating ?? targetItem.films?.[0]?.userRating ?? null;
+
+      setRevealState({
+        itemId: targetItem.id,
+        phase: 'scrolling',
+        ratingValue: resolvedRating,
+      });
+
+      revealTimersRef.current.push(
+        setTimeout(() => {
+          const targetEl = itemRefsMap.current.get(targetItem.id);
+          if (targetEl) {
+            targetEl.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+          }
+        }, 90)
+      );
+
+      // 1) A câmera chega e começa a ganhar cor devagar de baixo p/ cima com estrelas
+      revealTimersRef.current.push(
+        setTimeout(() => {
+          setRevealState((prev) => (prev ? { ...prev, phase: 'colorizing' } : prev));
+        }, 720)
+      );
+
+      // 2) Ao terminar de colorir, coloca e carimba a nota!
+      revealTimersRef.current.push(
+        setTimeout(() => {
+          playCaseSnap();
+          setRevealState((prev) => (prev ? { ...prev, phase: 'rating' } : prev));
+        }, 3120)
+      );
+
+      // 3) Encerra revelação deixando o filme colorido na estante
+      revealTimersRef.current.push(
+        setTimeout(() => {
+          setRevealState(null);
+          setSaveFeedback({
+            tone: 'emerald',
+            text: `"${targetItem.displayTitle}" colorido na estante!`,
+          });
+        }, 4550)
+      );
+    },
+    [clearRevealTimers, statusFilter]
+  );
+
   const handleEjectAnimationFinished = useCallback(
     async (targetItem, targetFilm) => {
       const wasPending = Boolean(
@@ -840,18 +1289,31 @@ export default function PhysicalShelfPage({
           (r) => !r.tmdbId || Number(r.tmdbId) === Number(targetFilm?.tmdbId)
         ) || targetItem?.hasPendingReturn
       );
+
+      if (targetItem?.id) {
+        completingItemIdsRef.current.add(targetItem.id);
+        markItemReturnedLocally(targetItem.id);
+      }
       setEjectRitualTarget(null);
       setActiveInsertion(null);
+
       if (wasPending) {
-        await handleCompleteReturnRitual(targetItem, targetFilm);
+        await handleCompleteReturnRitual(targetItem, targetFilm, { silentFeedback: true });
+        runPostCloseShelfReveal(
+          targetItem,
+          targetFilm?.userRating ?? targetItem?.bestUserRating
+        );
       } else {
+        if (targetItem?.id) {
+          completingItemIdsRef.current.delete(targetItem.id);
+        }
         setSaveFeedback({
           tone: 'emerald',
           text: `"${targetItem.displayTitle}" foi guardado de volta no estojo!`,
         });
       }
     },
-    [handleCompleteReturnRitual]
+    [handleCompleteReturnRitual, markItemReturnedLocally, runPostCloseShelfReveal]
   );
 
   // Gêneros disponíveis (apenas de filmes NÃO travados no Cofre para nunca vazar spoiler!)
@@ -1293,26 +1755,23 @@ export default function PhysicalShelfPage({
             </span>
           </div>
 
-          {viewMode === 'spines' && (
-            <div className="flex flex-wrap items-center gap-3 text-[10.5px] text-amber-100/80">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]" />
-                Assistido
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-zinc-500" />
-                Não visto
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-purple-400 shadow-[0_0_6px_rgba(192,132,252,0.9)]" />
-                Cofre
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-amber-400" />
-                Conexão no site
-              </span>
-            </div>
-          )}
+          <div className="flex flex-wrap items-center gap-3 text-[10.5px] text-amber-100/80">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-sm bg-gradient-to-tr from-sky-400 to-amber-400" />
+              Em Cores + Nota: Assistido
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-sm bg-zinc-500 grayscale" />
+              Preto &amp; Branco: Não visto
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Lock className="w-3 h-3 text-purple-300" />
+              Cofre
+            </span>
+            <span className="hidden md:inline-flex items-center gap-1 text-amber-100/70">
+              • ★ Elenco: RGB Top 1 | Ouro Oscar | Prata Top 2 | Bronze Top 3 | Verde Colada | Âmbar Lib. | Cinza Bloq. | 🏆 Oscars
+            </span>
+          </div>
         </div>
 
         {/* Corpo com Pilares Laterais e Nichos Empilhados */}
@@ -1350,6 +1809,8 @@ export default function PhysicalShelfPage({
                             idxInRow={idxInRow}
                             rowLength={rowItems.length}
                             isHovered={hoveredSpineId === item.id}
+                            revealState={revealState}
+                            registerRef={registerItemRef}
                             onHoverChange={setHoveredSpineId}
                             onSelect={handleSelectCase}
                           />
@@ -1361,6 +1822,8 @@ export default function PhysicalShelfPage({
                           <FrontCoverCase
                             key={item.id}
                             item={item}
+                            revealState={revealState}
+                            registerRef={registerItemRef}
                             onSelect={handleSelectCase}
                           />
                         ))}

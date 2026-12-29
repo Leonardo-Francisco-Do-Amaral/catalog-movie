@@ -2350,12 +2350,29 @@ function compareCapsulesByReleaseAsc(
   );
 }
 
+/**
+ * Retorna a data YYYY-MM-DD correspondente a `monthsBack` meses atrás, limitando o dia ao fim do mês alvo.
+ */
+function getMonthsAgoYmd(now: Date, monthsBack: number): string {
+  const firstOfTarget = new Date(now.getFullYear(), now.getMonth() - monthsBack, 1);
+  const lastDay = new Date(
+    firstOfTarget.getFullYear(),
+    firstOfTarget.getMonth() + 1,
+    0
+  ).getDate();
+  const safeDay = Math.min(now.getDate(), lastDay);
+  return getLocalTodayYmd(
+    new Date(firstOfTarget.getFullYear(), firstOfTarget.getMonth(), safeDay)
+  );
+}
+
 export function resolveCapsuleVaultEra(
   releaseDate: string | null | undefined,
   releaseYear: number | null | undefined,
   now: Date = new Date()
 ): CapsuleVaultEra {
   const todayYmd = getLocalTodayYmd(now);
+  const twoMonthsAgoYmd = getMonthsAgoYmd(now, 2);
   const currentYear = now.getFullYear();
   const cleanDate = cleanYmdStr(releaseDate);
   const year =
@@ -2367,8 +2384,7 @@ export function resolveCapsuleVaultEra(
 
   if (cleanDate) {
     if (cleanDate > todayYmd) return 'future';
-    const relY = Number(cleanDate.slice(0, 4));
-    if (relY === currentYear) return 'present';
+    if (cleanDate >= twoMonthsAgoYmd) return 'present';
     return 'past';
   }
 

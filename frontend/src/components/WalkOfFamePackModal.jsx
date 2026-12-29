@@ -1,13 +1,20 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { X, Sparkles, ArrowRight, Gift, Layers, Play, Square, Volume2 } from 'lucide-react';
+import { X, Sparkles, ArrowRight, Gift, Layers, Play, Square, Volume2, Heart } from 'lucide-react';
 import WalkOfFameStickerCard from './WalkOfFameStickerCard';
 import {
+  computeCoupleChemistry,
+  getCollectiveThemePreset,
+  getCoupleRomanceData,
   getRisingStarTheme,
   getThemeForTier,
   getUnlockRoadmapForStar,
+  isCollectiveUnitShowcaseStar,
+  isCoupleStar,
   isDirectorStar,
   isDubladorStar,
   isComposerStar,
+  resolveCollectiveMemberPhotoUrl,
+  resolveCollectiveMvpMember,
   resolveWalkAutographName,
   resolveWalkMediaUrl,
 } from '../utils/walkOfFameStickers';
@@ -162,16 +169,22 @@ function RareLightBurst({ accentHex = '#fbbf24' }) {
 /**
  * Assinatura cursiva escrevendo devagar ao vivo com ponta de caneta luminosa (90%+).
  */
-function SigningPenShowcase({ starName, accentHex = '#38bdf8', isDone = false }) {
+function SigningPenShowcase({ starName, accentHex = '#38bdf8', isDone = false, isCentered = false }) {
   return (
-    <div className="flex flex-col items-center md:items-start gap-1.5 select-none">
-      <div className="relative inline-block py-2 pr-4">
+    <div
+      className={`flex flex-col gap-1.5 select-none ${
+        isCentered ? 'items-center text-center mx-auto' : 'items-center md:items-start'
+      }`}
+    >
+      <div className={`relative inline-block py-2 ${isCentered ? 'px-4' : 'pr-4'}`}>
         <span
           className="text-3xl sm:text-4xl italic font-semibold tracking-wide block leading-tight autograph-write-text"
           style={{
             fontFamily: "'Brush Script MT', 'Segoe Script', 'Snell Roundhand', Georgia, serif",
             color: '#fef08a',
-            textShadow: `0 0 18px ${accentHex}, 0 4px 12px rgba(0,0,0,0.95)`,
+            textShadow: isCentered
+              ? `0 0 20px #fb7185, 0 0 12px ${accentHex}, 0 4px 12px rgba(0,0,0,0.95)`
+              : `0 0 18px ${accentHex}, 0 4px 12px rgba(0,0,0,0.95)`,
           }}
         >
           {starName}
@@ -212,7 +225,10 @@ function SigningPenShowcase({ starName, accentHex = '#38bdf8', isDone = false })
           </div>
         )}
 
-        <svg viewBox="0 0 120 12" className="w-52 sm:w-64 h-3 opacity-95 mt-0.5">
+        <svg
+          viewBox="0 0 120 12"
+          className={`w-52 sm:w-64 h-3 opacity-95 mt-0.5 ${isCentered ? 'mx-auto' : ''}`}
+        >
           <path
             d="M4 8 Q 56 1, 116 6"
             fill="none"
@@ -372,6 +388,122 @@ function DirectorJuryTablePreview() {
         <span className="text-amber-300">🏆 Melhor Filme (Oscar)</span>
         <span className="text-rose-300">🫐 Pior Filme (Framboesa)</span>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Prévia romântica de Casal (60%) exibida durante a revelação no Pacotinho.
+ */
+function CoupleLoveUnlockPreview({ star }) {
+  const romance = getCoupleRomanceData(star);
+  const chemistry = computeCoupleChemistry(star);
+  const leftPhoto = resolveWalkMediaUrl(chemistry.left?.photoUrl);
+  const rightPhoto = resolveWalkMediaUrl(chemistry.right?.photoUrl);
+
+  return (
+    <div className="flex flex-col gap-2.5 px-3.5 py-3 rounded-2xl bg-gradient-to-br from-rose-950/75 via-zinc-950/90 to-pink-950/70 border border-rose-400/45 shadow-lg max-w-md">
+      <div className="flex items-center gap-3 flex-wrap">
+        <div className="flex items-center gap-1.5 shrink-0">
+          {leftPhoto && (
+            <img
+              src={leftPhoto}
+              alt={chemistry.left?.name}
+              className="w-10 h-10 rounded-full object-cover object-top border-2 border-rose-400/75"
+            />
+          )}
+          {rightPhoto && (
+            <img
+              src={rightPhoto}
+              alt={chemistry.right?.name}
+              className="w-10 h-10 rounded-full object-cover object-top border-2 border-rose-400/75"
+            />
+          )}
+        </div>
+        <div className="min-w-0 text-left">
+          <span className="inline-flex items-center gap-1 text-[11px] font-black text-rose-200">
+            <Heart className="w-3 h-3 text-rose-400 fill-rose-400 shrink-0" />
+            <span>{romance?.statusBadge}</span>
+          </span>
+          <p className="text-[10px] text-amber-200/90 font-bold mt-0.5">
+            {romance?.duration?.cardLabel || `💑 ${chemistry.jointWatched.length} juntos`} •{' '}
+            {chemistry.jointWatched.length} em tela • {chemistry.leftSoloWatched.length} solo{' '}
+            {chemistry.left?.name?.split(' ')[0]} • {chemistry.rightSoloWatched.length} solo{' '}
+            {chemistry.right?.name?.split(' ')[0]}
+          </p>
+        </div>
+      </div>
+
+      {Array.isArray(romance?.milestones) && romance.milestones.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {romance.milestones.map((m, idx) => (
+            <span
+              key={`${m.year}_${idx}`}
+              className="px-2 py-0.5 rounded-lg bg-black/55 border border-rose-400/35 text-[10px] font-bold text-rose-100"
+            >
+              {m.icon || '❤️'} {m.year} • {m.label}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Prévia da Síntese da Aliança & Radar do Elenco (60% • Rank A) ao abrir o Pacotinho Coletivo.
+ */
+function CollectiveAllianceUnlockPreview({ star }) {
+  const members = Array.isArray(star?.groupMembers) ? star.groupMembers : [];
+  const mvpMember = resolveCollectiveMvpMember(members);
+  const discoveredCount = members.filter((m) => Number(m?.watchedCount || 0) > 0).length;
+  const unseenCount = Math.max(0, members.length - discoveredCount);
+
+  return (
+    <div className="flex flex-col gap-2.5 px-3.5 py-3 rounded-2xl bg-gradient-to-br from-emerald-950/80 via-zinc-950/90 to-amber-950/60 border border-emerald-400/45 shadow-lg max-w-md">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <span className="inline-flex items-center gap-1 text-[11px] font-black text-emerald-200">
+          <span>👑 MVP: {mvpMember ? mvpMember.name : 'Aliança'}</span>
+        </span>
+        <span className="text-[10px] font-mono font-bold text-amber-300">
+          🎨 {discoveredCount}/{members.length} em cores{unseenCount > 0 ? ` • ${unseenCount} P&B` : ''}
+        </span>
+      </div>
+
+      {members.length > 0 && (
+        <div className="flex items-center gap-2 flex-wrap">
+          {members.map((gm) => {
+            const seen = Number(gm?.watchedCount || 0) > 0;
+            const photo = resolveWalkMediaUrl(gm?.photoUrl || null);
+            return (
+              <div
+                key={gm.name}
+                className="flex flex-col items-center gap-0.5"
+                title={`${gm.name} (${gm.watchedCount || 0} vistos)`}
+              >
+                {photo ? (
+                  <img
+                    src={photo}
+                    alt={gm.name}
+                    className={`w-9 h-9 rounded-full object-cover object-top border-2 ${
+                      seen
+                        ? 'border-emerald-400/80'
+                        : 'border-zinc-700 grayscale contrast-115 opacity-70'
+                    }`}
+                  />
+                ) : (
+                  <div className="w-9 h-9 rounded-full bg-zinc-900 border border-zinc-700 flex items-center justify-center text-xs">
+                    {star.icon}
+                  </div>
+                )}
+                <span className="text-[9px] font-bold text-zinc-300 max-w-[44px] truncate">
+                  {gm.name.split(' ')[0]}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
@@ -671,6 +803,13 @@ export default function WalkOfFamePackModal({
   const isDirectorPack = isDirectorStar(star);
   const isDubPack = isDubladorStar(star);
   const isComposerPack = !isDirectorPack && !isDubPack && isComposerStar(star);
+  const isCouplePack = !isDirectorPack && !isDubPack && !isComposerPack && isCoupleStar(star);
+  const isCollectivePack =
+    !isDirectorPack &&
+    !isDubPack &&
+    !isComposerPack &&
+    !isCouplePack &&
+    isCollectiveUnitShowcaseStar(star);
   const isRisingDirectorPack = isDirectorPack && Boolean(star.isNewEraVisionary);
   const resolvedToTier = toTier || star.statusTierKey || 'bronze';
   const toTheme = isRisingDirectorPack
@@ -979,6 +1118,8 @@ export default function WalkOfFamePackModal({
           <span className="text-[11px] font-mono font-black uppercase tracking-[0.24em] text-amber-300">
             {isComposerPack
               ? '🎼 1º COMPASSO • VOCÊ DESBLOQUEOU A FRASE DO MAESTRO!'
+              : isCollectivePack
+              ? '🤝 RANK D • VOCÊ DESBLOQUEOU A ALIANÇA & A FRASE DO ELENCO!'
               : '✨ VOCÊ DESBLOQUEOU A FRASE MARCANTE!'}
           </span>
           <div className="relative pl-1">
@@ -1052,13 +1193,60 @@ export default function WalkOfFamePackModal({
         );
       }
 
+      if (isCollectivePack) {
+        const chosenCoverUrl = resolveWalkMediaUrl(
+          star.customSkinUrl || star.selectedSkinUrl || null
+        );
+        const mvpPhoto = resolveCollectiveMemberPhotoUrl(
+          resolveCollectiveMvpMember(star.groupMembers)
+        );
+        return (
+          <div
+            key={`stage_${key}_${burstNonce}`}
+            className="flex flex-col items-center md:items-start text-center md:text-left gap-3 rare-reveal-enter max-w-md"
+          >
+            <span className="text-[11px] font-mono font-black uppercase tracking-[0.22em] text-emerald-300">
+              📸 RANK C • CAPA DO DOSSIÊ LIBERADA!
+            </span>
+            <div className="flex items-center gap-3">
+              {(chosenCoverUrl || mvpPhoto) && (
+                <img
+                  src={chosenCoverUrl || mvpPhoto}
+                  alt={star.name}
+                  className="w-16 h-20 rounded-xl object-cover object-top border-2 border-emerald-400/80 shadow-[0_12px_24px_rgba(16,185,129,0.3)]"
+                />
+              )}
+              <span className="text-xs font-bold text-emerald-200">
+                {chosenCoverUrl
+                  ? '✓ Capa do Dossiê já aplicada (também aparece ao abrir pacotes)!'
+                  : '📤 Envie uma imagem do computador para a Capa do Dossiê (enquanto não enviar, usa o MVP)!'}
+              </span>
+            </div>
+            <TypewriterTextBlock
+              key={`${star.id}_col_30_${burstNonce}`}
+              lines={[
+                chosenCoverUrl
+                  ? `Sua Capa do Dossiê (${star.customSkinLabel || star.selectedSkinLabel || 'Capa do Elenco'}) representa o grupo no Dossiê e ao abrir pacotes!`
+                  : `No Rank C (30%+), você já pode enviar uma imagem do computador para ser a Capa Oficial do Dossiê de ${star.name}!`,
+              ]}
+              speedMs={21}
+              accentHex="#34d399"
+              onComplete={handleTyped}
+              className="text-xs sm:text-sm font-medium text-emerald-50/95 leading-relaxed drop-shadow-[0_4px_14px_rgba(0,0,0,0.95)]"
+            />
+          </div>
+        );
+      }
+
       return (
         <div
           key={`stage_${key}_${burstNonce}`}
           className="flex flex-col items-center md:items-start text-center md:text-left gap-3 rare-reveal-enter max-w-md"
         >
           <span className="text-[11px] font-mono font-black uppercase tracking-[0.24em] text-sky-200">
-            🔍 VOCÊ DESBLOQUEOU A 1ª CURIOSIDADE!
+            {isCouplePack
+              ? '💑 VOCÊ DESBLOQUEOU A CURIOSIDADE DO CASAL!'
+              : '🔍 VOCÊ DESBLOQUEOU A 1ª CURIOSIDADE!'}
           </span>
           <TypewriterTextBlock
             key={`${star.id}_30_${burstNonce}`}
@@ -1073,6 +1261,30 @@ export default function WalkOfFamePackModal({
     }
 
     if (key === 45) {
+      if (isCollectivePack) {
+        return (
+          <div
+            key={`stage_${key}_${burstNonce}`}
+            className="flex flex-col items-center md:items-start text-center md:text-left gap-3 rare-reveal-enter max-w-md"
+          >
+            <span className="text-[11px] font-mono font-black uppercase tracking-[0.24em] text-sky-200">
+              🔍 RANK B • VOCÊ DESBLOQUEOU A CURIOSIDADE DO ELENCO!
+            </span>
+            <TypewriterTextBlock
+              key={`${star.id}_col_45_${burstNonce}`}
+              lines={[
+                star.curiosities?.[0] ||
+                  'Curiosidade exclusiva dos bastidores deste elenco liberada no Dossiê Todos Juntos!',
+              ]}
+              speedMs={22}
+              accentHex="#bae6fd"
+              onComplete={handleTyped}
+              className="text-sm sm:text-base font-medium text-zinc-100 leading-relaxed drop-shadow-[0_4px_14px_rgba(0,0,0,0.95)]"
+            />
+          </div>
+        );
+      }
+
       const skins = Array.isArray(star.skinOptions) ? star.skinOptions.slice(0, 5) : [];
       return (
         <div
@@ -1221,6 +1433,60 @@ export default function WalkOfFamePackModal({
         );
       }
 
+      if (isCouplePack) {
+        const romance = getCoupleRomanceData(star);
+        return (
+          <div
+            key={`stage_${key}_${burstNonce}`}
+            className="flex flex-col items-center md:items-start text-center md:text-left gap-3 rare-reveal-enter max-w-md"
+          >
+            <span className="text-[11px] font-mono font-black uppercase tracking-[0.22em] text-rose-300 flex items-center gap-1.5">
+              <Heart className="w-3.5 h-3.5 text-rose-400 fill-rose-400" />
+              <span>HISTÓRIA DO CASAL &amp; QUÍMICA EM TELA!</span>
+            </span>
+            <CoupleLoveUnlockPreview star={star} />
+            <TypewriterTextBlock
+              key={`${star.id}_couple_60_${burstNonce}`}
+              lines={[
+                romance?.sinceLabel
+                  ? `💍 ${romance.sinceLabel}!`
+                  : '💍 Marcos do relacionamento liberados!',
+                romance?.relationshipSubtitle ||
+                  'Linha do Amor e Química em Tela (filmes juntos vs solo) agora abertas no Dossiê!',
+              ]}
+              speedMs={21}
+              accentHex="#fb7185"
+              onComplete={handleTyped}
+              className="text-xs sm:text-sm font-medium text-rose-100/95 leading-relaxed drop-shadow-[0_4px_14px_rgba(0,0,0,0.95)]"
+            />
+          </div>
+        );
+      }
+
+      if (isCollectivePack) {
+        return (
+          <div
+            key={`stage_${key}_${burstNonce}`}
+            className="flex flex-col items-center md:items-start text-center md:text-left gap-3 rare-reveal-enter max-w-md"
+          >
+            <span className="text-[11px] font-mono font-black uppercase tracking-[0.22em] text-amber-300">
+              🌟 RANK A • SÍNTESE DA ALIANÇA &amp; RADAR DO ELENCO!
+            </span>
+            <CollectiveAllianceUnlockPreview star={star} />
+            <TypewriterTextBlock
+              key={`${star.id}_col_60_${burstNonce}`}
+              lines={[
+                'Radar do MVP atual, Termômetro do Elenco (coloridas vs. preto e branco) e próximos filmes para avançar no álbum agora estão abertos no Dossiê!',
+              ]}
+              speedMs={21}
+              accentHex="#fbbf24"
+              onComplete={handleTyped}
+              className="text-xs sm:text-sm font-medium text-amber-100/95 leading-relaxed drop-shadow-[0_4px_14px_rgba(0,0,0,0.95)]"
+            />
+          </div>
+        );
+      }
+
       return (
         <div
           key={`stage_${key}_${burstNonce}`}
@@ -1253,6 +1519,8 @@ export default function WalkOfFamePackModal({
           <span className="text-[11px] font-mono font-black uppercase tracking-[0.24em] text-cyan-300">
             {isComposerPack
               ? '🎼 VINIL DE PLATINA • PARTITURA DAS ERAS & CAPA DO VINIL LP!'
+              : isCollectivePack
+              ? '🎞️ RANK A+ • LINHA DO TEMPO DA ALIANÇA & RAIO-X DAS DÉCADAS!'
               : '🎞️ VOCÊ DESBLOQUEOU A LINHA DO TEMPO!'}
           </span>
           <FloatingTimelinePreview
@@ -1281,15 +1549,28 @@ export default function WalkOfFamePackModal({
           key={`stage_${key}_${burstNonce}`}
           className="flex flex-col items-center md:items-start text-center md:text-left gap-2 rare-reveal-enter max-w-md"
         >
-          <span className="text-[11px] font-mono font-black uppercase tracking-[0.24em] text-sky-300">
+          <span
+            className={`text-[11px] font-mono font-black uppercase tracking-[0.24em] ${
+              isCouplePack ? 'text-rose-300' : isCollectivePack ? 'text-emerald-300' : 'text-sky-300'
+            }`}
+          >
             {isComposerPack
               ? '💎 MAESTRO IMORTAL • EDIÇÃO AUTOGRAFADA DA ORQUESTRA!'
+              : isCouplePack
+              ? '💑 EDIÇÃO ASSINADA DO CASAL!'
+              : isCollectivePack
+              ? '🤝 RANK S • EDIÇÃO ASSINADA DA ALIANÇA!'
               : '💎 VOCÊ DESBLOQUEOU A EDIÇÃO ASSINADA!'}
           </span>
           <SigningPenShowcase
-            starName={resolveWalkAutographName(star)}
-            accentHex={toTheme.accentHex}
+            starName={
+              isCollectivePack
+                ? getCollectiveThemePreset(star).shortLabel
+                : resolveWalkAutographName(star)
+            }
+            accentHex={isCouplePack ? '#fb7185' : isCollectivePack ? '#10b981' : toTheme.accentHex}
             isDone={signatureState === 'done'}
+            isCentered={isCouplePack || isCollectivePack}
           />
           <TypewriterTextBlock
             key={`${star.id}_90_note_${burstNonce}`}
@@ -1358,8 +1639,16 @@ export default function WalkOfFamePackModal({
         {/* FASE 1: PACOTINHO SECRETO SOLTO NO ESCURO */}
         {phase === 'sealed' && (
           <div className="flex flex-col items-center gap-6 animate-fadeIn">
-            <span className="text-[11px] font-mono font-black uppercase tracking-[0.28em] text-amber-300 drop-shadow">
-              🎁 PACOTINHO DA CALÇADA DA FAMA
+            <span
+              className={`text-[11px] font-mono font-black uppercase tracking-[0.28em] drop-shadow ${
+                isCouplePack ? 'text-rose-300' : isCollectivePack ? 'text-emerald-300' : 'text-amber-300'
+              }`}
+            >
+              {isCouplePack
+                ? '💑 PACOTINHO DE CASAL • CALÇADA DA FAMA'
+                : isCollectivePack
+                ? '🤝 PACOTINHO DA ALIANÇA • ELENCO UNIDO'
+                : '🎁 PACOTINHO DA CALÇADA DA FAMA'}
             </span>
 
             <div
@@ -1369,12 +1658,21 @@ export default function WalkOfFamePackModal({
               onKeyDown={(e) => e.key === 'Enter' && startOpening()}
               className="group relative w-56 aspect-[3/4] rounded-2xl p-[3px] cursor-pointer transition-transform hover:scale-105 active:scale-95"
               style={{
-                background:
-                  'linear-gradient(135deg, #fde047, #f59e0b, #fb7185, #38bdf8, #fde047)',
-                boxShadow: '0 24px 70px rgba(245,158,11,0.38)',
+                background: isCouplePack
+                  ? 'linear-gradient(135deg, #fb7185, #fde047, #ec4899, #f43f5e, #fb7185)'
+                  : 'linear-gradient(135deg, #fde047, #f59e0b, #fb7185, #38bdf8, #fde047)',
+                boxShadow: isCouplePack
+                  ? '0 24px 70px rgba(244,63,94,0.45)'
+                  : '0 24px 70px rgba(245,158,11,0.38)',
               }}
             >
-              <div className="w-full h-full rounded-[13px] bg-gradient-to-b from-zinc-900 via-zinc-950 to-zinc-900 border border-amber-300/40 flex flex-col items-center justify-between p-4 relative overflow-hidden">
+              <div
+                className={`w-full h-full rounded-[13px] flex flex-col items-center justify-between p-4 relative overflow-hidden ${
+                  isCouplePack
+                    ? 'bg-gradient-to-b from-rose-950/90 via-zinc-950 to-pink-950/90 border border-rose-300/45'
+                    : 'bg-gradient-to-b from-zinc-900 via-zinc-950 to-zinc-900 border border-amber-300/40'
+                }`}
+              >
                 <div
                   className="absolute -inset-y-8 w-20 pointer-events-none sticker-sheen-bar"
                   style={{

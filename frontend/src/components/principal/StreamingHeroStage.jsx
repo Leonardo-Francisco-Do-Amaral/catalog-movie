@@ -5,8 +5,10 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Globe,
   Info,
   Lock,
+  Pin,
   Play,
   Plus,
   Sparkles,
@@ -38,9 +40,13 @@ function getHeroQuickChipLabel(slide) {
   const id = String(slide?.id || '');
   if (id.startsWith('hero_secret_')) return 'Sessão Secreta';
   if (id.startsWith('hero_chimera_')) return 'Quimera';
-  if (id.startsWith('hero_taste_')) return 'Seu DNA';
+  if (id.startsWith('hero_high_rated_')) return 'Nota 9+';
   if (id.startsWith('hero_last_')) return 'Último Visto';
   if (id.startsWith('hero_const_')) return 'Constelação';
+  if (id.startsWith('hero_shelf_')) return 'Estante Física';
+  if (id.startsWith('hero_tag_')) return 'Tag do Dia';
+  if (id.startsWith('hero_brazil_')) return 'Brasil';
+  if (id.startsWith('hero_dna_')) return 'Meu DNA';
   return slide?.eyebrow || 'Destaque';
 }
 
@@ -51,6 +57,7 @@ export default function StreamingHeroStage({
   onRegisterMovie = () => {},
   onEditMovie = () => {},
   onNavigateTab = () => {},
+  onTogglePin = null,
 }) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPlayingTrailer, setIsPlayingTrailer] = useState(false);
@@ -69,9 +76,9 @@ export default function StreamingHeroStage({
     setTrailerState({ loading: false, data: null });
   }, [safeIndex, movie?.uid]);
 
-  // Busca passiva de backdrop caso o filme de sugestão ainda não tenha backdrop local (NUNCA para cápsula!)
+  // Busca passiva de backdrop apenas se o slide ainda não tiver backdrop próprio (NUNCA para cápsula!)
   useEffect(() => {
-    if (!movie || movie.capsuleLocked) return;
+    if (!movie || movie.capsuleLocked || movie.backdropUrl) return;
     let cancelled = false;
     fetchTrailerCached(movie, includeLab).then((res) => {
       if (cancelled || !res) return;
@@ -96,6 +103,9 @@ export default function StreamingHeroStage({
   }
 
   const isLocked = Boolean(movie.capsuleLocked);
+  const isDnaMystery = !isLocked && Boolean(movie.dnaMystery);
+  const heroCountries = !isLocked && Array.isArray(movie.countries) ? movie.countries.filter(Boolean) : [];
+  const isHeroShort = !isLocked && Boolean(movie.isShort || (movie.runtime != null && movie.runtime > 0 && movie.runtime <= 40));
   const posterUrl = resolveItemPosterUrl(movie);
   const trueBackdropUrl = isLocked
     ? null
@@ -122,14 +132,30 @@ export default function StreamingHeroStage({
     ? 'secret_draw'
     : activeSlide.id.startsWith('hero_chimera_')
       ? 'chimera'
-      : activeSlide.id.startsWith('hero_taste_') || activeSlide.id.startsWith('hero_last_')
+      : activeSlide.id.startsWith('hero_high_rated_') || activeSlide.id.startsWith('hero_last_')
         ? 'taste'
         : activeSlide.id.startsWith('hero_const_')
           ? 'observatory'
-          : null;
-  const visibleConnections = isLocked
-    ? []
-    : (movie.connections || []).filter((c) => c.kind !== redundantKindBySlide);
+          : activeSlide.id.startsWith('hero_shelf_')
+            ? 'physical_shelf'
+            : activeSlide.id.startsWith('hero_tag_')
+              ? 'tag'
+              : activeSlide.id.startsWith('hero_dna_')
+                ? 'taste'
+                : null;
+  const visibleConnections =
+    isLocked || isDnaMystery
+      ? []
+      : (movie.connections || []).filter((c) => {
+          if (c.kind === redundantKindBySlide) return false;
+          if (
+            activeSlide.id.startsWith('hero_brazil_') &&
+            (c.kind === 'taste' || String(c.label || '').includes('🇧🇷'))
+          ) {
+            return false;
+          }
+          return true;
+        });
   const primaryConn = isLocked ? null : visibleConnections[0] || movie.connections?.[0] || null;
 
   const handleWatchTrailer = async () => {
@@ -266,7 +292,7 @@ export default function StreamingHeroStage({
 
           {/* Seletor Rápido dos Destaques de Hoje no topo direito */}
           {!isPlayingTrailer && (
-            <div className="hidden lg:flex items-center gap-1.5 p-1 rounded-full bg-zinc-950/60 border border-white/15 backdrop-blur-md shadow-lg pointer-events-auto">
+            <div className="hidden lg:flex flex-wrap justify-end items-center gap-1 max-w-[66%] p-1 rounded-2xl bg-zinc-950/60 border border-white/15 backdrop-blur-md shadow-lg pointer-events-auto">
               {slides.map((sl, idx) => {
                 const isSelected = idx === safeIndex;
                 return (
@@ -274,7 +300,7 @@ export default function StreamingHeroStage({
                     key={sl.id}
                     type="button"
                     onClick={() => setActiveIndex(idx)}
-                    className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider transition cursor-pointer ${
+                    className={`px-2 py-1 rounded-full text-[9.5px] font-extrabold uppercase tracking-wider transition cursor-pointer ${
                       isSelected
                         ? 'bg-amber-400 text-slate-950 shadow'
                         : 'text-zinc-200 hover:text-white hover:bg-white/10'
@@ -364,7 +390,20 @@ export default function StreamingHeroStage({
                 </span>
               )}
 
-              {!isLocked && Array.isArray(movie.albumMatches) && movie.albumMatches.length > 0 && (
+              {isHeroShort && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-500/20 border border-sky-400/45 text-sky-200 font-black">
+                  <span>🎞️ Curta</span>
+                </span>
+              )}
+
+              {heroCountries.length > 0 && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-400/35 text-emerald-200">
+                  <Globe className="w-3.5 h-3.5" />
+                  <span>{heroCountries.slice(0, 3).join(', ')}</span>
+                </span>
+              )}
+
+              {!isLocked && !isDnaMystery && Array.isArray(movie.albumMatches) && movie.albumMatches.length > 0 && (
                 <button
                   type="button"
                   onClick={() => onOpenDetail(movie)}
@@ -493,6 +532,32 @@ export default function StreamingHeroStage({
               <span>Ir para Ala</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
+          )}
+
+          {onTogglePin && !movie.watched && (
+            movie.pinnedByChimera ? (
+              <span
+                title="Fixado lá nas Quimeras — para desafixar, acesse a aba Quimeras"
+                className="px-3.5 py-3 rounded-xl border border-emerald-400/55 bg-emerald-500/20 text-emerald-100 text-xs font-black uppercase tracking-wider inline-flex items-center gap-1.5 backdrop-blur-md cursor-default"
+              >
+                <Pin className="w-4 h-4 fill-emerald-200 text-emerald-200" />
+                <span>Fixado • Quimera</span>
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onTogglePin(movie)}
+                className={`px-3.5 py-3 rounded-xl border text-xs font-black uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer backdrop-blur-md transition ${
+                  movie.isPinned
+                    ? 'bg-amber-400 hover:bg-amber-300 border-amber-200 text-slate-950'
+                    : 'border-white/25 bg-zinc-950/75 hover:bg-amber-400/20 hover:border-amber-400/60 text-zinc-100 hover:text-amber-200'
+                }`}
+                title={movie.isPinned ? 'Remover dos Fixados' : 'Fixar em O Que Assistir Hoje'}
+              >
+                <Pin className={`w-4 h-4 ${movie.isPinned ? 'fill-slate-950' : ''}`} />
+                <span>{movie.isPinned ? 'Fixado' : 'Fixar'}</span>
+              </button>
+            )
           )}
 
           <button
