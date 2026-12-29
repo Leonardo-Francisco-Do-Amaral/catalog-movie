@@ -11,6 +11,15 @@ export const SHELF_PENDING_OPEN_STORAGE_KEY = 'cine_physical_shelf_open_case_v1'
  */
 export default function PhysicalShelfMatchedToast({ onOpenShelfCase = () => {} }) {
   const [matchedInfo, setMatchedInfo] = useState(null);
+  const [harlequinVisible, setHarlequinVisible] = useState(false);
+
+  useEffect(() => {
+    const onHarlequinVis = (ev) => {
+      setHarlequinVisible(Boolean(ev?.detail?.visible));
+    };
+    window.addEventListener('cine-harlequin-popup-visibility', onHarlequinVis);
+    return () => window.removeEventListener('cine-harlequin-popup-visibility', onHarlequinVis);
+  }, []);
 
   useEffect(() => {
     const handleSync = (event) => {
@@ -61,7 +70,11 @@ export default function PhysicalShelfMatchedToast({ onOpenShelfCase = () => {} }
   };
 
   return (
-    <div className="fixed bottom-5 left-5 sm:left-6 z-[94] w-[calc(100vw-2.5rem)] max-w-sm rounded-2xl border-2 border-sky-400/75 bg-gradient-to-br from-[#081b2e] via-zinc-950 to-black p-3.5 shadow-[0_20px_60px_rgba(14,165,233,0.42)] flex items-center gap-3.5 duel-slide-right">
+    <div
+      className={`fixed left-5 sm:left-6 z-[94] w-[calc(100vw-2.5rem)] max-w-sm rounded-2xl border-2 border-sky-400/75 bg-gradient-to-br from-[#081b2e] via-zinc-950 to-black p-3.5 shadow-[0_20px_60px_rgba(14,165,233,0.42)] flex items-center gap-3.5 duel-slide-right transition-all duration-300 ${
+        harlequinVisible ? 'bottom-[178px] sm:bottom-[190px]' : 'bottom-5'
+      }`}
+    >
       {/* Mini Disco Ótico Girando */}
       <div className="relative w-14 h-14 shrink-0 flex items-center justify-center">
         <div

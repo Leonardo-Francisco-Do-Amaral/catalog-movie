@@ -9,6 +9,7 @@ import {
   parseColoredDialogueSegments,
 } from '../data/harlequinSkins';
 import { playHarlequinVoiceBlip } from '../utils/harlequinAudio';
+import { isXpBarActive } from '../utils/xpSystem';
 
 export function ColoredTypewriterText({ segments, maxChars }) {
   let remaining = maxChars;
@@ -68,15 +69,34 @@ export default function HarlequinCompanionPopup({
   onDismiss,
 }) {
   const [typedProgress, setTypedProgress] = useState({ key: '', count: 0 });
+  const [isHovered, setIsHovered] = useState(false);
+  const [remainingMs, setRemainingMs] = useState(autoCloseMs);
+  const [xpBarVisible, setXpBarVisible] = useState(() => isXpBarActive());
 
   const cardRef = useRef(null);
   const sheenRef = useRef(null);
   const soundEnabledRef = useRef(soundEnabled);
+  const onDismissRef = useRef(onDismiss);
+  const timerStartRef = useRef(0);
   const clickSeqRef = useRef(0);
 
   useEffect(() => {
     soundEnabledRef.current = soundEnabled;
   }, [soundEnabled]);
+
+  useEffect(() => {
+    onDismissRef.current = onDismiss;
+  }, [onDismiss]);
+
+  useEffect(() => {
+    const onXpVis = (ev) => {
+      if (typeof ev?.detail?.visible === 'boolean') {
+        setXpBarVisible(ev.detail.visible);
+      }
+    };
+    window.addEventListener('cine-xp-bar-visibility', onXpVis);
+    return () => window.removeEventListener('cine-xp-bar-visibility', onXpVis);
+  }, []);
 
   const skin = useMemo(() => getHarlequinSkinById(event?.skinId || 'classic'), [event?.skinId]);
   const poseInfo = useMemo(
@@ -144,23 +164,46 @@ export default function HarlequinCompanionPopup({
     };
   }, [activeKey, plainText, event?.motion, event?.soundMood, event?.emotional, event?.silentSound, skin.id]);
 
+  // Reseta o cronômetro de fechamento quando um novo evento entra
+  useEffect(() => {
+    setIsHovered(false);
+    setRemainingMs(autoCloseMs);
+  }, [activeKey, autoCloseMs]);
+
   // Auto-fecha suavemente depois do tempo limite (pausa se o mouse estiver em cima)
   useEffect(() => {
-    if (!event?.key || !autoCloseMs || autoCloseMs <= 0) return undefined;
+    if (!activeKey || !autoCloseMs || autoCloseMs <= 0 || isHovered) return undefined;
+    timerStartRef.current = Date.now();
     const timeout = window.setTimeout(() => {
-      onDismiss?.();
-    }, autoCloseMs);
+      onDismissRef.current?.();
+    }, Math.max(400, remainingMs));
     return () => window.clearTimeout(timeout);
-  }, [event?.key, autoCloseMs, onDismiss]);
+  }, [activeKey, autoCloseMs, isHovered, remainingMs]);
 
   if (!event) return null;
+
+  const handleMouseEnter = () => {
+    setIsHovered(true);
+    if (timerStartRef.current > 0) {
+      const elapsed = Date.now() - timerStartRef.current;
+      setRemainingMs((prev) => Math.max(prev - elapsed, 1000));
+    }
+  };
+
+  const handleMouseLeave = () => {
+    setIsHovered(false);
+  };
 
   return (
     <div
       key={event.key}
       role="status"
       aria-live="polite"
-      className="harlequin-popup-enter fixed bottom-4 left-3 sm:bottom-5 sm:left-5 z-[9990] w-[calc(100vw-1.5rem)] max-w-[395px] pointer-events-auto select-none"
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
+      className={`harlequin-popup-enter fixed left-3 sm:left-5 z-[9990] w-[calc(100vw-1.5rem)] max-w-[395px] pointer-events-auto select-none transition-all duration-300 ${
+        xpBarVisible ? 'max-[900px]:bottom-[235px] min-[900px]:bottom-5' : 'bottom-4 sm:bottom-5'
+      }`}
     >
       <div className="flex items-end gap-2.5 sm:gap-3">
         {/* Busto / Retrato */}
@@ -266,6 +309,11 @@ export default function HarlequinCompanionPopup({
               {event.contextBadge && (
                 <span className="text-[9px] font-mono font-bold text-zinc-400 truncate">
                   {event.contextBadge}
+                </span>
+              )}
+              {event.isGhost && (
+                <span className="text-[8.5px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-violet-500/25 border border-violet-400/50 text-violet-200">
+                  👻 Fantasma
                 </span>
               )}
             </div>

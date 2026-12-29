@@ -19,7 +19,16 @@ export default function WalkOfFamePackToast({
 
   const [isHovered, setIsHovered] = useState(false);
   const [remainingMs, setRemainingMs] = useState(TOAST_DURATION_MS);
+  const [harlequinVisible, setHarlequinVisible] = useState(false);
   const timerStartRef = useRef(0);
+
+  useEffect(() => {
+    const onHarlequinVis = (ev) => {
+      setHarlequinVisible(Boolean(ev?.detail?.visible));
+    };
+    window.addEventListener('cine-harlequin-popup-visibility', onHarlequinVis);
+    return () => window.removeEventListener('cine-harlequin-popup-visibility', onHarlequinVis);
+  }, []);
 
   const hasFirst = Boolean(first);
 
@@ -93,7 +102,9 @@ export default function WalkOfFamePackToast({
     <div
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
-      className="fixed bottom-5 left-5 z-[9850] max-w-xs sm:max-w-sm w-[calc(100vw-2.5rem)] rounded-2xl p-[2px] transition-all"
+      className={`fixed left-5 z-[9850] max-w-xs sm:max-w-sm w-[calc(100vw-2.5rem)] rounded-2xl p-[2px] transition-all duration-300 ${
+        harlequinVisible ? 'bottom-[178px] sm:bottom-[190px]' : 'bottom-5'
+      }`}
       style={{
         animation: 'walkPackSlideUp 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards',
         background:

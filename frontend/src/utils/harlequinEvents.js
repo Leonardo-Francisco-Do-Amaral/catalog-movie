@@ -5,8 +5,12 @@ import {
   getHarlequinSkinById,
   pickSkinDialogue,
 } from '../data/harlequinSkins';
+import { triggerHarlequinWorldEvent } from './xpSystem';
 
 function normText(v) {
+  if (v && typeof v === 'object') {
+    return normText(v.name ?? v.label ?? v.title ?? '');
+  }
   return String(v || '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -34,8 +38,18 @@ export function dispatchHarlequinProfileSync(profile) {
   window.dispatchEvent(new CustomEvent('cine-harlequin-profile-sync', { detail: profile }));
 }
 
-export function dispatchHarlequinWorldEvent(type, payload = {}) {
+export function dispatchHarlequinWorldEvent(type, payload = {}, options = {}) {
   if (typeof window === 'undefined') return;
+  const syncWithXpStage =
+    typeof options?.syncWithXpStage === 'boolean'
+      ? options.syncWithXpStage
+      : type === 'movie_saved';
+
+  if (syncWithXpStage) {
+    triggerHarlequinWorldEvent(type, payload, Boolean(options?.forceImmediate));
+    return;
+  }
+
   window.dispatchEvent(
     new CustomEvent('cine-harlequin-world-event', {
       detail: { type, payload, at: Date.now() },
@@ -150,34 +164,6 @@ function resolveMagnetoReaction({ type, payload = {}, profile, seed = 0 }) {
     const hasDuelWin =
       worldUnlocks.some((u) => u.kind === 'country_dethrone') ||
       tmUnlocks.some((u) => u.kind === 'year_dethrone');
-    if (hasDuelWin) {
-      return {
-        ...applyEquippedVisualOverrides(
-          buildMagnetoWorldReaction({ triggerId: 'mag_duel_win', seed }),
-          profile
-        ),
-        mode: 'magneto_world',
-      };
-    }
-
-    if (newlyUnlocked.some((t) => String(t.tier).toLowerCase() === 'mythic')) {
-      return {
-        ...applyEquippedVisualOverrides(
-          buildMagnetoWorldReaction({ triggerId: 'mag_trophy_mythic', seed }),
-          profile
-        ),
-        mode: 'magneto_world',
-      };
-    }
-    if (newlyUnlocked.some((t) => String(t.tier).toLowerCase() === 'silver')) {
-      return {
-        ...applyEquippedVisualOverrides(
-          buildMagnetoWorldReaction({ triggerId: 'mag_trophy_silver', seed }),
-          profile
-        ),
-        mode: 'magneto_world',
-      };
-    }
 
     const tags = normalizeList(movie.tags);
     const genres = normalizeList(movie.genres);
@@ -187,7 +173,14 @@ function resolveMagnetoReaction({ type, payload = {}, profile, seed = 0 }) {
     const titleNorm = normText(movie.title);
 
     const hasTag = (term) => tags.some((t) => t.includes(term));
-    const hasXmen = hasTag('x-men') || hasTag('xmen') || hasTag('mutante') || titleNorm.includes('x-men');
+    const hasXmen =
+      hasTag('x-men') ||
+      hasTag('x men') ||
+      hasTag('xmen') ||
+      hasTag('mutante') ||
+      titleNorm.includes('x-men') ||
+      titleNorm.includes('x men') ||
+      titleNorm.includes('xmen');
     const hasPrejudice = hasTag('preconceito');
     const hasTragicOrHorror =
       hasTag('tragico') || genres.some((g) => g.includes('terror') || g.includes('horror'));
@@ -236,6 +229,33 @@ function resolveMagnetoReaction({ type, payload = {}, profile, seed = 0 }) {
           profile
         ),
         mode: 'magneto_secret',
+      };
+    }
+    if (hasDuelWin) {
+      return {
+        ...applyEquippedVisualOverrides(
+          buildMagnetoWorldReaction({ triggerId: 'mag_duel_win', seed }),
+          profile
+        ),
+        mode: 'magneto_world',
+      };
+    }
+    if (newlyUnlocked.some((t) => String(t.tier).toLowerCase() === 'mythic')) {
+      return {
+        ...applyEquippedVisualOverrides(
+          buildMagnetoWorldReaction({ triggerId: 'mag_trophy_mythic', seed }),
+          profile
+        ),
+        mode: 'magneto_world',
+      };
+    }
+    if (newlyUnlocked.some((t) => String(t.tier).toLowerCase() === 'silver')) {
+      return {
+        ...applyEquippedVisualOverrides(
+          buildMagnetoWorldReaction({ triggerId: 'mag_trophy_silver', seed }),
+          profile
+        ),
+        mode: 'magneto_world',
       };
     }
     if (hasSuperPower) {
@@ -369,9 +389,11 @@ export function resolveHarlequinWorldEvent({ type, payload = {}, profile, seed =
     return null;
   }
   const equippedSkin = profile.equippedSkin || 'magneto';
+  const isGhost = Boolean(payload?.isGhost);
 
   if (equippedSkin === 'magneto') {
-    return resolveMagnetoReaction({ type, payload, profile, seed });
+    const res = resolveMagnetoReaction({ type, payload, profile, seed });
+    return res ? { ...res, isGhost } : null;
   }
 
   const skin = getHarlequinSkinById(equippedSkin);
@@ -410,6 +432,7 @@ export function resolveHarlequinWorldEvent({ type, payload = {}, profile, seed =
       soundMood: dialogueKey,
       silentSound: false,
       emotional: false,
+      isGhost,
     },
     profile
   );

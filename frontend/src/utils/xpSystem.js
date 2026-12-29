@@ -1046,6 +1046,7 @@ let walkPackFlushTimer = null;
 
 let bufferedXpEvent = null;
 let bufferedXpStatus = null;
+let bufferedHarlequinEvent = null;
 let fallbackFlushTimer = null;
 
 function flushPendingUniverseVictories() {
@@ -1085,6 +1086,7 @@ function armSafetyFlushTimer() {
       pendingWorldChallengeQueue.length > 0 ||
       isWorldChallengeActiveFlag ||
       bufferedXpEvent ||
+      bufferedHarlequinEvent ||
       isXpBarActiveFlag ||
       pendingUniverseVictoryQueue.length > 0 ||
       pendingWalkPackQueue.length > 0
@@ -1102,6 +1104,10 @@ function armSafetyFlushTimer() {
       flushPendingWalkPackToasts(0);
     }
   }, 55000);
+}
+
+export function isXpBarActive() {
+  return isXpBarActiveFlag;
 }
 
 export function isTrophyToastActive() {
@@ -1391,16 +1397,56 @@ function hasMeaningfulXpFeedback(xpGainEvent) {
 
 export function notifyXpBarStarted() {
   isXpBarActiveFlag = true;
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('cine-xp-bar-visibility', { detail: { visible: true } }));
+  }
   armSafetyFlushTimer();
 }
 
 export function notifyXpBarCleared() {
   isXpBarActiveFlag = false;
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('cine-xp-bar-visibility', { detail: { visible: false } }));
+  }
   if (fallbackFlushTimer) {
     clearTimeout(fallbackFlushTimer);
     fallbackFlushTimer = null;
   }
   flushPendingUniverseVictories();
+}
+
+function flushBufferedHarlequinEvent() {
+  if (typeof window === 'undefined' || !bufferedHarlequinEvent) return false;
+  const ev = bufferedHarlequinEvent;
+  bufferedHarlequinEvent = null;
+  window.dispatchEvent(
+    new CustomEvent('cine-harlequin-world-event', {
+      detail: {
+        type: ev.type,
+        payload: ev.payload,
+        at: Date.now(),
+      },
+    })
+  );
+  return true;
+}
+
+export function triggerHarlequinWorldEvent(type, payload = {}, forceImmediate = false) {
+  if (typeof window === 'undefined' || !type) return;
+
+  // Para eventos pós-cadastro de filme, aguarda os estágios 1..3 (Troféus, Máquina do Tempo,
+  // Desafio 195) terminarem para surgir junto da Barra de XP no estágio final!
+  if (!forceImmediate && shouldHoldXpBar()) {
+    bufferedHarlequinEvent = { type, payload, at: Date.now() };
+    armSafetyFlushTimer();
+    return;
+  }
+
+  window.dispatchEvent(
+    new CustomEvent('cine-harlequin-world-event', {
+      detail: { type, payload, at: Date.now() },
+    })
+  );
 }
 
 export function triggerUniverseVictory(victoryItems, forceImmediate = false) {
@@ -1445,6 +1491,7 @@ export function flushBufferedXpGain() {
       dispatchXpStatusUpdate(bufferedXpStatus);
       bufferedXpStatus = null;
     }
+    flushBufferedHarlequinEvent();
     flushPendingUniverseVictories();
     flushPendingWalkPackToasts(0);
     return;
@@ -1460,10 +1507,15 @@ export function flushBufferedXpGain() {
   }
   if (hasMeaningfulXpFeedback(eventToDispatch)) {
     isXpBarActiveFlag = true;
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('cine-xp-bar-visibility', { detail: { visible: true } }));
+    }
     armSafetyFlushTimer();
     window.dispatchEvent(new CustomEvent('cine-xp-gain-toast', { detail: eventToDispatch }));
+    flushBufferedHarlequinEvent();
     flushPendingWalkPackToasts(450);
   } else {
+    flushBufferedHarlequinEvent();
     flushPendingUniverseVictories();
     flushPendingWalkPackToasts(0);
   }

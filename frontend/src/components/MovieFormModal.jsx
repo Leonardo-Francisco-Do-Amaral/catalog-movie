@@ -949,15 +949,20 @@ export default function MovieFormModal({
       }
 
       if (!ghostRun) {
-        onSave(newlyUnlocked, savedMovie, resData.xpStatus);
-        dispatchHarlequinWorldEvent('movie_saved', {
-          movie: savedMovie,
-          newlyUnlocked,
-          worldChallengeUnlocks,
-          timeMachineUnlocks,
-          isEditMode: edited,
-        });
+        try {
+          onSave(newlyUnlocked, savedMovie, resData.xpStatus);
+        } catch (saveSyncErr) {
+          console.error('[MovieForm] Falha ao sincronizar lista/pacotes após salvar:', saveSyncErr);
+        }
       }
+      dispatchHarlequinWorldEvent('movie_saved', {
+        movie: savedMovie,
+        newlyUnlocked,
+        worldChallengeUnlocks,
+        timeMachineUnlocks,
+        isEditMode: edited,
+        isGhost: ghostRun,
+      });
       onClose();
     };
 

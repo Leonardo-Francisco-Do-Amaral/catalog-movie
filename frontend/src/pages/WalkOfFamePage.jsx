@@ -28,6 +28,7 @@ import WalkOfFameCollectiveShowcase from '../components/WalkOfFameCollectiveShow
 import WalkOfFamePackModal from '../components/WalkOfFamePackModal';
 import WalkOfFameTimelineModal from '../components/WalkOfFameTimelineModal';
 import WalkOfFameDirectorVerdictModal from '../components/WalkOfFameDirectorVerdictModal';
+import WalkOfFameRecentMoviesSpotlight from '../components/WalkOfFameRecentMoviesSpotlight';
 import { triggerApiRefreshToast } from '../components/ApiRefreshToastContainer';
 import { dispatchHarlequinWorldEvent } from '../utils/harlequinEvents';
 import {
@@ -1110,7 +1111,12 @@ function buildSimulatedWalkXpGain(pack) {
 }
 
 function normalizeWalkInitialScope(rawScope) {
-  if (rawScope === 'directors' || rawScope === 'dubladores' || rawScope === 'composers') {
+  if (
+    rawScope === 'directors' ||
+    rawScope === 'dubladores' ||
+    rawScope === 'composers' ||
+    rawScope === 'recent3'
+  ) {
     return { scope: rawScope, category: null };
   }
   if (rawScope === 'casais') {
@@ -1143,8 +1149,10 @@ export default function WalkOfFamePage({
   const isDirectorsPage = activeScope === 'directors';
   const isDubladoresPage = activeScope === 'dubladores';
   const isComposersPage = activeScope === 'composers';
-  const isActorsAlbumPage = !isDirectorsPage && !isDubladoresPage && !isComposersPage;
-  const showCategoryBar = !isActorsAlbumPage;
+  const isRecent3Page = activeScope === 'recent3';
+  const isActorsAlbumPage =
+    !isDirectorsPage && !isDubladoresPage && !isComposersPage && !isRecent3Page;
+  const showCategoryBar = !isActorsAlbumPage && !isRecent3Page;
 
   useEffect(() => {
     const resolved = normalizeWalkInitialScope(initialScope || albumScope || 'actors');
@@ -1243,6 +1251,8 @@ export default function WalkOfFamePage({
             directorMilestones: nextPayload.directorMilestones || prev.directorMilestones,
             summary: nextPayload.summary || prev.summary,
             pendingPacks: nextPayload.pendingPacks ?? prev.pendingPacks,
+            recentMoviesActivity:
+              nextPayload.recentMoviesActivity ?? prev.recentMoviesActivity,
             stars: prev.stars.map((s) => updatedById.get(s.id) || s),
           };
         });
@@ -1490,6 +1500,54 @@ export default function WalkOfFamePage({
 
 
   const pendingPacks = useMemo(() => payload?.pendingPacks || [], [payload]);
+  const recentMoviesActivity = useMemo(
+    () => payload?.recentMoviesActivity || [],
+    [payload]
+  );
+  const recentTabSummary = useMemo(() => {
+    let totalImpacts = 0;
+    let totalUnlocks = 0;
+    for (const m of recentMoviesActivity) {
+      totalImpacts += Number(m?.summary?.totalAffectedStars || 0);
+      totalUnlocks +=
+        Number(m?.summary?.unlockedStickersCount || 0) +
+        Number(m?.summary?.upgradedRarityCount || 0) +
+        Number(m?.summary?.extraStarsGainedCount || 0);
+    }
+    return {
+      totalImpacts,
+      totalUnlocks,
+      moviesCount: recentMoviesActivity.length,
+    };
+  }, [recentMoviesActivity]);
+  const allPayloadStarsById = useMemo(
+    () => new Map((payload?.stars || []).map((s) => [s.id, s])),
+    [payload]
+  );
+
+  const handleSelectRecentMovieStar = useCallback(
+    (item) => {
+      if (!item?.starId) return;
+      if (
+        item.subCategory === 'duplas' ||
+        item.subCategory === 'trios' ||
+        item.subCategory === 'elencos'
+      ) {
+        if (activeScope !== 'actors') {
+          setActiveScope('actors');
+          onScopeChange?.('actors');
+        }
+        setSelectedAlameda(item.subCategory);
+        setCollapsedShowcaseIds((prev) =>
+          prev[item.starId] ? { ...prev, [item.starId]: false } : prev
+        );
+        setFocusedShowcaseId(item.starId);
+        return;
+      }
+      setSelectedDossier({ starId: item.starId, fromLab: false });
+    },
+    [activeScope, onScopeChange]
+  );
 
   const handleOpenAllPendingPacks = useCallback(async () => {
     if (openingAllPacks || pendingPacks.length === 0) return;
@@ -2305,9 +2363,21 @@ function findStarSearchMatch(star, normalizedQuery) {
                 label: 'Dubladores',
                 list: allDubladorStars,
               },
+              {
+                id: 'recent3',
+                icon: '🎞️',
+                label: 'Raio-X • 3 Filmes',
+                isRecentTab: true,
+                badgeText:
+                  recentTabSummary.totalUnlocks > 0
+                    ? `✨${recentTabSummary.totalUnlocks} • ${recentTabSummary.totalImpacts}`
+                    : `${recentTabSummary.moviesCount} filmes`,
+              },
             ].map((tab) => {
               const isSelected = activeScope === tab.id;
-              const tabStuck = tab.list.filter((s) => s.isStuck).length;
+              const badgeContent = tab.isRecentTab
+                ? tab.badgeText
+                : `${tab.list.filter((s) => s.isStuck).length}/${tab.list.length}`;
               return (
                 <button
                   key={tab.id}
@@ -2321,6 +2391,8 @@ function findStarSearchMatch(star, normalizedQuery) {
                         ? 'bg-amber-500/20 border-amber-400 text-amber-200 shadow-[0_0_18px_rgba(245,158,11,0.25)] ring-1 ring-amber-400/40'
                         : tab.id === 'composers'
                         ? 'bg-indigo-500/25 border-indigo-400 text-indigo-100 shadow-[0_0_18px_rgba(129,140,248,0.26)] ring-1 ring-indigo-400/45'
+                        : tab.id === 'recent3'
+                        ? 'bg-teal-500/20 border-teal-400 text-teal-100 shadow-[0_0_18px_rgba(20,184,166,0.24)] ring-1 ring-teal-400/40'
                         : 'bg-rose-500/20 border-rose-400 text-rose-200 shadow-[0_0_18px_rgba(244,63,94,0.22)] ring-1 ring-rose-400/40'
                       : 'bg-zinc-900/75 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/60 hover:border-zinc-700'
                   }`}
@@ -2336,11 +2408,13 @@ function findStarSearchMatch(star, normalizedQuery) {
                           ? 'bg-amber-500/30 text-amber-100'
                           : tab.id === 'composers'
                           ? 'bg-indigo-500/35 text-indigo-100'
+                          : tab.id === 'recent3'
+                          ? 'bg-teal-500/30 text-teal-100'
                           : 'bg-rose-500/30 text-rose-100'
                         : 'bg-zinc-800 text-zinc-500'
                     }`}
                   >
-                    {tabStuck}/{tab.list.length}
+                    {badgeContent}
                   </span>
                 </button>
               );
@@ -2407,7 +2481,9 @@ function findStarSearchMatch(star, normalizedQuery) {
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/35 text-amber-300 font-mono">
-                  {isDirectorsPage
+                  {isRecent3Page
+                    ? 'CALÇADA DA FAMA • RAIO-X DOS 3 ÚLTIMOS FILMES'
+                    : isDirectorsPage
                     ? `CALÇADA DA FAMA • DIRETORES & ROTEIRISTAS #001–#${String(stars.length || 85).padStart(3, '0')}`
                     : isDubladoresPage
                     ? `CALÇADA DA FAMA • DUBLADORES #001–#${String(stars.length || 32).padStart(3, '0')}`
@@ -2415,7 +2491,11 @@ function findStarSearchMatch(star, normalizedQuery) {
                     ? `CALÇADA DA FAMA • COMPOSITORES & TRILHAS #001–#${String(stars.length || 30).padStart(3, '0')}`
                     : `CALÇADA DA FAMA • ATORES, CASAIS & ELENCOS #001–#${String(stars.length || 168).padStart(3, '0')}`}
                 </span>
-                {isDubladoresPage ? (
+                {isRecent3Page ? (
+                  <span className="text-[10px] font-mono text-teal-300/90">
+                    🎞️ Liberações, subidas de raridade, evoluções em % e participação de casais, duplas &amp; elencos
+                  </span>
+                ) : isDubladoresPage ? (
                   <span className="text-[10px] font-mono text-zinc-400">
                     🇧🇷 Teto 20–30 Brasil • 🇺🇸🇯🇵 Teto 15 EUA &amp; Japão • 30% Curiosidade • 60% 🎙️ Vozes Marcantes
                   </span>
@@ -2426,7 +2506,9 @@ function findStarSearchMatch(star, normalizedQuery) {
                 ) : null}
               </div>
               <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight mt-1">
-                {isDirectorsPage
+                {isRecent3Page
+                  ? '🎞️ Raio-X dos 3 Últimos Filmes'
+                  : isDirectorsPage
                   ? '🎬✍️ Álbum da Fama — Diretores & Roteiristas'
                   : isDubladoresPage
                   ? '🎙️ Álbum da Fama — Dubladores'
@@ -2439,13 +2521,27 @@ function findStarSearchMatch(star, normalizedQuery) {
             <div className="flex items-center gap-2 flex-wrap">
               {payload?.summary && (
                 <div className="flex items-center gap-2 text-xs font-mono bg-zinc-900/90 border border-zinc-800 rounded-xl px-3 py-2">
-                  <span className="text-amber-300 font-black">
-                    📖 {stuckCount}/{stars.length} coladas
-                  </span>
-                  <span className="text-zinc-600">|</span>
-                  <span className="text-emerald-300 font-bold">
-                    🔓 {unlockedCount} liberadas ({isDirectorsPage ? '≥20% • Rank X: 40%' : '≥15%'})
-                  </span>
+                  {isRecent3Page ? (
+                    <>
+                      <span className="text-teal-300 font-black">
+                        🎞️ {recentTabSummary.moviesCount} último(s) filme(s)
+                      </span>
+                      <span className="text-zinc-600">|</span>
+                      <span className="text-emerald-300 font-bold">
+                        📖 {payload.summary.stuckCount}/{payload.summary.totalStars} coladas no álbum
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-amber-300 font-black">
+                        📖 {stuckCount}/{stars.length} coladas
+                      </span>
+                      <span className="text-zinc-600">|</span>
+                      <span className="text-emerald-300 font-bold">
+                        🔓 {unlockedCount} liberadas ({isDirectorsPage ? '≥20% • Rank X: 40%' : '≥15%'})
+                      </span>
+                    </>
+                  )}
                 </div>
               )}
 
@@ -2462,7 +2558,7 @@ function findStarSearchMatch(star, normalizedQuery) {
           </div>
 
           {/* Pódio Top 3 Automático — Mais Filmes Assistidos */}
-          {payload?.summary && (
+          {payload?.summary && !isRecent3Page && (
             <div className="pt-2 border-t border-zinc-800/80">
               <div className="rounded-2xl bg-zinc-900/75 border border-amber-500/25 p-3.5 flex flex-col gap-2">
                 <div className="flex items-center justify-between gap-2">
@@ -2543,7 +2639,7 @@ function findStarSearchMatch(star, normalizedQuery) {
           {/* Banner de Pacotinhos Pendentes (unificado & misterioso na aba Atores) */}
           <div className="flex flex-col gap-3 pt-3 border-t border-zinc-800/80">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              {isDirectorsPage || isDubladoresPage || isComposersPage ? (
+              {isDirectorsPage || isDubladoresPage || isComposersPage || isRecent3Page ? (
                 pendingPacks.length > 0 ? (
                   <div className="flex items-center gap-3 bg-gradient-to-r from-amber-500/15 via-zinc-900 to-cyan-500/10 border border-amber-400/50 rounded-2xl px-4 py-2.5 flex-1 flex-wrap">
                     <Gift className="w-5 h-5 text-amber-300 animate-pulse shrink-0" />
@@ -2671,9 +2767,31 @@ function findStarSearchMatch(star, normalizedQuery) {
       </section>
 
       {/* =====================================================================
+          ABA RAIO-X DOS 3 ÚLTIMOS FILMES NA CALÇADA (EVOLUÇÕES, PACKS & ELENCOS)
+         ===================================================================== */}
+      {isRecent3Page && !loading && (
+        recentMoviesActivity.length > 0 ? (
+          <WalkOfFameRecentMoviesSpotlight
+            recentMoviesActivity={recentMoviesActivity}
+            activeScope={activeScope}
+            starsById={allPayloadStarsById}
+            pendingPacks={pendingPacks}
+            onOpenPack={openSinglePackModal}
+            onStickStar={handleStick}
+            onSelectStar={handleSelectRecentMovieStar}
+            isExpanded
+          />
+        ) : (
+          <div className="rounded-3xl bg-zinc-950/85 border border-zinc-800 p-10 text-center text-sm text-zinc-400">
+            Cadastre um filme para acompanhar aqui os impactos e liberações dos 3 últimos lançamentos na Calçada da Fama.
+          </div>
+        )
+      )}
+
+      {/* =====================================================================
           CONTROLES E FILTROS DO ÁLBUM
          ===================================================================== */}
-      {!loading && (
+      {!loading && !isRecent3Page && (
         <div className="rounded-2xl bg-zinc-950/85 border border-zinc-800/90 p-3.5 sm:p-4 flex flex-col gap-3">
           {/* Linha 1: Busca + Ordenação + Ações */}
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
@@ -3277,7 +3395,7 @@ function findStarSearchMatch(star, normalizedQuery) {
       {/* =====================================================================
           LABORATÓRIO INTERATIVO DE TESTES (0% → 100% + 9 ★)
          ===================================================================== */}
-      {!loading && isTestLabOpen && testStarSimulated && (
+      {!loading && !isRecent3Page && isTestLabOpen && testStarSimulated && (
         <section className="rounded-3xl bg-gradient-to-br from-cyan-950/35 via-zinc-950 to-purple-950/30 border border-cyan-500/40 p-5 shadow-2xl flex flex-col gap-4">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div>
@@ -4021,7 +4139,7 @@ function findStarSearchMatch(star, normalizedQuery) {
             Tentar Novamente
           </button>
         </div>
-      ) : filteredStars.length === 0 ? (
+      ) : isRecent3Page ? null : filteredStars.length === 0 ? (
         <div className="rounded-2xl bg-zinc-950/80 border border-zinc-800 p-10 text-center text-sm text-zinc-400 flex flex-col items-center gap-3">
           <span>
             {isDubladoresPage && (selectedAlameda === 'us' || selectedAlameda === 'jp')
@@ -4168,7 +4286,8 @@ function findStarSearchMatch(star, normalizedQuery) {
       ) : null}
 
       {/* Legenda Oficial dos Marcos */}
-      <footer className="rounded-2xl bg-zinc-950/70 border border-zinc-800/80 p-4 flex flex-wrap items-center justify-center gap-2.5 text-xs">
+      {!isRecent3Page && (
+        <footer className="rounded-2xl bg-zinc-950/70 border border-zinc-800/80 p-4 flex flex-wrap items-center justify-center gap-2.5 text-xs">
         <span className="text-zinc-500 font-bold uppercase tracking-wider text-[10px] flex items-center gap-1">
           <Layers className="w-3.5 h-3.5" /> Acabamentos Oficiais:
         </span>
@@ -4228,6 +4347,7 @@ function findStarSearchMatch(star, normalizedQuery) {
           </button>
         </div>
       </footer>
+      )}
 
       {isCurationModalOpen && (
         <div
